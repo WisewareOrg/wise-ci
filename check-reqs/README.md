@@ -13,7 +13,7 @@ See [`action.yml`](action.yml) for `root`'s description and default. The action 
 
 ## Stages, in order
 
-Eight stages run in a fixed order, every one of them every run, each preceded by its own
+Nine stages run in a fixed order, every one of them every run, each preceded by its own
 `check-reqs: <stage>` header. The run fails if any stage failed. A stage whose precondition failed
 prints `not judged — <reason>` instead of running it, and still fails the run:
 
@@ -30,9 +30,25 @@ prints `not judged — <reason>` instead of running it, and still fails the run:
 `--root` is the directory holding `sys`/`srs`/`tst`; the Doorstop project root is always the
 working directory (see [The `root` input](#the-root-input-and-the-project-root) below).
 
+### `check_skip_marker`
+
+Fails unless `.claude/.doorstop.skip-all` is a file at the working directory. Doorstop walks the
+whole working directory, so a git worktree nested under it — an agent's worktree under
+`.claude/worktrees/`, for one — holds a second copy of `docs/requirements`, and the first stage
+that builds the tree dies on `multiple root documents`. Doorstop skips any directory holding a
+`.doorstop.skip-all` file, so the marker in `.claude/` takes every worktree nested there out of the
+walk. The check is presence only, by the same `is_file()` test Doorstop applies — it follows
+symlinks, a directory of that name does not count, and whether git tracks the file is not checked:
+a CI checkout holds only tracked files, so CI enforces that. A missing marker gates no other stage.
+The fix, printed on stderr when it is missing:
+
+```sh
+mkdir -p .claude && touch .claude/.doorstop.skip-all && git add .claude/.doorstop.skip-all
+```
+
 ### `check_unreviewed`
 
-Runs first because Doorstop writes. The first time it validates a tree, Doorstop stamps a review
+Runs before any Doorstop stage because Doorstop writes. The first time it validates a tree, Doorstop stamps a review
 fingerprint into any item whose `reviewed` value is absent, and into any link carrying no stamp —
 whether or not a person looked, and `--no-reformat` does not stop it. An item authored in one commit
 would otherwise read as reviewed by whoever next ran the gate, which is the one thing the
@@ -56,7 +72,7 @@ decomposition-pending tree sits inactive until its verification exists. This sta
 comparison for the items Doorstop's own validation skips, inactive items included, and also reports
 an inactive link naming a parent no document holds. An active item's own suspect link is
 `doorstop --error-all`'s to report; a link carrying no stamp at all is `check_unreviewed`'s, which
-runs first.
+runs before any Doorstop stage.
 
 ### `doorstop --error-all --no-reformat`
 
@@ -67,7 +83,7 @@ Doorstop's own validation: every `SYS` need has a child `SRS`, every `SRS` has a
 promotes Doorstop's own suspect/unreviewed/orphan/unresolved-reference warnings to errors, so the
 run actually blocks; plain `doorstop` only warns. `--no-reformat` stops Doorstop rewriting item
 files on a passing run — it does not stop it writing a missing stamp, which is why
-`check_unreviewed` runs first and `doorstop` is not judged when it fails.
+`check_unreviewed` runs before it and `doorstop` is not judged when that stage fails.
 
 ### `check_method_consistency`
 
@@ -174,6 +190,9 @@ file. A consumer's own gate runs the checks the tree references.
 
 ## Known gaps
 
+- `check_skip_marker` covers `.claude/` only: a git worktree nested anywhere else under the working
+  directory is still walked, and crashes the stages that call `doorstop.build()` with `multiple
+  root documents`.
 - A quoted, non-empty `reviewed:` string spelling falsehood passes `check_unreviewed` — it tests only
   that the value is a non-empty string, not that it is a real digest. The same gap swallows a pasted
   stamp copied from a genuinely reviewed item onto another: both are correct-looking strings for
@@ -221,7 +240,8 @@ from its repository root, exactly as it would run bare `doorstop` there today.
 
 Install the distribution as described in [`../README.md`](../README.md) § Consuming a check. This
 check owns the Doorstop pin; a consumer takes Doorstop from it and pins no second copy. Run it from
-the repository root:
+the repository root, with the `.claude/.doorstop.skip-all` marker committed (see
+[`check_skip_marker`](#check_skip_marker)):
 
 ```sh
 uv run --locked check-reqs --root docs/requirements
