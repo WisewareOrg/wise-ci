@@ -18,5 +18,5 @@ def main(root: Path) -> int:
             file=sys.stderr,
         )
         return 1
-    print(f"{MARKER} is present.")
+    print(f"`{MARKER}` is present.")
     return 0
