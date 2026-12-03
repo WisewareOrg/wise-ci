@@ -1,4 +1,4 @@
-"""Runs the requirements-tree gate: check_unreviewed, check_suspect_links, doorstop, then
+"""Runs the requirements-tree gate: check_skip_marker, check_unreviewed, check_suspect_links, doorstop, then
 check_method_consistency, check_text_citations, check_headers, check_citations, and
 report_proposed, in that fixed order, every stage every run. A `check-reqs: <stage>` header
 precedes each stage's own output; a stage whose precondition failed prints `not judged —
@@ -19,6 +19,7 @@ from . import (
     check_citations,
     check_headers,
     check_method_consistency,
+    check_skip_marker,
     check_suspect_links,
     check_text_citations,
     check_unreviewed,
@@ -34,6 +35,7 @@ def _run_doorstop(root: Path) -> int:
 
 
 STAGES = (
+    ("check_skip_marker", check_skip_marker.main),
     ("check_unreviewed", check_unreviewed.main),
     ("check_suspect_links", check_suspect_links.main),
     ("doorstop", _run_doorstop),
