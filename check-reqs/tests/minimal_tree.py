@@ -12,8 +12,9 @@ out and a fixed author/committer identity, for every git and `doorstop` subproce
 reviewed, accepted item per tier (header, text, `verification-method: test`,
 `verification-justification`, `rationale`), SRS linked to SYS and TST linked to SRS, every stamp
 written by the real `doorstop` CLI's `clear` and `review` commands. SRS001's `rationale` carries one
-correct citation of TST001 -- never of SYS001, whose header a must-pass case changes. `directory`
-must already lie inside a git working copy.
+correct citation of TST001 -- never of SYS001, whose header a must-pass case changes. It also writes
+the empty marker `.claude/.doorstop.skip-all` at `directory`'s root, which check-reqs's first stage
+requires. `directory` must already lie inside a git working copy.
 
 `add_document(directory, relpath, prefix, parent=None)` writes one more `.doorstop.yml` beside the
 three, with no items -- a document with no items, or an inert marker such as a tool directory's own
@@ -138,7 +139,10 @@ def add_reviewed_item(
 
 
 def build(directory: Path) -> None:
-    """Builds the three-tier minimal tree, fully reviewed and cleared, under `directory`."""
+    """Builds the three-tier minimal tree, fully reviewed and cleared, under `directory`, plus the
+    empty `.claude/.doorstop.skip-all` marker at its root."""
+    (directory / ".claude").mkdir(parents=True, exist_ok=True)
+    (directory / ".claude/.doorstop.skip-all").touch()
     add_document(directory, "docs/requirements/sys", "SYS")
     add_document(directory, "docs/requirements/srs", "SRS", parent="SYS")
     add_document(directory, "docs/requirements/tst", "TST", parent="SRS")

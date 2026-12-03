@@ -1,12 +1,12 @@
 name: check-reqs
 description: >-
-  Every item and link in the Doorstop requirements tree under `root` carries a review
-  fingerprint Doorstop itself did not write, every parent link resolves and matches what it was
-  reviewed against (inactive items included), every verification method is recognised and no
-  more or less decidable than its children support, no item's `text` cites another item by
-  identifier, every header is well-formed, and every `SYS`/`SRS`/`TST` citation in the
-  repository's tracked Markdown, or in an item's `rationale` or `verification-justification`,
-  names a real item and carries its header.
+  The repository carries a `.claude/.doorstop.skip-all` file at its root, and every item and
+  link in the Doorstop requirements tree under `root` carries a review fingerprint Doorstop itself
+  did not write, every parent link resolves and matches what it was reviewed against (inactive
+  items included), every verification method is recognised and no more or less decidable than its
+  children support, no item's `text` cites another item by identifier, every header is
+  well-formed, and every `SYS`/`SRS`/`TST` citation in the repository's tracked Markdown, or in an
+  item's `rationale` or `verification-justification`, names a real item and carries its header.
 inputs:
   root:
     description: The directory holding the sys/srs/tst Doorstop documents, resolved against the working directory.

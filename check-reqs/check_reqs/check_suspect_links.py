@@ -32,7 +32,7 @@ def _suspect():
                 dangling.append((item.uid, uid))
                 continue
             if not uid.stamp:
-                continue  # never stamped: check_unreviewed's, and it runs first
+                continue  # never stamped: check_unreviewed's, and it runs before this stage
             if uid.stamp != parent.stamp():
                 found.append((item.uid, uid))
     return (
