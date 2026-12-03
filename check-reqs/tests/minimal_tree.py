@@ -141,7 +141,7 @@ def add_reviewed_item(
 def build(directory: Path) -> None:
     """Builds the three-tier minimal tree, fully reviewed and cleared, under `directory`, plus the
     empty `.claude/.doorstop.skip-all` marker at its root."""
-    (directory / ".claude").mkdir(exist_ok=True)
+    (directory / ".claude").mkdir(parents=True, exist_ok=True)
     (directory / ".claude/.doorstop.skip-all").touch()
     add_document(directory, "docs/requirements/sys", "SYS")
     add_document(directory, "docs/requirements/srs", "SRS", parent="SYS")
