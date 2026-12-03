@@ -175,7 +175,7 @@ class _Case:
 # chatter on its own stdout whether it passes or fails, so it is tied by the `ERROR:` prefix its
 # own failures carry instead; `report_proposed` never fails, so neither is needed for it.
 _PASS_MARKER = {
-    "check_skip_marker": ".claude/.doorstop.skip-all is present.",
+    "check_skip_marker": "`.claude/.doorstop.skip-all` is present.",
     "check_unreviewed": "Every item and every link carries a review fingerprint.",
     "check_suspect_links": "Every inactive item's links resolve and match the parents they were reviewed against.",
     "check_method_consistency": "carry a verification-justification; methods are consistent across",
