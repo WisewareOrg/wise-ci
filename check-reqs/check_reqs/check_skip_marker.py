@@ -1,8 +1,5 @@
-"""Fails unless `.claude/.doorstop.skip-all` is a file at the working directory. Doorstop walks
-the whole working directory, so a git worktree nested under `.claude/` would hold a second copy of
-the requirements tree and crash the stages that build it; the marker makes Doorstop skip `.claude/`.
-
-Presence only: whether git tracks the file is not checked.
+"""Fails unless `.claude/.doorstop.skip-all` is a file at the working directory. Presence only:
+whether git tracks the file is not checked. See check-reqs/README.md § check_skip_marker for why.
 """
 
 import sys

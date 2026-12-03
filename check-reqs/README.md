@@ -48,11 +48,11 @@ mkdir -p .claude && touch .claude/.doorstop.skip-all && git add .claude/.doorsto
 
 ### `check_unreviewed`
 
-Runs before any Doorstop stage because Doorstop writes. The first time it validates a tree, Doorstop stamps a review
-fingerprint into any item whose `reviewed` value is absent, and into any link carrying no stamp —
-whether or not a person looked, and `--no-reformat` does not stop it. An item authored in one commit
-would otherwise read as reviewed by whoever next ran the gate, which is the one thing the
-fingerprint exists to prove. This stage's own failure leaves `doorstop` not judged, so Doorstop's
+Runs before any Doorstop stage because Doorstop writes. The first time it validates a tree,
+Doorstop stamps a review fingerprint into any item whose `reviewed` value is absent, and into any
+link carrying no stamp — whether or not a person looked, and `--no-reformat` does not stop it. An
+item authored in one commit would otherwise read as reviewed by whoever next ran the gate, which is
+the one thing the fingerprint exists to prove. This stage's own failure leaves `doorstop` not judged, so Doorstop's
 own validation never runs over a tree this has not cleared. `reviewed: true` is the same defect
 declared by hand: Doorstop reads it as "matching, hash to follow" and fills the hash in unprompted
 the next time it validates. Clear either by reading the item against its parent and running
