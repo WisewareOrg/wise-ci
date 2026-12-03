@@ -1,5 +1,5 @@
-"""Specifies check_reqs's runner: the fixed stage order (check_skip_marker, check_unreviewed, check_suspect_links,
-doorstop, check_method_consistency, check_text_citations, check_headers, check_citations,
+"""Specifies check_reqs's runner: the fixed stage order (check_skip_marker, check_unreviewed,
+check_suspect_links, doorstop, check_method_consistency, check_text_citations, check_headers, check_citations,
 report_proposed), every stage run regardless of an earlier failure, `not judged -- <reason>` where
 a precondition failed, `--root` resolution, and the req_sha_item_validator hook -- seeded from
 every row of WiseKiosk's scripts/cases/the-requirements-tree-checks.md,
@@ -141,15 +141,19 @@ def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess:
     )
 
 
-def _commit_and_add_worktree(repo: Path, relpath: str) -> Path:
+def _commit_and_add_worktree(repo: Path, relpath: str) -> None:
     """Commits the copied tree (it has no commit yet) and adds a detached worktree at `relpath`,
     which then holds a second copy of the requirements tree."""
-    for args in (("add", "-A"), ("commit", "-q", "-m", "baseline"), ("worktree", "add", "--detach", relpath)):
+    for args in (
+        ("add", "-A"),
+        ("commit", "-q", "-m", "baseline"),
+        ("worktree", "add", "--detach", relpath),
+    ):
         done = _git(repo, *args)
         assert done.returncode == 0, f"git {' '.join(args)} failed: {done.stdout}{done.stderr}"
-    wt = repo / relpath
-    assert (wt / "docs/requirements/sys/.doorstop.yml").is_file()
-    return wt
+    assert (repo / relpath / "docs/requirements/sys/.doorstop.yml").is_file(), (
+        f"the worktree at {relpath} holds no second copy of the requirements tree"
+    )
 
 
 def _no_traceback(result: subprocess.CompletedProcess) -> None:
@@ -976,9 +980,13 @@ _SKIP_MARKER_FIX = f"mkdir -p .claude && touch {SKIP_MARKER} && git add {SKIP_MA
 
 
 def _must_fail_at_check_skip_marker(result: subprocess.CompletedProcess) -> None:
-    _must_fail_at("check_skip_marker", has=_SKIP_MARKER_FIX)(result)
-    assert _SKIP_MARKER_FIX in result.stderr.splitlines()
-    assert "not judged" not in result.stdout + result.stderr
+    _must_fail_at("check_skip_marker")(result)
+    assert _SKIP_MARKER_FIX in result.stderr.splitlines(), (
+        f"the fix line is not a line of stderr: {result.stderr!r}"
+    )
+    assert "not judged" not in result.stdout + result.stderr, (
+        "a stage was gated as not judged although the marker stage runs first and gates nothing"
+    )
 
 
 def test_missing_skip_marker_fails_at_check_skip_marker_and_gates_nothing(repo: Path) -> None:
@@ -1004,8 +1012,12 @@ def test_check_skip_marker_is_the_first_stage_header(repo: Path) -> None:
     result = _run_check(repo, "--root", "docs/requirements")
 
     headers = [line for line in result.stdout.splitlines() if line.startswith("check-reqs: ")]
-    assert headers[0] == _stage_header("check_skip_marker")
-    assert _PASS_MARKER["check_skip_marker"] in result.stdout
+    assert headers[0] == _stage_header("check_skip_marker"), (
+        f"the first stage header is {headers[0]!r}, not check_skip_marker's"
+    )
+    assert _PASS_MARKER["check_skip_marker"] in result.stdout, (
+        "the marker stage did not print its pass line on a tree that carries the marker"
+    )
 
 
 def test_worktree_nested_under_claude_does_not_crash_the_run(repo: Path) -> None:
@@ -1015,9 +1027,8 @@ def test_worktree_nested_under_claude_does_not_crash_the_run(repo: Path) -> None
 
 
 def test_worktree_outside_claude_still_fails_multiple_root_documents(repo: Path) -> None:
-    """Tripwire for the known gap: the marker covers `.claude/` only, so a worktree elsewhere is
-    still walked by Doorstop. If the marker's coverage is ever widened this fails, and the
-    check-reqs README's known-gaps entry must be updated with it."""
+    """Shows the case detects a worktree Doorstop walks into: the marker covers `.claude/` only,
+    so a worktree elsewhere fails with `multiple root documents`."""
     _commit_and_add_worktree(repo, "other/wt")
 
     result = _run_check(repo, "--root", "docs/requirements")
