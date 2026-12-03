@@ -1,7 +1,8 @@
 """Specifies check_reqs's runner: the fixed stage order (check_skip_marker, check_unreviewed,
 check_suspect_links, doorstop, check_method_consistency, check_text_citations, check_headers,
-check_citations, report_proposed), every stage run regardless of an earlier failure, `not judged -- <reason>` where
-a precondition failed, `--root` resolution, and the req_sha_item_validator hook -- seeded from
+check_citations, report_proposed), every stage run regardless of an earlier failure,
+`not judged -- <reason>` where a precondition failed, `--root` resolution, and the
+req_sha_item_validator hook -- seeded from
 every row of WiseKiosk's scripts/cases/the-requirements-tree-checks.md,
 scripts/cases/check-citations-py.md (the requirement half only -- the ADR half is check-adrs'), and
 scripts/cases/report-proposed-py.md (check-reqs/README.md).
