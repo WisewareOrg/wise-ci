@@ -1,4 +1,4 @@
-"""Specifies check_reqs's runner: the fixed stage order (check_unreviewed, check_suspect_links,
+"""Specifies check_reqs's runner: the fixed stage order (check_skip_marker, check_unreviewed, check_suspect_links,
 doorstop, check_method_consistency, check_text_citations, check_headers, check_citations,
 report_proposed), every stage run regardless of an earlier failure, `not judged -- <reason>` where
 a precondition failed, `--root` resolution, and the req_sha_item_validator hook -- seeded from
@@ -26,6 +26,7 @@ import minimal_tree
 SCRIPT = Path(sys.executable).with_name("check-reqs")
 
 STAGES = (
+    "check_skip_marker",
     "check_unreviewed",
     "check_suspect_links",
     "doorstop",
@@ -140,6 +141,17 @@ def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess:
     )
 
 
+def _commit_and_add_worktree(repo: Path, relpath: str) -> Path:
+    """Commits the copied tree (it has no commit yet) and adds a detached worktree at `relpath`,
+    which then holds a second copy of the requirements tree."""
+    for args in (("add", "-A"), ("commit", "-q", "-m", "baseline"), ("worktree", "add", "--detach", relpath)):
+        done = _git(repo, *args)
+        assert done.returncode == 0, f"git {' '.join(args)} failed: {done.stdout}{done.stderr}"
+    wt = repo / relpath
+    assert (wt / "docs/requirements/sys/.doorstop.yml").is_file()
+    return wt
+
+
 def _no_traceback(result: subprocess.CompletedProcess) -> None:
     assert "Traceback" not in result.stdout
     assert "Traceback" not in result.stderr
@@ -163,6 +175,7 @@ class _Case:
 # chatter on its own stdout whether it passes or fails, so it is tied by the `ERROR:` prefix its
 # own failures carry instead; `report_proposed` never fails, so neither is needed for it.
 _PASS_MARKER = {
+    "check_skip_marker": ".claude/.doorstop.skip-all is present.",
     "check_unreviewed": "Every item and every link carries a review fingerprint.",
     "check_suspect_links": "Every inactive item's links resolve and match the parents they were reviewed against.",
     "check_method_consistency": "carry a verification-justification; methods are consistent across",
@@ -224,7 +237,7 @@ def _check_unstamped_link_outside_root_passes_stage_two_then_fails_at_doorstop(
     assert _stage_header("check_suspect_links") in combined
     assert "Every inactive item's links resolve and match the parents they were reviewed against." in combined
     assert _stage_header("doorstop") in combined
-    for s in STAGES[3:]:
+    for s in STAGES[STAGES.index("doorstop") + 1 :]:
         assert _stage_header(s) in result.stdout
     assert "not judged" not in combined
     _no_traceback(result)
@@ -893,7 +906,7 @@ def test_suspect_links_passes_for_an_active_parent_mutation_which_doorstop_then_
     assert _stage_header("check_suspect_links") in combined
     assert "Every inactive item's links resolve and match the parents they were reviewed against." in combined
     assert _stage_header("doorstop") in combined
-    for stage in STAGES[3:]:
+    for stage in STAGES[STAGES.index("doorstop") + 1 :]:
         assert _stage_header(stage) in result.stdout
     assert "not judged" not in combined
     _no_traceback(result)
@@ -954,3 +967,62 @@ def test_two_independent_failures_in_one_run_are_both_reported(repo: Path) -> No
     assert "not judged" not in combined
     _no_traceback(result)
     _no_wisekiosk_reference(combined)
+
+
+# -- check_skip_marker: `.claude/.doorstop.skip-all` must be a file at the working directory -------
+
+SKIP_MARKER = ".claude/.doorstop.skip-all"
+_SKIP_MARKER_FIX = f"mkdir -p .claude && touch {SKIP_MARKER} && git add {SKIP_MARKER}"
+
+
+def _must_fail_at_check_skip_marker(result: subprocess.CompletedProcess) -> None:
+    _must_fail_at("check_skip_marker", has=_SKIP_MARKER_FIX)(result)
+    assert _SKIP_MARKER_FIX in result.stderr.splitlines()
+    assert "not judged" not in result.stdout + result.stderr
+
+
+def test_missing_skip_marker_fails_at_check_skip_marker_and_gates_nothing(repo: Path) -> None:
+    (repo / SKIP_MARKER).unlink()
+
+    _must_fail_at_check_skip_marker(_run_check(repo, "--root", "docs/requirements"))
+
+
+def test_skip_marker_that_is_a_directory_fails_at_check_skip_marker(repo: Path) -> None:
+    (repo / SKIP_MARKER).unlink()
+    (repo / SKIP_MARKER).mkdir()
+
+    _must_fail_at_check_skip_marker(_run_check(repo, "--root", "docs/requirements"))
+
+
+def test_repository_without_a_claude_directory_fails_at_check_skip_marker(repo: Path) -> None:
+    shutil.rmtree(repo / ".claude")
+
+    _must_fail_at_check_skip_marker(_run_check(repo, "--root", "docs/requirements"))
+
+
+def test_check_skip_marker_is_the_first_stage_header(repo: Path) -> None:
+    result = _run_check(repo, "--root", "docs/requirements")
+
+    headers = [line for line in result.stdout.splitlines() if line.startswith("check-reqs: ")]
+    assert headers[0] == _stage_header("check_skip_marker")
+    assert _PASS_MARKER["check_skip_marker"] in result.stdout
+
+
+def test_worktree_nested_under_claude_does_not_crash_the_run(repo: Path) -> None:
+    _commit_and_add_worktree(repo, ".claude/worktrees/wt")
+
+    _must_pass(_run_check(repo, "--root", "docs/requirements"))
+
+
+def test_worktree_outside_claude_still_fails_multiple_root_documents(repo: Path) -> None:
+    """Tripwire for the known gap: the marker covers `.claude/` only, so a worktree elsewhere is
+    still walked by Doorstop. If the marker's coverage is ever widened this fails, and the
+    check-reqs README's known-gaps entry must be updated with it."""
+    _commit_and_add_worktree(repo, "other/wt")
+
+    result = _run_check(repo, "--root", "docs/requirements")
+
+    assert result.returncode != 0, "the run passed although Doorstop walks a second root document"
+    assert "multiple root documents" in result.stdout + result.stderr
+    assert _stage_header("check_skip_marker") in result.stdout
+    assert _PASS_MARKER["check_skip_marker"] in result.stdout, "the marker stage did not pass"
