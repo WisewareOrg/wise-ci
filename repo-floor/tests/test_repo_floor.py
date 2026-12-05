@@ -1,12 +1,12 @@
-"""Tests repo-floor.py: compares a repository's live GitHub rulesets against the floor stated
-once in WisewareOrg/.github's repository-floor.yml (PROCESS.md PROC-011).
+"""Tests repo-floor.py: compares a repository's live GitHub rulesets and repository settings
+against the floor stated once in WisewareOrg/.github's repository-floor.yml (PROCESS.md PROC-011).
 
 The pure comparison helpers (`values_equal`, `compare_fields`, `compare_ruleset`,
 `validate_floor_shape`) are exercised directly with plain dicts/lists -- no YAML, no API double,
 no `main()`. `main()`-level tests, via a `FakeAPI` double for `api_get`, cover what only `main()`
 does: the read path (including malformed responses), ruleset-name matching, bypass reporting,
-collecting every shortfall rather than stopping at the first, ref selection, and output/exit
-codes. `api_get` itself is tested separately at the bottom, patching `urllib.request.urlopen`.
+the repository-settings fetch and comparison, collecting every shortfall rather than stopping at
+the first, ref selection, and output/exit codes. `api_get` itself is tested separately at the bottom, patching `urllib.request.urlopen`.
 """
 
 import base64
