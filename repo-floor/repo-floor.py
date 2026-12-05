@@ -33,6 +33,10 @@ def shortfall(ruleset_name, message):
     print(f"repo-floor: shortfall: {ruleset_name}: {message}", file=sys.stderr)
 
 
+def not_verified(name, key_path):
+    print(f"repo-floor: not verified: {name}: {key_path}", file=sys.stderr)
+
+
 def api_get(url, token):
     """(status, headers, raw body text) for a single-page GitHub REST call. The body is returned
     unparsed; each caller decodes it and reports its own decode failure."""
@@ -91,6 +95,8 @@ def validate_floor_shape(floor):
     rulesets = floor["rulesets"]
     if not isinstance(rulesets, list) or not rulesets:
         broken("floor's rulesets is empty or not a list")
+    if "repository" in floor and not isinstance(floor["repository"], dict):
+        broken("floor's repository is not a mapping")
     seen_names = set()
     for entry in rulesets:
         if not isinstance(entry, dict) or not isinstance(entry.get("name"), str):
@@ -115,11 +121,13 @@ def validate_floor_shape(floor):
                 broken(f"floor ruleset {name}'s required_status_checks is malformed")
 
 
-def compare_fields(name, floor_dict, live_dict, path=""):
+def compare_fields(name, floor_dict, live_dict, path="", *, absent_not_verified=False):
     """Every key floor_dict lists must equal the live value; a key it does not list is never
     compared. Recurses into a nested mapping both sides agree is a mapping, so a shortfall names
     the full key path (e.g. required_status_checks.strict_required_status_checks_policy); any
-    other value, including a list, is compared as one unit by values_equal."""
+    other value, including a list, is compared as one unit by values_equal. With
+    absent_not_verified, a floor key absent from the live mapping is reported by not_verified
+    instead of failing the comparison."""
     ok = True
     for key, floor_value in floor_dict.items():
         full_key = f"{path}.{key}" if path else key
@@ -127,8 +135,11 @@ def compare_fields(name, floor_dict, live_dict, path=""):
             live_value = live_dict[key]
         else:
             live_value = _ABSENT
-        if isinstance(floor_value, dict) and isinstance(live_value, dict):
-            if not compare_fields(name, floor_value, live_value, path=full_key):
+        if live_value is _ABSENT and absent_not_verified:
+            not_verified(name, full_key)
+        elif isinstance(floor_value, dict) and isinstance(live_value, dict):
+            if not compare_fields(name, floor_value, live_value, path=full_key,
+                                  absent_not_verified=absent_not_verified):
                 ok = False
         elif not values_equal(floor_value, live_value, key=key):
             rendered_live = "missing" if live_value is _ABSENT else live_value
@@ -233,6 +244,18 @@ def main():
         # Bypass is never verifiable with a workflow token, so every floor ruleset found live
         # is reported this way regardless of how it compared.
         print(f"repo-floor: bypass not verified: {name}", file=sys.stderr)
+
+    if floor.get("repository"):
+        settings_url = f"{api_url}/repos/{repo}"
+        status, _headers, body = api_get(settings_url, token)
+        if status != 200:
+            broken(f"repository fetch returned {status} for {settings_url}")
+        try:
+            live_settings = json.loads(body)
+        except json.JSONDecodeError as e:
+            broken(f"repository response could not be decoded: {e}")
+        if not compare_fields("repository", floor["repository"], live_settings, absent_not_verified=True):
+            any_shortfall = True
 
     if any_shortfall:
         sys.exit(1)
