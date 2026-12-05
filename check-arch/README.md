@@ -67,7 +67,8 @@ carries the prefix `check-arch:`; its failure lines go to stderr and its success
   `check-arch`, with one action.
 - **No path inputs.** The paths (`docs/architecture/model`, `docs/architecture/generated`,
   `docs/ARCHITECTURE.md`, `docs/requirements`) are built in.
-- **Consumed in issue 73's format.** The marker pairs and the `generated/` layout are the ones
+- **Consumed in the format of WisewareOrg/wise-ci issue 73, "Document the consumption format and
+  package every check that has a local form".** The marker pairs and the `generated/` layout are the ones
   WiseKiosk already carries.
 
 ## Decisions
