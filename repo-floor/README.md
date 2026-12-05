@@ -1,6 +1,6 @@
 # repo-floor
 
-Compares a repository's live rulesets against the floor stated once in
+Compares a repository's live rulesets and repository settings against the floor stated once in
 [`WisewareOrg/.github`'s `repository-floor.yml`](https://github.com/WisewareOrg/.github/blob/main/repository-floor.yml)
 (PROCESS.md PROC-011). **This restates no requirement** — this check is one of the gates that
 enforces it.
@@ -17,8 +17,8 @@ match the live value exactly:
   `integration_id` together, so a floor entry without `integration_id` matches only a live entry
   that also has none.
 - **A floor `null` matches only an explicit live `null`**, never an absent key.
-- **A key the floor lists that is absent live is a shortfall**, so a key misspelled in the floor
-  fails rather than going unchecked.
+- **A key the floor lists for a ruleset that is absent live is a shortfall**, so a key misspelled
+  in the floor fails rather than going unchecked.
 
 A ruleset, rule, field or key the floor does not mention is never compared, so a repository may
 carry any of those beyond the floor.
@@ -27,6 +27,14 @@ A value the floor lists is matched exactly, not as a minimum: a repository requi
 review where the floor states `0`, or adding a `release/*` pattern to a floor ruleset's `include`,
 falls short. A stricter setting belongs in a ruleset of the repository's own, which the floor never
 compares.
+
+**Repository settings.** A floor with a `repository:` mapping also states settings of the
+repository itself, under the names `GET /repos/{owner}/{repo}` returns them. They compare exactly as rulesets' fields do
+(type-strict, a nested mapping recurses, a shortfall names the full key path, a live `null` is a
+value). A floor key the live response omits, at any depth, is reported "not verified" and never
+counts as a shortfall or a pass. A floor without `repository:`, or with an empty one, makes no
+settings fetch; a `repository:` that is not a mapping, a non-200 response and a body that is not
+JSON fail the run as "broken".
 
 A required bypass actor list is never verifiable with a workflow token, so every floor-named ruleset
 found live is reported "bypass not verified" regardless of who can actually bypass it. A read
@@ -53,6 +61,15 @@ Consuming a check for how to reference this action. The action runs a Python scr
 response under a workflow token, so repo-floor can never confirm who can bypass a floor-named
 ruleset — only that the ruleset itself exists and matches. "Bypass not verified" is reported for
 every floor ruleset found live, on every run, pass or fail.
+
+**Repository settings under a workflow token.** Observed on wise-ci (a public repository) in
+[probe run 47552293092](https://github.com/WisewareOrg/wise-ci/actions/runs/47552293092): under
+`contents: read` the repository response omits every floor setting, and `contents: write` makes
+the merge settings readable but not `security_and_analysis`, which no `GITHUB_TOKEN` permission
+makes readable. So under the `contents: read` this check and its callers run with, no setting is
+enforced — each is reported "not verified" — and a floor key misspelled under `repository:`
+reads "not verified" on every run rather than failing. The check enforces every setting the
+token it runs with can read, whatever token that is.
 
 **A repository that never calls this action.** repo-floor only checks a repository that adopts it
 as a gate; a repository short of the floor that never runs this check stays unnoticed.
