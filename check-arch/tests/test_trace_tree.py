@@ -100,6 +100,24 @@ class TestReadTree:
 
         assert [item.uid for item in tree.items] == ["SYS001"], f"read {tree.items!r}"
 
+    def test_an_item_in_a_subdirectory_is_read_with_the_tier_of_its_top_level_directory(
+        self,
+    ):
+        self.write_text("sys/sub/SYS009.yml", "active: true\nstatus: accepted\n")
+
+        tree = self.read_tree()
+
+        assert tree.items == (trace.Item("SYS", "SYS009", True, "accepted", ""),), f"read {tree.items!r}"
+
+    def test_a_subdirectory_holding_its_own_doorstop_document_is_not_read(self):
+        self.write_item("sys", "SYS001")
+        self.write_text("sys/sub/.doorstop.yml", "settings: {}\n")
+        self.write_text("sys/sub/SYS010.yml", "active: true\nstatus: accepted\n")
+
+        tree = self.read_tree()
+
+        assert [item.uid for item in tree.items] == ["SYS001"], f"read {tree.items!r}"
+
     def test_a_missing_status_reads_as_unset(self):
         self.write_text("sys/SYS001.yml", "active: true\n")
 
