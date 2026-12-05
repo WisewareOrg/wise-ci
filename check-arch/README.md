@@ -26,7 +26,8 @@ libc is not in the key. Delete the directory to reinstall.
 
 The install is staged in a temporary directory beside the final one and renamed into place only when
 `npm ci` succeeds, so a failed install leaves no half-installed key. `npm ci`'s own output goes to
-stderr, which leaves stdout to LikeC4.
+stderr, which leaves stdout to LikeC4. Both `npm ci` and LikeC4 run with the caller's environment
+unchanged; their trust posture is the lock's exact pin, installed with `--ignore-scripts`.
 
 Node and npm must be on `PATH`, checked on every call. A missing one exits 1 with
 `check-arch: <node|npm> not found on PATH; check-arch needs Node and npm (the consumer's own runtime,
