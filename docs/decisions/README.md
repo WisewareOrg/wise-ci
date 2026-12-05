@@ -9,10 +9,10 @@ its subject, not here. New ADR: copy
 
 **An ADR is versioned, not frozen.** Merged text is revisable, and a correction is a new rev rather
 than a block appended to the old text. The rev is in the ADR's head, with one line per rev in its
-*Revisions* section; prior text is in git. A rev is burned once it reaches the default branch. While the
-current rev exists only off it, a change amends that rev in place rather than adding the next, and a
-new ADR is rev 1 until it lands. Whether a change to a released rev warrants a new rev is a judgement
-call.
+*Revisions* section; prior text is in git. A rev is burned once it reaches the default branch. While
+the current rev exists only off it, a change amends that rev in place rather than adding the next,
+and a new ADR is rev 1 until it lands. Whether a change to a released rev warrants a new rev is a
+judgement call.
 
 **A rev that changes what was chosen moves the `Decided` date with it**, because that date is when
 the choice was taken, not when the work merged. A rev that changes only how the decision is stated
