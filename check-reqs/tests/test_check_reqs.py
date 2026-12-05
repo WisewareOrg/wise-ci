@@ -1187,6 +1187,17 @@ CASES: list[_Case] = [
         _must_pass,
     ),
     _Case(
+        "cc-header-split-across-line-break-stale-fails",
+        lambda r: _cc_md(r, "notes.md", "SRS001<!-- Sample software\nspecification --> is mentioned here.\n"),
+        _must_fail_at(
+            "check_citations",
+            has=(
+                "SRS001",
+                "expected the item's header 'Sample software requirement', found 'sample software specification'",
+            ),
+        ),
+    ),
+    _Case(
         "cc-header-whitespace-run-pass",
         lambda r: _cc_md(r, "notes.md", "SRS001<!--  Sample   software requirement  --> is mentioned here.\n"),
         _must_pass,
