@@ -6,7 +6,6 @@ Runs the installed script as a subprocess against the real LikeC4 and git, in a 
 fixture repository (conftest.arch_baseline).
 """
 
-import shutil
 from pathlib import Path
 
 import arch_repo
@@ -17,10 +16,9 @@ from sandbox import Sandbox
 
 class TestCheckArchScript:
     @pytest.fixture(autouse=True)
-    def setup(self, sandbox: Sandbox, arch_baseline: Path, tmp_path: Path):
+    def setup(self, sandbox: Sandbox, repo: Path):
         self.sandbox = sandbox
-        self.root = tmp_path / "repo"
-        shutil.copytree(arch_baseline, self.root, symlinks=True)
+        self.root = repo
 
     def test_a_clean_repository_exits_zero_with_the_stage_header_and_already_current(
         self,

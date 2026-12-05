@@ -7,7 +7,6 @@ run leaves `--intent-to-add` entries in the index, so a copy is never reused.
 """
 
 import re
-import shutil
 from pathlib import Path
 from typing import NamedTuple
 
@@ -27,18 +26,8 @@ class TestModelStage:
     """Runs the stage in-process under the sandbox, on a fresh copy of the baseline."""
 
     @pytest.fixture(autouse=True)
-    def setup(
-        self,
-        in_sandbox: Sandbox,
-        arch_baseline: Path,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        capfd: pytest.CaptureFixture[str],
-    ):
-        for key, value in arch_repo.GIT_ENV.items():
-            monkeypatch.setenv(key, value)
-        self.root = tmp_path / "repo"
-        shutil.copytree(arch_baseline, self.root, symlinks=True)
+    def setup(self, repo: Path, capfd: pytest.CaptureFixture[str]):
+        self.root = repo
         self.capfd = capfd
 
     def index_state(self) -> IndexState:
@@ -59,13 +48,27 @@ class TestModelStage:
         assert code == 0, f"the stage returned {code} on a clean repository"
         assert self.index_state() == before, "a passing run must leave the index as it found it"
 
-    @pytest.mark.parametrize("seed", sorted(set(arch_repo.SEEDS) - {"trace"}))
-    def test_a_seeded_defect_fails_the_stage(self, seed: str):
+    @pytest.mark.parametrize(
+        ("seed", "diffed_path"),
+        [
+            ("stale-artifact", "docs/architecture/generated/index.mmd"),
+            ("uncommitted-artifact", "docs/architecture/generated/index.mmd"),
+            ("orphan", "docs/architecture/generated/stale.mmd"),
+            ("stale-doc", "docs/ARCHITECTURE.md"),
+        ],
+    )
+    def test_a_seeded_defect_fails_the_stage_with_a_diff_of_its_path(
+        self, seed: str, diffed_path: str
+    ):
         arch_repo.SEEDS[seed](self.root)
 
         code = check_arch_model.main(self.root)
 
         assert code == 1, f"the stage returned {code} on the {seed} defect, expected 1"
+        out = self.capfd.readouterr().out
+        assert f"diff --git a/{diffed_path} b/{diffed_path}" in out, (
+            f"stdout carried no diff of {diffed_path} for the {seed} defect: {out!r}"
+        )
 
     def test_a_stale_artifact_is_reported_as_a_diff_of_the_generated_file(self):
         arch_repo.SEEDS["stale-artifact"](self.root)

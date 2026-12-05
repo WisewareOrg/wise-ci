@@ -100,6 +100,15 @@ class TestReadTree:
 
         assert [item.uid for item in tree.items] == ["SYS001"], f"read {tree.items!r}"
 
+    def test_a_file_that_is_not_yaml_is_not_read(self):
+        self.write_item("sys", "SYS001")
+        self.write_text("sys/notes.md", "- not\n- a mapping\n")
+        self.write_text("sys/.gitkeep", "")
+
+        tree = self.read_tree()
+
+        assert [item.uid for item in tree.items] == ["SYS001"], f"read {tree.items!r}"
+
     def test_an_item_in_a_subdirectory_is_read_with_the_tier_of_its_top_level_directory(
         self,
     ):

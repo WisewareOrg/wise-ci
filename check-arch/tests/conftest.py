@@ -55,3 +55,19 @@ def arch_baseline(sandbox: Sandbox, tmp_path_factory: pytest.TempPathFactory) ->
         apply_env(monkeypatch, sandbox.env(**arch_repo.GIT_ENV))
         arch_repo.make_repo(baseline)
     return baseline
+
+
+@pytest.fixture
+def repo(
+    in_sandbox: Sandbox,
+    arch_baseline: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> Path:
+    """A fresh copy of `arch_baseline` at `tmp_path / "repo"`, with the sandbox and git environment
+    applied to this process."""
+    for key, value in arch_repo.GIT_ENV.items():
+        monkeypatch.setenv(key, value)
+    root = tmp_path / "repo"
+    shutil.copytree(arch_baseline, root, symlinks=True)
+    return root

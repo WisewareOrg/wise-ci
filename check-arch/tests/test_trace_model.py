@@ -6,6 +6,7 @@ view, and a tag declared and used nowhere, then reads it with the real reader.
 """
 
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -27,6 +28,7 @@ specification {
   tag SYS099
   tag SYS777
   tag SYS002
+  tag SRS002
 }
 model {
   a = system 'A' {
@@ -35,6 +37,9 @@ model {
   b = system 'B'
   a -> b 'uses' {
     #SRS001
+  }
+  b -> a {
+    #SRS002
   }
 }
 deployment {
@@ -66,36 +71,30 @@ class TestReadModel:
         model = trace.read_model(json.loads(export.read_text()))
 
         assert model.element_count == 2, f"element_count {model.element_count}"
-        assert model.declared == frozenset({"SYS001", "SYS002", "SRS001", "SYS003", "SRS003", "SYS099", "SYS777"}), (
+        assert model.declared == frozenset({"SYS001", "SYS002", "SRS001", "SRS002", "SYS003", "SRS003", "SYS099", "SYS777"}), (
             f"declared {set(model.declared)!r}"
         )
-        assert model.applied == {
+        untitled = model.applied["SRS002"]
+        assert len(untitled) == 1 and re.fullmatch(r"relationship '.+'", untitled[0]), (
+            f"an untitled relationship was named {untitled!r}, want its key"
+        )
+        assert {tag: names for tag, names in model.applied.items() if tag != "SRS002"} == {
             "SYS001": ["element 'A'"],
             "SYS002": ["element 'A'"],
             "SRS001": ["relationship 'uses'"],
             "SYS003": ["deployment element 'Prod'"],
             "SRS003": ["deployment relationship 'replicates'"],
         }, f"applied {model.applied!r}"
-        assert model.subject_count == 6, f"subject_count {model.subject_count}"
-        assert model.tagged_subject_count == 4, f"tagged_subject_count {model.tagged_subject_count}"
+        assert model.subject_count == 7, f"subject_count {model.subject_count}"
+        assert model.tagged_subject_count == 5, f"tagged_subject_count {model.tagged_subject_count}"
 
 
 class TestTraceStage:
     """Runs the stage in-process under the sandbox, on a fresh copy of the clean fixture."""
 
     @pytest.fixture(autouse=True)
-    def setup(
-        self,
-        in_sandbox: Sandbox,
-        arch_baseline: Path,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        capfd: pytest.CaptureFixture[str],
-    ):
-        for key, value in arch_repo.GIT_ENV.items():
-            monkeypatch.setenv(key, value)
-        self.root = tmp_path / "repo"
-        shutil.copytree(arch_baseline, self.root, symlinks=True)
+    def setup(self, repo: Path, capfd: pytest.CaptureFixture[str]):
+        self.root = repo
         self.capfd = capfd
 
     def test_an_empty_model_directory_fails_at_the_no_element_guard(self):

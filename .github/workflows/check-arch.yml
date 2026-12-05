@@ -122,11 +122,8 @@ jobs:
           arch_repo.make_repo(Path('.'), ('stale-artifact', 'trace'))
           "
 
-      # A seed that silently missed would leave a clean fixture, and the failure below would then
-      # come from something else. The trace seed raises in `make_repo` when its tag did not land.
-      - name: The stale-artifact seed landed in the committed artifact
-        run: git show HEAD:docs/architecture/generated/index.mmd | grep -qF -- "%% hand edit"
-
+      # Every seed asserts in `make_repo` that its defect landed, so a clean fixture cannot reach
+      # the step below unnoticed.
       - name: check-arch (stale generated artifact and unresolved tag; expected to fail)
         id: check-arch
         continue-on-error: true

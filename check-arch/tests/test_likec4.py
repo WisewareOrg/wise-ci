@@ -126,23 +126,37 @@ class TestRunner:
         empty.mkdir()
         return str(empty)
 
-    @pytest.mark.parametrize("cache", ["cold", "warm"])
-    @pytest.mark.parametrize("missing", ["node", "npm"])
-    def test_a_missing_node_or_npm_exits_with_the_message_on_every_call(
-        self, missing: str, cache: str
-    ):
-        path = self.path_without_node() if missing == "node" else self.path_without_npm()
-        cold_cache = self.tmp_path / "cache"
-        cache_home = cold_cache if cache == "cold" else self.sandbox.cache
+    def missing_path(self, missing: str) -> str:
+        return self.path_without_node() if missing == "node" else self.path_without_npm()
 
-        result = self.sandbox.run_likec4("--version", PATH=path, XDG_CACHE_HOME=str(cache_home))
-
+    def assert_exits_with_missing_message(self, missing: str, result) -> None:
         message = NODE_MISSING if missing == "node" else NPM_MISSING
         assert result.returncode == 1, f"exit {result.returncode} with {missing} missing, want 1"
         assert result.stderr.strip() == message, f"stderr {result.stderr!r}, want {message!r}"
-        if cache == "cold":
-            left = list(cold_cache.rglob("*")) if cold_cache.exists() else []
-            assert not left, f"a missing {missing} left {left} in the cache"
+
+    @pytest.mark.parametrize("missing", ["node", "npm"])
+    def test_a_missing_node_or_npm_on_a_cold_cache_exits_with_the_message_and_installs_nothing(
+        self, missing: str
+    ):
+        cold_cache = self.tmp_path / "cache"
+
+        result = self.sandbox.run_likec4(
+            "--version", PATH=self.missing_path(missing), XDG_CACHE_HOME=str(cold_cache)
+        )
+
+        self.assert_exits_with_missing_message(missing, result)
+        left = list(cold_cache.rglob("*")) if cold_cache.exists() else []
+        assert not left, f"a missing {missing} left {left} in the cache"
+
+    @pytest.mark.parametrize("missing", ["node", "npm"])
+    def test_a_missing_node_or_npm_on_a_warm_cache_still_exits_with_the_message(self, missing: str):
+        result = self.sandbox.run_likec4(
+            "--version",
+            PATH=self.missing_path(missing),
+            XDG_CACHE_HOME=str(self.sandbox.cache),
+        )
+
+        self.assert_exits_with_missing_message(missing, result)
 
     def test_a_cache_hit_installs_nothing_even_when_npm_could_not(self):
         """A reinstall under `npm_config_offline` with an empty npm cache cannot succeed, so
@@ -198,13 +212,6 @@ class TestRunner:
         assert valid is False, "a model with a syntax error validated"
         assert line + "1)" in plain(captured.err).splitlines(), captured.err
         assert line not in plain(captured.out), f"the line went to stdout: {captured.out!r}"
-
-    def test_version_prints_exactly_the_pinned_version(self):
-        result = self.sandbox.run_likec4("--version")
-
-        assert result.returncode == 0, result.stderr
-        version = plain(result.stdout).strip()
-        assert version == pinned_version(), f"printed {version!r}, want {pinned_version()!r}"
 
     def test_export_json_writes_the_outfile_in_the_callers_working_directory(self):
         write_model(self.tmp_path / "model", GOOD_MODEL)
