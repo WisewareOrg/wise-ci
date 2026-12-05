@@ -32,7 +32,7 @@ addopts = ["--strict-markers", "--strict-config", "-q", "--cov-report=term-missi
 
 [tool.coverage.run]
 parallel = true
-patch = ["subprocess"]
+patch = ["subprocess", "execv"]
 omit = ["*/tests/*"]
 # A check's tests reach its script either as a subprocess (check-eol; docs/TESTING.md § Real
 # dependencies where possible), which the main pytest process itself collects nothing for, or by
