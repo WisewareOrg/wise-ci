@@ -1,6 +1,7 @@
-"""Specifies check-docs-index/check_docs_index/__init__.py: every reporting path in both
-directions, the untracked-file guard, the machinery line, git failing outright, and the legal
-Markdown the check refuses (check-docs-index/README.md).
+"""Specifies check-docs-index/check_docs_index/__init__.py, one case per reporting path.
+
+The cases cover every reporting path in both directions, the untracked-file guard, the machinery line,
+git failing outright, and the legal Markdown the check refuses (check-docs-index/README.md).
 
 Each case builds a real, isolated git repository in a temporary directory, over a minimal fixture
 index — three rows over `README.md`, `decisions/` and `architecture/` — rather than a copy of a real
@@ -52,6 +53,14 @@ _IDENTITY = {
 
 
 def _env(**overrides: str) -> dict[str, str]:
+    """Build a subprocess environment isolated from the machine's git configuration.
+
+    Args:
+        **overrides: Environment variables set over the isolated environment.
+
+    Returns:
+        The subprocess environment.
+    """
     # Every GIT_* variable is stripped first: GIT_DIR, GIT_WORK_TREE, GIT_CONFIG_COUNT/KEY_n/VALUE_n
     # and GIT_CONFIG_PARAMETERS all reach a fixture's git calls and the script otherwise, silently
     # redirecting commands onto an unrelated repository or injecting configuration no case set.
@@ -63,10 +72,25 @@ def _env(**overrides: str) -> dict[str, str]:
 
 
 def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess:
+    """Run a git command in a directory.
+
+    Args:
+        cwd: The directory the command runs in.
+        *args: The arguments passed to the command.
+
+    Returns:
+        The completed run.
+    """
     return subprocess.run(["git", "-C", str(cwd), *args], env=_env(), capture_output=True, text=True)
 
 
 def _write(repo: Path, files: dict[str, str]) -> None:
+    """Write files into the repository.
+
+    Args:
+        repo: The repository directory.
+        files: The file contents, keyed by path relative to the repository.
+    """
     for relpath, content in files.items():
         target = repo / relpath
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -78,7 +102,16 @@ def _build(
     tracked: dict[str, str | None],
     untracked: dict[str, str] | None = None,
 ) -> Path:
-    """The base fixture overlaid with `tracked`, committed; a None value drops that base file."""
+    """The base fixture overlaid with `tracked`, committed; a None value drops that base file.
+
+    Args:
+        tmp_path: A fresh temporary directory.
+        tracked: The files committed, keyed by path.
+        untracked: Files written after the commit and left untracked.
+
+    Returns:
+        The repository directory.
+    """
     repo = tmp_path / "repo"
     init = subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], env=_env(), capture_output=True, text=True)
     assert init.returncode == 0, init.stderr
@@ -103,11 +136,28 @@ def _build(
 
 
 def _run_check(repo: Path) -> subprocess.CompletedProcess:
+    """Run the check-docs-index console script in a repository.
+
+    Args:
+        repo: The repository directory.
+
+    Returns:
+        The completed run.
+    """
     return subprocess.run([str(SCRIPT)], cwd=repo, env=_env(), capture_output=True, text=True)
 
 
 @dataclass(frozen=True)
 class _Case:
+    """One case of the table: a tracked tree, and the problems its run must report.
+
+    Attributes:
+        id: The case's pytest id.
+        tracked: The files overlaid on the base set, by path; a None value drops that base file.
+        reports: The problem lines the run must report.
+        untracked: Files left untracked.
+    """
+
     id: str
     tracked: dict[str, str | None]
     reports: list[str] = field(default_factory=list)
@@ -115,6 +165,15 @@ class _Case:
 
 
 def _index(*rows: str, preamble: str = "# Index\n\n") -> str:
+    """Build the index file's text.
+
+    Args:
+        *rows: The index table rows.
+        preamble: Text placed before the table in the index file.
+
+    Returns:
+        The text.
+    """
     return preamble + HEADER + "".join(rows)
 
 
@@ -320,6 +379,12 @@ MUST_PASS: list[_Case] = [
 
 
 def _assert_failed(result: subprocess.CompletedProcess, reports: list[str]) -> None:
+    """Assert a run failed and reported the given problems.
+
+    Args:
+        result: The completed check run.
+        reports: The problem lines the run must report.
+    """
     assert result.returncode == 1
     assert FAILED in result.stderr
     for report in reports:
@@ -329,20 +394,39 @@ def _assert_failed(result: subprocess.CompletedProcess, reports: list[str]) -> N
 
 @pytest.mark.parametrize("case", MUST_FAIL, ids=lambda c: c.id)
 def test_must_fail(case: _Case, tmp_path: Path) -> None:
+    """Every must-fail case fails and reports its problems.
+
+    Args:
+        case: The case under test.
+        tmp_path: A fresh temporary directory.
+    """
     repo = _build(tmp_path, case.tracked, case.untracked)
     _assert_failed(_run_check(repo), case.reports)
 
 
 @pytest.mark.parametrize("case", KNOWN_REJECTIONS, ids=lambda c: c.id)
 def test_known_rejection_fails_closed(case: _Case, tmp_path: Path) -> None:
-    """Legal Markdown the check refuses (check-docs-index/README.md § Known rejections): each fails
-    rather than letting a defect through."""
+    """A known rejection fails closed.
+
+    Legal Markdown the check refuses (check-docs-index/README.md § Known rejections): each fails rather than letting
+    a defect through.
+
+    Args:
+        case: The case under test.
+        tmp_path: A fresh temporary directory.
+    """
     repo = _build(tmp_path, case.tracked, case.untracked)
     _assert_failed(_run_check(repo), case.reports)
 
 
 @pytest.mark.parametrize("case", MUST_PASS, ids=lambda c: c.id)
 def test_must_pass(case: _Case, tmp_path: Path) -> None:
+    """Every must-pass case passes.
+
+    Args:
+        case: The case under test.
+        tmp_path: A fresh temporary directory.
+    """
     repo = _build(tmp_path, case.tracked, case.untracked)
     result = _run_check(repo)
     assert result.returncode == 0, result.stderr
@@ -351,7 +435,11 @@ def test_must_pass(case: _Case, tmp_path: Path) -> None:
 
 
 def test_gitignored_untracked_document_is_outside_the_guard(tmp_path: Path) -> None:
-    """The untracked guard reads what git would let be added: an ignored file is not reported."""
+    """The untracked guard reads what git would let be added: an ignored file is not reported.
+
+    Args:
+        tmp_path: A fresh temporary directory.
+    """
     repo = _build(tmp_path, {".gitignore": "drafts/\n"})
     _write(repo, {"docs/drafts/DRAFT.md": "# Draft\n"})
     # independent confirmation: git itself resolves this path against the ignore rules.
@@ -364,6 +452,11 @@ def test_gitignored_untracked_document_is_outside_the_guard(tmp_path: Path) -> N
 
 
 def test_missing_index_fails(tmp_path: Path) -> None:
+    """Missing index fails.
+
+    Args:
+        tmp_path: A fresh temporary directory.
+    """
     repo = _build(tmp_path, {INDEX: None})
     result = _run_check(repo)
     assert result.returncode != 0
@@ -373,6 +466,11 @@ def test_missing_index_fails(tmp_path: Path) -> None:
 
 
 def test_success_counts_rows_and_documents(tmp_path: Path) -> None:
+    """Success counts rows and documents.
+
+    Args:
+        tmp_path: A fresh temporary directory.
+    """
     repo = _build(tmp_path, {})
     result = _run_check(repo)
     assert result.returncode == 0, result.stderr
@@ -380,6 +478,11 @@ def test_success_counts_rows_and_documents(tmp_path: Path) -> None:
 
 
 def test_dot_directory_document_is_machinery_and_named(tmp_path: Path) -> None:
+    """Dot directory document is machinery and named.
+
+    Args:
+        tmp_path: A fresh temporary directory.
+    """
     repo = _build(tmp_path, {".github/pull_request_template.md": "# Template\n"})
     result = _run_check(repo)
     assert result.returncode == 0, result.stderr
@@ -387,9 +490,14 @@ def test_dot_directory_document_is_machinery_and_named(tmp_path: Path) -> None:
 
 
 def test_new_dot_directory_passes_and_is_named(tmp_path: Path) -> None:
-    """The accepted gap (check-docs-index/README.md § What this does not catch): a new top-level
-    dot-directory is machinery the moment it exists, with no edit anywhere, and the machinery line
-    is what names it."""
+    """A new dot-directory passes and is named.
+
+    The accepted gap (check-docs-index/README.md § What this does not catch): a new top-level dot-directory is
+    machinery the moment it exists, with no edit anywhere, and the machinery line is what names it.
+
+    Args:
+        tmp_path: A fresh temporary directory.
+    """
     repo = _build(tmp_path, {".github/NOTES.md": "# Notes\n", ".notes/NOTES.md": "# Notes\n"})
     result = _run_check(repo)
     assert result.returncode == 0, result.stderr
@@ -397,7 +505,11 @@ def test_new_dot_directory_passes_and_is_named(tmp_path: Path) -> None:
 
 
 def test_every_problem_is_reported_in_one_run(tmp_path: Path) -> None:
-    """Findings accumulate rather than short-circuiting, and the header counts them."""
+    """Findings accumulate rather than short-circuiting, and the header counts them.
+
+    Args:
+        tmp_path: A fresh temporary directory.
+    """
     repo = _build(
         tmp_path,
         {"docs/NEWDOC.md": "# New\n", INDEX: BASE_INDEX + "| [`GHOST.md`](../README.md) | g | e |\n"},
@@ -416,6 +528,11 @@ def test_every_problem_is_reported_in_one_run(tmp_path: Path) -> None:
 
 
 def test_outside_a_repository_fails(tmp_path: Path) -> None:
+    """Outside a repository fails.
+
+    Args:
+        tmp_path: A fresh temporary directory.
+    """
     plain = tmp_path / "not-a-repo"
     plain.mkdir()
     # GIT_CEILING_DIRECTORIES stops git's upward discovery at tmp_path: without it, a pytest

@@ -1,8 +1,9 @@
-"""Every tracked Markdown file outside a top-level dot-directory is claimed by a row in
-docs/README.md's index; one rendered path carries one row; a row names a tracked
-document, or a directory holding one; every row's link resolves to a tracked file;
-and no Guarantees or Excludes cell is empty. A row rendering with a trailing slash
-claims the subtree beneath it. See check-docs-index/README.md.
+"""Every tracked Markdown file outside a top-level dot-directory is claimed by a row of the index.
+
+The index is docs/README.md's. One rendered path carries one row; a row names a tracked document, or a
+directory holding one; every row's link resolves to a tracked file; and no Guarantees or Excludes cell
+is empty. A row rendering with a trailing slash claims the subtree beneath it. See
+check-docs-index/README.md.
 
 No dependencies: Python stdlib only, plain text scanning.
 
@@ -18,10 +19,16 @@ from pathlib import Path
 INDEX = "docs/README.md"
 
 
-def from_docs(path):
+def from_docs(path: str):
     """The index's links are written relative to docs/; this returns them repo-relative.
 
     A trailing slash is a subtree claim, and posixpath.normpath strips it, so it is put back.
+
+    Args:
+        path: The file being read.
+
+    Returns:
+        The repo-relative path.
     """
     joined = posixpath.join("docs", path)
     normalized = posixpath.normpath(joined)
@@ -31,6 +38,11 @@ def from_docs(path):
 
 
 def main() -> int:
+    """Check that every tracked document has an index row.
+
+    Returns:
+        1 if any stage failed, else 0.
+    """
     root = Path.cwd()
     problems = []
 
