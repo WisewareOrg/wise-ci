@@ -66,8 +66,10 @@ def main(root: Path) -> int:
 
     problems = []
     for number, rev in sorted(revs.items()):
+        if len(carriers[number]) > 1:
+            continue
         default_rev = released.get(number, 0)
-        if rev <= default_rev + 1 or len(carriers[number]) > 1:
+        if rev <= default_rev + 1:
             continue
         path = f"{DECISIONS}{carriers[number][0]}"
         if default_rev:

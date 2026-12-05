@@ -109,7 +109,8 @@ been released rather than to what its base holds. How the default branch is read
   not truncated further. It runs on every run, with or without an ADR in the tree.
 - The working-tree side is the ADR set `check_adr_revs` reads, so an uncommitted ADR is judged. A
   working-tree ADR that stage cannot read (no head rev, more than one, or a number two files carry,
-  whether or not either has a head rev) is left unjudged here; the run still fails on that stage's report.
+  whether or not either has a head rev) is left unjudged here; the run still fails on that stage's
+  report.
 - On the default-branch side only a blob named like an ADR is read. A number whose file has no head
   rev or more than one, a number two files carry, and an entry named like an ADR that is not a blob
   have no rev there, so the working-tree ADR is judged against 0, which can only reject.
