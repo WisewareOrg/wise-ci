@@ -104,8 +104,8 @@ item on its own: it argues why the item is verified the way it is — why this m
 method is sound for this item, which below `test` includes what blocks a mechanical check. An item
 with no justification would otherwise satisfy the rule by having nothing to argue. What the item's
 verification settles, and what it leaves unproven, belongs in its `rationale`, not here. A
-`normative: false` item obliges nothing, so it is exempt from both rules and
-carries an empty method and no justification.
+`normative: false` item obliges nothing, so it is exempt from both rules and carries an empty method
+and no justification.
 
 An unrecognised `verification-method` — a typo, a capitalised token, or the attribute missing —
 ranks nowhere in the decidability order, so it is reported directly rather than silently skipped by
