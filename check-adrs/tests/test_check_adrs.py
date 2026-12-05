@@ -213,9 +213,7 @@ def _build(
     `origin` is "reachable" (the above), "none" (no remote at all) or "unreachable" (an `origin`
     whose URL names no repository)."""
     repo = tmp_path / "repo"
-    init = subprocess.run(
-        ["git", "init", "-q", "-b", "main", str(repo)], env=_env(), capture_output=True, text=True
-    )
+    init = subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], env=_env(), capture_output=True, text=True)
     assert init.returncode == 0, init.stderr
     files = {**BASE_FILES, **(overrides or {})}
     committed = {path: content for path, content in files.items() if content is not None}
@@ -357,7 +355,9 @@ def _release_fails(*problems: str) -> Callable:
         at_release(result)
         assert INDEX_PASSED in result.stdout, f"the index stage's verdict is missing; stdout:\n{result.stdout}"
         assert REVS_PASSED in result.stdout, f"the revs stage's verdict is missing; stdout:\n{result.stdout}"
-        assert "absent" not in result.stderr, f"an unreadable default-branch rev is not 'absent'; stderr:\n{result.stderr}"
+        assert "absent" not in result.stderr, (
+            f"an unreadable default-branch rev is not 'absent'; stderr:\n{result.stderr}"
+        )
 
     return check
 
@@ -368,8 +368,12 @@ def _revs_fails_and_release_is_silent(revs_problem: str) -> Callable:
 
     def check(result: subprocess.CompletedProcess) -> None:
         at_revs(result)
-        assert RELEASE_FAILED_HEADER not in result.stderr, f"the release stage judged an ADR the revs stage owns; stderr:\n{result.stderr}"
-        assert _read(2) in result.stdout, f"expected the release stage to read 2 default-branch ADRs; stdout:\n{result.stdout}"
+        assert RELEASE_FAILED_HEADER not in result.stderr, (
+            f"the release stage judged an ADR the revs stage owns; stderr:\n{result.stderr}"
+        )
+        assert _read(2) in result.stdout, (
+            f"expected the release stage to read 2 default-branch ADRs; stdout:\n{result.stdout}"
+        )
 
     return check
 
@@ -386,9 +390,7 @@ CASES: list[_Case] = [
     _Case(
         "adr-file-with-no-row",
         _fixture({"docs/decisions/0003-gamma.md": "# 0003 — Gamma\n"}),
-        _must_fail_at(
-            "check_adr_index", has="docs/decisions/0003-gamma.md has no row in docs/decisions/README.md"
-        ),
+        _must_fail_at("check_adr_index", has="docs/decisions/0003-gamma.md has no row in docs/decisions/README.md"),
     ),
     _Case(
         "row-naming-no-file",
@@ -434,9 +436,7 @@ CASES: list[_Case] = [
                 "docs/decisions/README.md": _index(_row("0000", 1, "0000-alpha.md"), _row("0002", 1, FILE_0002)),
             }
         ),
-        _must_fail_at(
-            "check_adr_index", has="ADR numbering is not contiguous from 0001: expected 0001, found 0000"
-        ),
+        _must_fail_at("check_adr_index", has="ADR numbering is not contiguous from 0001: expected 0001, found 0000"),
     ),
     _Case(
         "file-not-named-nnnn-slug-md",
@@ -750,16 +750,12 @@ CASES: list[_Case] = [
     _Case(
         "an-adr-titling-itself-a-number-its-filename-does-not-carry",
         _fixture({f"docs/decisions/{FILE_0002}": _adr_text("0002", title_number="0009")}),
-        _must_fail_at(
-            "check_adr_revs", has="titles itself 0009, but its filename and every citation of it say 0002"
-        ),
+        _must_fail_at("check_adr_revs", has="titles itself 0009, but its filename and every citation of it say 0002"),
     ),
     _Case(
         "a-title-number-of-the-wrong-digit-count",
         _fixture({f"docs/decisions/{FILE_0002}": _adr_text("0002").replace("# 0002", "# 002")}),
-        _must_fail_at(
-            "check_adr_revs", has="titles itself 002, but its filename and every citation of it say 0002"
-        ),
+        _must_fail_at("check_adr_revs", has="titles itself 002, but its filename and every citation of it say 0002"),
     ),
     _Case(
         "an-adr-with-no-title-line",
@@ -863,9 +859,7 @@ CASES: list[_Case] = [
     _Case(
         "a-wrap-with-the-number-indented-on-the-next-line",
         _fixture({"WRAP.md": f"A note citing {ADR}\n   0017 here.\n"}),
-        _must_fail_at(
-            "check_adr_revs", has=f"is not a citation this can pin — write `{ADR} 0017 rev N`"
-        ),
+        _must_fail_at("check_adr_revs", has=f"is not a citation this can pin — write `{ADR} 0017 rev N`"),
     ),
     _Case(
         # The same wrap pattern cannot tell a missing number from a 4-digit year starting the next
@@ -880,9 +874,7 @@ CASES: list[_Case] = [
     _Case(
         "adrnnnn-with-no-separator-is-malformed",
         _fixture({"WRAP.md": f"{ADR}0001 is mentioned here.\n"}),
-        _must_fail_at(
-            "check_adr_revs", has=f"'{ADR}0001' is not a citation this can pin — write `{ADR} 0001 rev N`"
-        ),
+        _must_fail_at("check_adr_revs", has=f"'{ADR}0001' is not a citation this can pin — write `{ADR} 0001 rev N`"),
     ),
     _Case(
         # Plan item D: a wrap is malformed whether the number is missing (the cases above) or
@@ -1138,9 +1130,7 @@ def test_a_directory_or_dangling_symlink_named_like_an_adr_is_not_readable(tmp_p
 
 
 def test_a_tracked_dangling_symlink_fails_on_the_read(tmp_path: Path) -> None:
-    repo = _build(
-        tmp_path, {}, extra=lambda repo: (repo / "ghost-link.md").symlink_to(repo / "does-not-exist.md")
-    )
+    repo = _build(tmp_path, {}, extra=lambda repo: (repo / "ghost-link.md").symlink_to(repo / "does-not-exist.md"))
     result = _run_check(repo)
     assert result.returncode == 1
     assert "ghost-link.md:" in result.stderr
@@ -1175,8 +1165,7 @@ def test_an_adr_carrying_no_index_row_is_still_judged_for_citations(tmp_path: Pa
         {
             "docs/decisions/README.md": _index(_row("0002", 1, FILE_0002)),
             "CITATIONS.md": (
-                f"Prose citation: {_cite('0001', 1)}.\n\n"
-                f"Link: {_link('0002', 1, f'docs/decisions/{FILE_0002}')}.\n"
+                f"Prose citation: {_cite('0001', 1)}.\n\nLink: {_link('0002', 1, f'docs/decisions/{FILE_0002}')}.\n"
             ),
         },
     )
@@ -1214,9 +1203,7 @@ def test_outside_a_repository_fails(tmp_path: Path) -> None:
     )
     env = _env(GIT_CEILING_DIRECTORIES=str(tmp_path))
     # independent confirmation: the same git invocation check_adr_revs makes, run directly.
-    probe = subprocess.run(
-        ["git", "ls-files", "-z"], cwd=repo, env=env, capture_output=True, text=True
-    )
+    probe = subprocess.run(["git", "ls-files", "-z"], cwd=repo, env=env, capture_output=True, text=True)
     assert probe.returncode != 0
 
     result = subprocess.run([str(SCRIPT)], cwd=repo, env=env, capture_output=True, text=True)
@@ -1357,9 +1344,7 @@ def test_the_default_branch_is_the_remotes_head_not_main_and_not_the_branchs_ups
     one rev past its release and passes; judged against the default branch it is two past."""
     origin = _bare_origin(tmp_path, "trunk")
     repo = tmp_path / "repo"
-    init = subprocess.run(
-        ["git", "init", "-q", "-b", "main", str(repo)], env=_env(), capture_output=True, text=True
-    )
+    init = subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], env=_env(), capture_output=True, text=True)
     assert init.returncode == 0, init.stderr
     _git_ok(repo, "remote", "add", "origin", _url(origin))
     _commit(repo, {path: c for path, c in BASE_FILES.items() if c is not None})
@@ -1370,9 +1355,9 @@ def test_the_default_branch_is_the_remotes_head_not_main_and_not_the_branchs_ups
     _git_ok(repo, "checkout", "-q", "-b", "feature")
     _git_ok(repo, "branch", "-q", "-u", "origin/integration")
     _commit(repo, {k: v for k, v in _adr_0002_at(3).items() if v is not None})
-    assert (
-        _git_ok(repo, "rev-parse", "--abbrev-ref", "@{upstream}") == "origin/integration"
-    ), "the fixture's upstream must be a branch other than the default branch"
+    assert _git_ok(repo, "rev-parse", "--abbrev-ref", "@{upstream}") == "origin/integration", (
+        "the fixture's upstream must be a branch other than the default branch"
+    )
 
     result = _run_check(repo)
 
@@ -1398,7 +1383,9 @@ def test_no_origin_remote_fails_the_run(tmp_path: Path) -> None:
     result = _run_check(repo)
 
     _assert_fails_closed_before_the_release_verdict(result)
-    assert "'origin' does not appear to be a git repository" in result.stderr, f"git's own reason must reach stderr; stderr:\n{result.stderr}"
+    assert "'origin' does not appear to be a git repository" in result.stderr, (
+        f"git's own reason must reach stderr; stderr:\n{result.stderr}"
+    )
 
 
 def test_an_origin_that_cannot_be_fetched_fails_the_run(tmp_path: Path) -> None:
@@ -1407,7 +1394,9 @@ def test_an_origin_that_cannot_be_fetched_fails_the_run(tmp_path: Path) -> None:
     result = _run_check(repo)
 
     _assert_fails_closed_before_the_release_verdict(result)
-    assert "does not appear to be a git repository" in result.stderr, f"git's own reason must reach stderr; stderr:\n{result.stderr}"
+    assert "does not appear to be a git repository" in result.stderr, (
+        f"git's own reason must reach stderr; stderr:\n{result.stderr}"
+    )
     assert "no-such.git" in result.stderr, f"the unreachable URL must be named in stderr; stderr:\n{result.stderr}"
 
 
@@ -1442,9 +1431,7 @@ def test_a_depth_five_clone_ahead_of_the_default_branch_keeps_its_history(tmp_pa
         _git_ok(source, "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", f"ahead {i}")
     _git_ok(source, "push", "-q", "origin", "feature")
     clone = tmp_path / "clone"
-    _git_ok(
-        tmp_path, "clone", "-q", "--depth", "5", "--branch", "feature", _url(tmp_path / "origin.git"), str(clone)
-    )
+    _git_ok(tmp_path, "clone", "-q", "--depth", "5", "--branch", "feature", _url(tmp_path / "origin.git"), str(clone))
     count_before = _git_ok(clone, "rev-list", "--count", "HEAD")
     shallow_before = (clone / ".git" / "shallow").read_text(encoding="utf-8")
     assert count_before == "5", f"the fixture clone should hold 5 commits, got {count_before}"
@@ -1454,8 +1441,12 @@ def test_a_depth_five_clone_ahead_of_the_default_branch_keeps_its_history(tmp_pa
 
     _no_traceback(result)
     assert result.returncode == 0, f"the check must run to a verdict on the clone; stderr:\n{result.stderr}"
-    assert _git_ok(clone, "rev-list", "--count", "HEAD") == count_before, "the check must not cut or deepen the clone's history"
-    assert (clone / ".git" / "shallow").read_text(encoding="utf-8") == shallow_before, "the check must not change the shallow boundary"
+    assert _git_ok(clone, "rev-list", "--count", "HEAD") == count_before, (
+        "the check must not cut or deepen the clone's history"
+    )
+    assert (clone / ".git" / "shallow").read_text(encoding="utf-8") == shallow_before, (
+        "the check must not change the shallow boundary"
+    )
 
 
 def test_the_success_line_counts_the_default_branchs_adrs_not_the_trees(tmp_path: Path) -> None:

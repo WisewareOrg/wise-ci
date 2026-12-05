@@ -75,9 +75,7 @@ def main(root: Path) -> int:
         if default_rev:
             problems.append(f"{path} is at rev {rev}, but the default branch is at rev {default_rev}")
         else:
-            problems.append(
-                f"{path} is at rev {rev}, but no rev of it is readable on the default branch"
-            )
+            problems.append(f"{path} is at rev {rev}, but no rev of it is readable on the default branch")
     if problems:
         print(f"check_adr_release: {len(problems)} problem(s):", file=sys.stderr)
         for problem in problems:
