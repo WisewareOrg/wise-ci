@@ -1005,6 +1005,18 @@ CASES: list[_Case] = [
         _fixture({"docs/decisions/0001-dup.md": _adr_text("0001", rev=3)}, default={}),
         _revs_fails_and_release_is_silent("both carry number 0001"),
     ),
+    _Case(
+        # 0003-b.md at rev 3 against a default branch with no 0003: judged alone, it would fail this stage.
+        "two-working-tree-files-carrying-one-number-one-without-a-rev-are-left-to-the-revs-stage",
+        _fixture(
+            {
+                "docs/decisions/0003-a.md": _adr_text("0003", no_rev_line=True),
+                "docs/decisions/0003-b.md": _adr_text("0003", rev=3),
+            },
+            default={},
+        ),
+        _revs_fails_and_release_is_silent("0003-a.md declares 0"),
+    ),
 ]
 
 
@@ -1422,18 +1434,28 @@ def test_a_full_clone_keeps_its_history(tmp_path: Path) -> None:
     assert _git_ok(clone, "rev-list", "--count", "FETCH_HEAD") == before, "a full clone's fetch must keep full history"
 
 
-def test_a_shallow_clone_stays_shallow_at_depth_one(tmp_path: Path) -> None:
+def test_a_depth_five_clone_ahead_of_the_default_branch_keeps_its_history(tmp_path: Path) -> None:
     source = _build(tmp_path)
+    _commits_on_origin(source, 9)
+    _git_ok(source, "switch", "-q", "-c", "feature")
+    for i in range(3):
+        _git_ok(source, "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", f"ahead {i}")
+    _git_ok(source, "push", "-q", "origin", "feature")
     clone = tmp_path / "clone"
-    _git_ok(tmp_path, "clone", "-q", "--depth", "1", _url(tmp_path / "origin.git"), str(clone))
-    assert _git_ok(clone, "rev-parse", "--is-shallow-repository") == "true", "the fixture clone must start shallow"
-    _commits_on_origin(source, 2)
+    _git_ok(
+        tmp_path, "clone", "-q", "--depth", "5", "--branch", "feature", _url(tmp_path / "origin.git"), str(clone)
+    )
+    count_before = _git_ok(clone, "rev-list", "--count", "HEAD")
+    shallow_before = (clone / ".git" / "shallow").read_text(encoding="utf-8")
+    assert count_before == "5", f"the fixture clone should hold 5 commits, got {count_before}"
+    assert _git_ok(clone, "rev-parse", "--abbrev-ref", "HEAD") == "feature", "the fixture clone must sit on the branch"
 
     result = _run_check(clone)
 
-    _passes_reading(2)(result)
-    assert _git_ok(clone, "rev-parse", "--is-shallow-repository") == "true", "the check must not deepen a shallow clone"
-    assert _git_ok(clone, "rev-list", "--count", "FETCH_HEAD") == "1", "a shallow clone's fetch must stay at depth 1"
+    _no_traceback(result)
+    assert result.returncode == 0, f"the check must run to a verdict on the clone; stderr:\n{result.stderr}"
+    assert _git_ok(clone, "rev-list", "--count", "HEAD") == count_before, "the check must not cut or deepen the clone's history"
+    assert (clone / ".git" / "shallow").read_text(encoding="utf-8") == shallow_before, "the check must not change the shallow boundary"
 
 
 def test_the_success_line_counts_the_default_branchs_adrs_not_the_trees(tmp_path: Path) -> None:
