@@ -8,9 +8,11 @@ import os
 import re
 import sys
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import NamedTuple
+from urllib.parse import urlparse
+from urllib.request import url2pathname
 
 import yaml
 
@@ -37,20 +39,30 @@ class Item(NamedTuple):
 
 
 class Tree(NamedTuple):
-    """The requirements tree; `tiers` holds the upper-cased names of the tier directories that exist."""
+    """The requirements tree."""
 
-    tiers: frozenset[str]
     items: tuple[Item, ...]
 
 
+class Link(NamedTuple):
+    """A path link in the model: `where` is `"<kind> '<title or key>'"`, `url` the link as written and
+    `relative` the path the export resolved it to (a model-directory-relative path or a `file://` URL)."""
+
+    where: str
+    url: str
+    relative: str
+
+
 class Model(NamedTuple):
-    """What the export says about tags; `applied` maps a tag to `"<kind> '<title or key>'"` strings."""
+    """What the export says about tags and links; `applied` maps a tag to `"<kind> '<title or key>'"`
+    strings."""
 
     element_count: int
     declared: frozenset[str]
     applied: dict[str, list[str]]
     subject_count: int
     tagged_subject_count: int
+    links: tuple[Link, ...]
 
 
 def _fail(message: str) -> int:
@@ -68,7 +80,7 @@ def _item_files(folder: Path) -> list[Path]:
         paths.extend(
             Path(directory) / name
             for name in sorted(names)
-            if Path(name).suffix in (".yml", ".yaml") and not name.startswith(".")
+            if Path(name).suffix.lower() in (".yml", ".yaml") and not name.startswith(".")
         )
     return paths
 
@@ -87,13 +99,11 @@ def read_tree(requirements: Path) -> Tree:
     Returns:
         The tree. An unreadable file or a non-bool `active` exits through `sys.exit`.
     """
-    tiers = set()
     items = []
     for tier in _TIERS:
         folder = requirements / tier.lower()
         if not folder.is_dir():
             continue
-        tiers.add(tier)
         for path in _item_files(folder):
             shown = Path(os.path.relpath(path)).as_posix()
             try:
@@ -114,11 +124,15 @@ def read_tree(requirements: Path) -> Tree:
                     str(data.get("header") or "").strip(),
                 )
             )
-    return Tree(frozenset(tiers), tuple(items))
+    return Tree(tuple(items))
 
 
 def read_model(export: Mapping) -> Model:
-    """Read the tags and subjects from a LikeC4 `export json` document.
+    """Read the tags, subjects and path links from a LikeC4 `export json` document.
+
+    A link counts when its entry carries a `relative` key, which LikeC4 adds for path links only; a
+    URL link is skipped. Links are read from elements, relationships, deployment elements, deployment
+    relationships and views, in that order.
 
     Args:
         export: The parsed export.
@@ -136,10 +150,17 @@ def read_model(export: Mapping) -> Model:
 
     applied: dict[str, list[str]] = {}
     tagged_subjects = set()
-    for kind, group in groups:
+    links = []
+    for kind, group in (*groups, ("view", export.get("views") or {})):
         for key, body in group.items():
+            where = f"{kind} {body.get('title') or key!r}"
+            for link in body.get("links") or []:
+                if "relative" in link:
+                    links.append(Link(where, link["url"], link["relative"]))
+            if kind == "view":
+                continue
             for tag in body.get("tags") or []:
-                applied.setdefault(tag, []).append(f"{kind} {body.get('title') or key!r}")
+                applied.setdefault(tag, []).append(where)
                 tagged_subjects.add((kind, key))
 
     return Model(
@@ -148,19 +169,51 @@ def read_model(export: Mapping) -> Model:
         applied=applied,
         subject_count=sum(len(group) for _, group in groups),
         tagged_subject_count=len(tagged_subjects),
+        links=tuple(links),
     )
 
 
-def judge(model: Model, tree: Tree) -> int:
+def resolve_links(links: Sequence[Link], model_dir: Path, root: Path) -> list[str]:
+    """Report each path link whose target does not exist or whose realpath leaves the repository.
+
+    Args:
+        links: The path links read from the model.
+        model_dir: The model directory a model-directory-relative link resolves against.
+        root: The repository root.
+
+    Returns:
+        One problem string per dangling link, in input order.
+    """
+    real_root = Path(os.path.realpath(root))
+    problems = []
+    for link in links:
+        parsed = urlparse(link.relative)
+        if parsed.scheme == "file":
+            path = Path(url2pathname(parsed.path))
+        else:
+            path = model_dir / link.relative
+        if not path.exists():
+            shown = Path(os.path.relpath(path, root)).as_posix()
+            problems.append(f"{link.where}: link {link.url} does not exist ({shown})")
+        elif not Path(os.path.realpath(path)).is_relative_to(real_root):
+            problems.append(
+                f"{link.where}: link {link.url} resolves outside the repository "
+                f"({os.path.realpath(path)})"
+            )
+    return problems
+
+
+def judge(model: Model, tree: Tree, link_problems: Sequence[str] = ()) -> int:
     """Judge the model against the tree; print the verdict.
 
     Five guards each print their message to stderr and return 1 on the spot. Otherwise the tag
     problems, the items this rule cannot place and the unbound items are reported in full on stderr,
-    returning 1 if any; else two success lines go to stdout.
+    then the link problems, returning 1 if any; else three success lines go to stdout.
 
     Args:
-        model: What the export says about tags.
+        model: What the export says about tags and links.
         tree: The requirements tree.
+        link_problems: One string per dangling link, from `resolve_links`.
 
     Returns:
         0 when both directions hold, else 1.
@@ -199,7 +252,7 @@ def judge(model: Model, tree: Tree) -> int:
         elif items[tag].status != "accepted":
             problems.append(f"{tag}: the item is {items[tag].status}, not accepted ({where})")
 
-    if not tree.tiers.intersection(_OBLIGING_TIERS):
+    if not any(item.tier in _OBLIGING_TIERS for item in tree.items):
         return _fail("no document carries an obliging tier, so nothing here judged allocation")
 
     unbound = []
@@ -246,7 +299,11 @@ def judge(model: Model, tree: Tree) -> int:
         )
         for item in sorted(unbound, key=lambda item: item.uid):
             print(f"  {item.uid}: {item.header}", file=sys.stderr)
-    if problems or unplaceable or unbound:
+    if link_problems:
+        print(f"check-arch: {len(link_problems)} link(s) do not resolve:", file=sys.stderr)
+        for problem in link_problems:
+            print("  " + problem, file=sys.stderr)
+    if problems or unplaceable or unbound or link_problems:
         return 1
 
     applications = sum(len(where) for where in model.applied.values())
@@ -263,6 +320,11 @@ def judge(model: Model, tree: Tree) -> int:
         "outside the population.",
         flush=True,
     )
+    print(
+        f"check-arch: architecture links hold: {len(model.links)} path link(s) resolve inside "
+        "the repository.",
+        flush=True,
+    )
     return 0
 
 
@@ -275,4 +337,9 @@ def main(root: Path) -> int:
         out = Path(tmp) / "model.json"
         run("export", "json", str(model), "-o", str(out))
         export = json.loads(out.read_text(encoding="utf-8"))
-    return judge(read_model(export), read_tree(root / "docs" / "requirements"))
+    model_read = read_model(export)
+    return judge(
+        model_read,
+        read_tree(root / "docs" / "requirements"),
+        resolve_links(model_read.links, model, root),
+    )
