@@ -1,94 +1,67 @@
-"""Specifies the `check-arch` console script: it runs the model stage and then the trace stage,
-each under a `check-arch: <stage>` header, every run, and exits 1 if either failed
-(check-arch/README.md).
+"""Specifies the `check-arch` console script: it runs the model stage and then the trace stage, each
+under a `check-arch: <stage>` header, every run, and exits 1 if either failed (check-arch/README.md).
+Each case's id is its row in the case inventory.
 
 Runs the installed script as a subprocess against the real LikeC4 and git, in a copy of the clean
 fixture repository (conftest.arch_baseline).
 """
 
-from pathlib import Path
-
-import arch_repo
 import pytest
 
-from sandbox import Sandbox
+from arch_repo import Sandbox, Workspace
+
+DIFF_OF_AN_ARTIFACT = ("stdout", "diff --git a/docs/architecture/generated/")
+UNRESOLVED_TAG = ("stderr", "no such item in the requirements tree")
+LINK_BLOCK = ("stderr", "link(s) do not resolve")
+DANGLING_LINK = (
+    "stderr",
+    "  element 'A': link ./missing does not exist (docs/architecture/model/missing)\n",
+)
+
+WHOLE_RUN_FAILURES = [
+    pytest.param(("stale-artifact",), [DIFF_OF_AN_ARTIFACT], id="P46 stale-artifact"),
+    pytest.param(
+        ("stale-artifact", "trace", "link"),
+        [DIFF_OF_AN_ARTIFACT, UNRESOLVED_TAG, LINK_BLOCK, DANGLING_LINK],
+        id="P47 the workflow seeds, every stage runs",
+    ),
+]
 
 
 class TestCheckArchScript:
     @pytest.fixture(autouse=True)
-    def setup(self, sandbox: Sandbox, repo: Path):
+    def setup(self, sandbox: Sandbox, repo: Workspace):
         self.sandbox = sandbox
-        self.root = repo
+        self.repo = repo
 
-    def test_a_clean_repository_exits_zero_with_the_stage_header_and_already_current(
-        self,
-    ):
-        result = self.sandbox.run_check_arch(self.root, **arch_repo.GIT_ENV)
+    def test_a_clean_repository_passes(self):
+        """P45: both headers in order, the splice already current, the three success lines."""
+        result = self.sandbox.run_check_arch(self.repo.root)
 
+        reported = [line for line in result.stdout.splitlines() if line.startswith("check-arch: ")]
         assert result.returncode == 0, f"exit {result.returncode}; stderr: {result.stderr}"
-        assert "check-arch: check_arch_model" in result.stdout.splitlines(), (
-            f"stdout carried no stage header line: {result.stdout!r}"
-        )
-        assert "already current" in result.stdout, (
-            f"stdout did not report the splice as already current: {result.stdout!r}"
-        )
+        assert reported == [
+            "check-arch: check_arch_model",
+            "check-arch: Spliced 1 generated diagram(s) into docs/ARCHITECTURE.md (already current).",
+            "check-arch: check_arch_trace",
+            "check-arch: architecture → requirements holds: 2 tag application(s) on 2 of 3 "
+            "element(s) and relationship(s), naming 2 accepted item(s).",
+            "check-arch: requirements → architecture holds: all 2 accepted, active item(s) in an "
+            "obliging tier are tagged, of 3 item(s) in the tree — 0 proposed, 0 retired and 1 "
+            "verification item(s) are outside the population.",
+            "check-arch: architecture links hold: 2 path link(s) resolve inside the repository.",
+        ], f"stdout {result.stdout!r}"
 
-    def test_a_stale_artifact_exits_one(self):
-        arch_repo.SEEDS["stale-artifact"](self.root)
-
-        result = self.sandbox.run_check_arch(self.root, **arch_repo.GIT_ENV)
-
-        assert result.returncode == 1, f"exit {result.returncode}; stdout: {result.stdout}"
-
-    def test_a_clean_repository_runs_the_trace_stage_after_the_model_stage_and_prints_its_lines(
-        self,
-    ):
-        result = self.sandbox.run_check_arch(self.root, **arch_repo.GIT_ENV)
-
-        assert result.returncode == 0, f"exit {result.returncode}; stderr: {result.stderr}"
-        lines = result.stdout.splitlines()
-        assert "check-arch: check_arch_trace" in lines, f"no trace header: {result.stdout!r}"
-        assert lines.index("check-arch: check_arch_model") < lines.index("check-arch: check_arch_trace"), (
-            f"stage headers out of order: {result.stdout!r}"
-        )
-        for direction in ("architecture → requirements", "requirements → architecture"):
-            assert any(line.startswith(f"check-arch: {direction} holds") for line in lines), (
-                f"no '{direction} holds' success line: {result.stdout!r}"
-            )
-        assert "check-arch: architecture links hold: 2 path link(s) resolve inside the repository." in lines, (
-            f"no links success line: {result.stdout!r}"
-        )
-
-    @pytest.mark.parametrize(
-        ("seeds", "model_stage_reports"),
-        [
-            pytest.param(("trace",), False, id="trace defect alone"),
-            pytest.param(("stale-artifact", "trace"), True, id="model and trace defects"),
-        ],
-    )
-    def test_the_workflow_seeds_fail_the_run_and_each_stage_still_reports(
-        self, seeds: tuple[str, ...], model_stage_reports: bool
+    @pytest.mark.parametrize(("seeds", "markers"), WHOLE_RUN_FAILURES)
+    def test_a_seeded_repository_fails_and_every_stage_reports(
+        self, seeds: tuple[str, ...], markers: list[tuple[str, str]]
     ):
         for seed in seeds:
-            arch_repo.SEEDS[seed](self.root)
+            self.repo.seed(seed)
 
-        result = self.sandbox.run_check_arch(self.root, **arch_repo.GIT_ENV)
+        result = self.sandbox.run_check_arch(self.repo.root)
 
+        streams = {"stdout": result.stdout, "stderr": result.stderr}
         assert result.returncode == 1, f"exit {result.returncode}; stdout: {result.stdout}"
-        assert "no such item in the requirements tree" in result.stderr, f"no trace-stage marker: {result.stderr!r}"
-        reported = "diff --git a/docs/architecture/generated/" in result.stdout
-        assert reported == model_stage_reports, (
-            f"model-stage marker present={reported}, expected {model_stage_reports}: {result.stdout!r}"
-        )
-
-    def test_every_seed_together_fails_the_run_and_the_links_marker_is_in_the_output(self):
-        for seed in arch_repo.SEEDS:
-            arch_repo.SEEDS[seed](self.root)
-
-        result = self.sandbox.run_check_arch(self.root, **arch_repo.GIT_ENV)
-
-        assert result.returncode == 1, f"exit {result.returncode}; stdout: {result.stdout}"
-        assert "link(s) do not resolve" in result.stderr, f"no links marker: {result.stderr!r}"
-        assert "  element 'A': link ./missing does not exist (docs/architecture/model/missing)\n" in (
-            result.stderr
-        ), f"no dangling-link line: {result.stderr!r}"
+        for stream, text in markers:
+            assert text in streams[stream], f"{stream} lacks {text!r}: {streams[stream]!r}"

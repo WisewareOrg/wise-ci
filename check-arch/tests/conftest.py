@@ -10,18 +10,17 @@ import os
 import shutil
 from pathlib import Path
 
-import arch_repo
 import pytest
 
-import sandbox as sandbox_module
-from sandbox import Sandbox
+import arch_repo
+from arch_repo import Sandbox, Workspace
 
 
 @pytest.fixture(scope="session")
 def sandbox(tmp_path_factory: pytest.TempPathFactory, worker_id: str) -> Sandbox:
     basetemp = tmp_path_factory.getbasetemp()
     root = basetemp if worker_id == "master" else basetemp.parent
-    path = sandbox_module.sandbox_path()
+    path = arch_repo.sandbox_path()
     assert shutil.which("npm", path=path), "npm must sit beside node on the real PATH"
     box = Sandbox(home=tmp_path_factory.mktemp("home"), cache=root / "xdg-cache", path=path)
     with open(root / "install.lock", "w") as lock:
@@ -41,15 +40,15 @@ def apply_env(monkeypatch: pytest.MonkeyPatch, env: dict[str, str]) -> None:
 
 @pytest.fixture
 def in_sandbox(sandbox: Sandbox, monkeypatch: pytest.MonkeyPatch) -> Sandbox:
-    """Applies `sandbox.env()` to this process, for cases that call check_arch.likec4 in-process."""
+    """Applies `sandbox.env()` to this process, for cases that call check_arch in-process."""
     apply_env(monkeypatch, sandbox.env())
     return sandbox
 
 
 @pytest.fixture(scope="session")
 def arch_baseline(sandbox: Sandbox, tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """The clean fixture repository (arch_repo.make_repo), built once per worker; each case copies
-    it with `shutil.copytree(..., symlinks=True)`."""
+    """The clean fixture repository (`arch_repo.make_repo`), built once per worker. A failing run
+    leaves `--intent-to-add` entries in the index, so each case copies it and never reuses one."""
     baseline = tmp_path_factory.mktemp("arch-baseline")
     with pytest.MonkeyPatch.context() as monkeypatch:
         apply_env(monkeypatch, sandbox.env(**arch_repo.GIT_ENV))
@@ -59,15 +58,12 @@ def arch_baseline(sandbox: Sandbox, tmp_path_factory: pytest.TempPathFactory) ->
 
 @pytest.fixture
 def repo(
-    in_sandbox: Sandbox,
-    arch_baseline: Path,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> Path:
-    """A fresh copy of `arch_baseline` at `tmp_path / "repo"`, with the sandbox and git environment
-    applied to this process."""
+    in_sandbox: Sandbox, arch_baseline: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Workspace:
+    """A fresh copy of `arch_baseline`, with the sandbox and git environment applied to this
+    process."""
     for key, value in arch_repo.GIT_ENV.items():
         monkeypatch.setenv(key, value)
     root = tmp_path / "repo"
     shutil.copytree(arch_baseline, root, symlinks=True)
-    return root
+    return Workspace(root)
