@@ -7,6 +7,8 @@ tests (test_trace_model.py) prove the real export and the real files read into e
 Failure lines go to stderr and success lines to stdout.
 """
 
+from typing import NamedTuple
+
 import pytest
 
 from check_arch import check_arch_trace as trace
@@ -30,6 +32,7 @@ ALL_TIERS = frozenset({"SYS", "SRS", "TST"})
 
 
 def item(uid: str, status: str = "accepted", active: bool = True, header: str = "") -> trace.Item:
+    """A tree item whose tier is the first three characters of its identifier."""
     return trace.Item(uid[:3], uid, active, status, header or f"header of {uid}")
 
 
@@ -40,6 +43,7 @@ def model(
     subject_count: int = 3,
     tagged_subject_count: int = 2,
 ) -> trace.Model:
+    """A model; by default two tags applied to one element and one relationship, all declared."""
     if applied is None:
         applied = {"SYS001": [ELEMENT_A], "SRS001": [RELATIONSHIP]}
     return trace.Model(
@@ -55,18 +59,39 @@ BASE_ITEMS = (item("SYS001"), item("SRS001"), item("TST001"))
 
 
 def tree(*extra: trace.Item, items: tuple[trace.Item, ...] = BASE_ITEMS, tiers=ALL_TIERS):
+    """A tree of the base items plus `extra`, or of exactly `items`."""
     return trace.Tree(tiers=frozenset(tiers), items=(*items, *extra))
 
 
-def judged(
-    capsys: pytest.CaptureFixture[str], model_: trace.Model, tree_: trace.Tree
-) -> tuple[int, str, str]:
-    code = trace.judge(model_, tree_)
-    captured = capsys.readouterr()
-    return code, captured.out, captured.err
+class Verdict(NamedTuple):
+    """What one `judge` call returned and printed."""
+
+    code: int
+    out: str
+    err: str
 
 
-class TestGuards:
+class JudgeFixture:
+    """The shared setup: the capture fixture, and `judge` to run the verdict under it."""
+
+    @pytest.fixture(autouse=True)
+    def setup(self, capsys: pytest.CaptureFixture[str]):
+        self.capsys = capsys
+
+    def judge(self, model_: trace.Model, tree_: trace.Tree) -> Verdict:
+        """Run `judge` and return its exit code with what it wrote to stdout and stderr."""
+        code = trace.judge(model_, tree_)
+        captured = self.capsys.readouterr()
+        return Verdict(code, captured.out, captured.err)
+
+    def assert_fails_with_stderr(self, verdict: Verdict, expected_err: str):
+        """Fail unless the verdict is exit 1, nothing on stdout, and exactly `expected_err`."""
+        assert verdict.code == 1, f"returned {verdict.code}, expected 1; stderr {verdict.err!r}"
+        assert verdict.out == "", f"stdout carried {verdict.out!r}, expected nothing"
+        assert verdict.err == expected_err, f"stderr {verdict.err!r}, expected {expected_err!r}"
+
+
+class TestGuards(JudgeFixture):
     @pytest.mark.parametrize(
         ("model_", "tree_", "expected"),
         [
@@ -102,7 +127,12 @@ class TestGuards:
             ),
             pytest.param(
                 model(applied={"SYS999": [ELEMENT_A]}),
-                tree(items=(item("SYS001", status="proposed"), item("SRS001", active=False))),
+                tree(
+                    items=(
+                        item("SYS001", status="proposed"),
+                        item("SRS001", active=False),
+                    )
+                ),
                 G5,
                 id="G5 when the only obliging items are proposed or retired",
             ),
@@ -110,28 +140,24 @@ class TestGuards:
     )
     def test_a_guard_prints_its_message_alone_and_returns_one(
         self,
-        capsys: pytest.CaptureFixture[str],
         model_: trace.Model,
         tree_: trace.Tree,
         expected: str,
     ):
-        code, out, err = judged(capsys, model_, tree_)
+        verdict = self.judge(model_, tree_)
 
-        assert (code, out, err) == (1, "", expected), (
-            f"returned {code}; stdout {out!r}; stderr {err!r}"
-        )
+        self.assert_fails_with_stderr(verdict, expected)
 
-    def test_a_srs_tier_alone_is_an_obliging_tier(self, capsys: pytest.CaptureFixture[str]):
-        code, out, err = judged(
-            capsys,
+    def test_a_srs_tier_alone_is_an_obliging_tier(self):
+        verdict = self.judge(
             model(applied={"SRS001": [RELATIONSHIP]}),
             tree(items=(item("SRS001"),), tiers={"SRS"}),
         )
 
-        assert code == 0, f"returned {code}; stderr {err!r}"
+        assert verdict.code == 0, f"returned {verdict.code}; stderr {verdict.err!r}"
 
 
-class TestTagArms:
+class TestTagArms(JudgeFixture):
     @pytest.mark.parametrize(
         ("tag", "applied_to", "extra", "problem"),
         [
@@ -167,7 +193,11 @@ class TestTagArms:
                 id="mis-cased, declared only",
             ),
             pytest.param(
-                "SYS002", [], (), "SYS002: declared and applied to nothing", id="declared only"
+                "SYS002",
+                [],
+                (),
+                "SYS002: declared and applied to nothing",
+                id="declared only",
             ),
             pytest.param(
                 "SYS999",
@@ -201,7 +231,6 @@ class TestTagArms:
     )
     def test_each_arm_reports_its_problem_and_nothing_else(
         self,
-        capsys: pytest.CaptureFixture[str],
         tag: str,
         applied_to: list[str],
         extra: tuple[trace.Item, ...],
@@ -212,28 +241,31 @@ class TestTagArms:
             applied[tag] = applied_to
         model_ = model(applied=applied, declared={*applied, tag})
 
-        code, out, err = judged(capsys, model_, tree(*extra))
+        verdict = self.judge(model_, tree(*extra))
 
-        assert (code, out) == (1, ""), f"returned {code}; stdout {out!r}"
-        assert err == f"check-arch: 1 tag(s) do not resolve:\n  {problem}\n", f"stderr {err!r}"
+        self.assert_fails_with_stderr(verdict, f"check-arch: 1 tag(s) do not resolve:\n  {problem}\n")
 
-    def test_a_tagged_unset_item_is_both_an_unresolved_tag_and_unplaceable(
-        self, capsys: pytest.CaptureFixture[str]
-    ):
-        applied = {"SYS001": [ELEMENT_A], "SRS001": [RELATIONSHIP], "SYS002": [RELATIONSHIP]}
+    def test_a_tagged_unset_item_is_both_an_unresolved_tag_and_unplaceable(self):
+        applied = {
+            "SYS001": [ELEMENT_A],
+            "SRS001": [RELATIONSHIP],
+            "SYS002": [RELATIONSHIP],
+        }
 
-        code, out, err = judged(capsys, model(applied=applied), tree(item("SYS002", status="unset")))
+        verdict = self.judge(model(applied=applied), tree(item("SYS002", status="unset")))
 
-        assert (code, out) == (1, ""), f"returned {code}; stdout {out!r}"
-        assert err == (
-            "check-arch: 1 tag(s) do not resolve:\n"
-            "  SYS002: the item is unset, not accepted (relationship 'uses')\n"
-            "check-arch: 1 item(s) this rule cannot place, leaving 2 in the population it judged:\n"
-            "  SYS002: status unset is outside the vocabulary this rule reads, so whether it "
-            "must bind is undecided rather than settled\n"
-        ), f"stderr {err!r}"
+        self.assert_fails_with_stderr(
+            verdict,
+            (
+                "check-arch: 1 tag(s) do not resolve:\n"
+                "  SYS002: the item is unset, not accepted (relationship 'uses')\n"
+                "check-arch: 1 item(s) this rule cannot place, leaving 2 in the population it judged:\n"
+                "  SYS002: status unset is outside the vocabulary this rule reads, so whether it "
+                "must bind is undecided rather than settled\n"
+            ),
+        )
 
-    def test_the_tags_report_in_sorted_order(self, capsys: pytest.CaptureFixture[str]):
+    def test_the_tags_report_in_sorted_order(self):
         applied = {
             "SYS001": [ELEMENT_A],
             "SRS001": [RELATIONSHIP],
@@ -244,65 +276,70 @@ class TestTagArms:
         }
         model_ = model(applied=applied, declared={*applied, "SYS002"})
 
-        code, out, err = judged(capsys, model_, tree(item("SYS003", active=False)))
+        verdict = self.judge(model_, tree(item("SYS003", active=False)))
 
-        assert (code, out) == (1, ""), f"returned {code}; stdout {out!r}"
-        assert err == (
-            "check-arch: 5 tag(s) do not resolve:\n"
-            "  SYS002: declared and applied to nothing\n"
-            "  SYS003: the item is retired (element 'A')\n"
-            "  SYS999: no such item in the requirements tree (element 'A')\n"
-            "  foo: not a requirement identifier (element 'A'). Every tag in this model carries "
-            "one; a tag that carries something else is a decision, not an exemption to add here\n"
-            "  sys001: mis-cased — items are upper-case (element 'A')\n"
-        ), f"stderr {err!r}"
-
-
-class TestTreeArms:
-    def test_a_status_outside_the_vocabulary_is_unplaceable(
-        self, capsys: pytest.CaptureFixture[str]
-    ):
-        code, out, err = judged(
-            capsys, model(), tree(item("SYS002", status="draft"), item("SRS002", status="unset"))
+        self.assert_fails_with_stderr(
+            verdict,
+            (
+                "check-arch: 5 tag(s) do not resolve:\n"
+                "  SYS002: declared and applied to nothing\n"
+                "  SYS003: the item is retired (element 'A')\n"
+                "  SYS999: no such item in the requirements tree (element 'A')\n"
+                "  foo: not a requirement identifier (element 'A'). Every tag in this model carries "
+                "one; a tag that carries something else is a decision, not an exemption to add here\n"
+                "  sys001: mis-cased — items are upper-case (element 'A')\n"
+            ),
         )
 
-        assert (code, out) == (1, ""), f"returned {code}; stdout {out!r}"
-        assert err == (
-            "check-arch: 2 item(s) this rule cannot place, leaving 2 in the population it judged:\n"
-            "  SYS002: status draft is outside the vocabulary this rule reads, so whether it "
-            "must bind is undecided rather than settled\n"
-            "  SRS002: status unset is outside the vocabulary this rule reads, so whether it "
-            "must bind is undecided rather than settled\n"
-        ), f"stderr {err!r}"
 
-    def test_status_is_checked_before_active(self, capsys: pytest.CaptureFixture[str]):
-        code, out, err = judged(capsys, model(), tree(item("SYS002", status="draft", active=False)))
+class TestTreeArms(JudgeFixture):
+    def test_a_status_outside_the_vocabulary_is_unplaceable(self):
+        verdict = self.judge(
+            model(),
+            tree(item("SYS002", status="draft"), item("SRS002", status="unset")),
+        )
 
-        assert (code, out) == (1, ""), f"returned {code}; stdout {out!r}"
-        assert err == (
-            "check-arch: 1 item(s) this rule cannot place, leaving 2 in the population it judged:\n"
-            "  SYS002: status draft is outside the vocabulary this rule reads, so whether it "
-            "must bind is undecided rather than settled\n"
-        ), f"stderr {err!r}"
+        self.assert_fails_with_stderr(
+            verdict,
+            (
+                "check-arch: 2 item(s) this rule cannot place, leaving 2 in the population it judged:\n"
+                "  SYS002: status draft is outside the vocabulary this rule reads, so whether it "
+                "must bind is undecided rather than settled\n"
+                "  SRS002: status unset is outside the vocabulary this rule reads, so whether it "
+                "must bind is undecided rather than settled\n"
+            ),
+        )
 
-    def test_an_untagged_accepted_active_item_is_unbound(self, capsys: pytest.CaptureFixture[str]):
+    def test_status_is_checked_before_active(self):
+        verdict = self.judge(model(), tree(item("SYS002", status="draft", active=False)))
+
+        self.assert_fails_with_stderr(
+            verdict,
+            (
+                "check-arch: 1 item(s) this rule cannot place, leaving 2 in the population it judged:\n"
+                "  SYS002: status draft is outside the vocabulary this rule reads, so whether it "
+                "must bind is undecided rather than settled\n"
+            ),
+        )
+
+    def test_an_untagged_accepted_active_item_is_unbound(self):
         extra = (
             item("SYS003", header="third system need"),
             item("SRS003", header="third software need"),
         )
 
-        code, out, err = judged(capsys, model(), tree(*extra))
+        verdict = self.judge(model(), tree(*extra))
 
-        assert (code, out) == (1, ""), f"returned {code}; stdout {out!r}"
-        assert err == (
-            "check-arch: 2 of 4 accepted, active item(s) are tagged nowhere in the model:\n"
-            "  SRS003: third software need\n"
-            "  SYS003: third system need\n"
-        ), f"stderr {err!r}"
+        self.assert_fails_with_stderr(
+            verdict,
+            (
+                "check-arch: 2 of 4 accepted, active item(s) are tagged nowhere in the model:\n"
+                "  SRS003: third software need\n"
+                "  SYS003: third system need\n"
+            ),
+        )
 
-    def test_an_untagged_item_outside_the_population_is_not_unbound(
-        self, capsys: pytest.CaptureFixture[str]
-    ):
+    def test_an_untagged_item_outside_the_population_is_not_unbound(self):
         extra = (
             item("SYS002", status="proposed"),
             item("SYS003", active=False),
@@ -310,32 +347,36 @@ class TestTreeArms:
             item("TST003", status="weird", active=False),
         )
 
-        code, _out, err = judged(capsys, model(), tree(*extra))
+        verdict = self.judge(model(), tree(*extra))
 
-        assert code == 0, f"returned {code}; stderr {err!r}"
+        assert verdict.code == 0, f"returned {verdict.code}; stderr {verdict.err!r}"
 
-    def test_the_three_reports_come_in_full_and_in_order(self, capsys: pytest.CaptureFixture[str]):
-        applied = {"SYS001": [ELEMENT_A], "SRS001": [RELATIONSHIP], "SYS999": [ELEMENT_A]}
+    def test_the_three_reports_come_in_full_and_in_order(self):
+        applied = {
+            "SYS001": [ELEMENT_A],
+            "SRS001": [RELATIONSHIP],
+            "SYS999": [ELEMENT_A],
+        }
         extra = (item("SYS002", status="draft"), item("SRS002", header="needs a tag"))
 
-        code, out, err = judged(capsys, model(applied=applied), tree(*extra))
+        verdict = self.judge(model(applied=applied), tree(*extra))
 
-        assert (code, out) == (1, ""), f"returned {code}; stdout {out!r}"
-        assert err == (
-            "check-arch: 1 tag(s) do not resolve:\n"
-            "  SYS999: no such item in the requirements tree (element 'A')\n"
-            "check-arch: 1 item(s) this rule cannot place, leaving 3 in the population it judged:\n"
-            "  SYS002: status draft is outside the vocabulary this rule reads, so whether it "
-            "must bind is undecided rather than settled\n"
-            "check-arch: 1 of 3 accepted, active item(s) are tagged nowhere in the model:\n"
-            "  SRS002: needs a tag\n"
-        ), f"stderr {err!r}"
+        self.assert_fails_with_stderr(
+            verdict,
+            (
+                "check-arch: 1 tag(s) do not resolve:\n"
+                "  SYS999: no such item in the requirements tree (element 'A')\n"
+                "check-arch: 1 item(s) this rule cannot place, leaving 3 in the population it judged:\n"
+                "  SYS002: status draft is outside the vocabulary this rule reads, so whether it "
+                "must bind is undecided rather than settled\n"
+                "check-arch: 1 of 3 accepted, active item(s) are tagged nowhere in the model:\n"
+                "  SRS002: needs a tag\n"
+            ),
+        )
 
 
-class TestSuccess:
-    def test_a_passing_run_prints_the_two_success_lines_with_their_counts(
-        self, capsys: pytest.CaptureFixture[str]
-    ):
+class TestSuccess(JudgeFixture):
+    def test_a_passing_run_prints_the_two_success_lines_with_their_counts(self):
         applied = {"SYS001": [ELEMENT_A, RELATIONSHIP], "SRS001": ["element 'B'"]}
         model_ = model(applied=applied, subject_count=7, tagged_subject_count=2)
         extra = (
@@ -346,13 +387,14 @@ class TestSuccess:
             item("TST002", status="weird", active=False),
         )
 
-        code, out, err = judged(capsys, model_, tree(*extra))
+        verdict = self.judge(model_, tree(*extra))
 
-        assert (code, err) == (0, ""), f"returned {code}; stderr {err!r}"
-        assert out == (
+        assert verdict.code == 0, f"returned {verdict.code}, expected 0"
+        assert verdict.err == "", f"stderr carried {verdict.err!r}, expected nothing"
+        assert verdict.out == (
             "check-arch: architecture → requirements holds: 3 tag application(s) on 2 of 7 "
             "element(s) and relationship(s), naming 2 accepted item(s).\n"
             "check-arch: requirements → architecture holds: all 2 accepted, active item(s) in an "
             "obliging tier are tagged, of 8 item(s) in the tree — 2 proposed, 2 retired and 2 "
             "verification item(s) are outside the population.\n"
-        ), f"stdout {out!r}"
+        ), f"stdout {verdict.out!r}"

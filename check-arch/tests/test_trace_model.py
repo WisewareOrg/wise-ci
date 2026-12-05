@@ -26,10 +26,11 @@ specification {
   tag SRS003
   tag SYS099
   tag SYS777
+  tag SYS002
 }
 model {
   a = system 'A' {
-    #SYS001
+    #SYS001 #SYS002
   }
   b = system 'B'
   a -> b 'uses' {
@@ -55,9 +56,7 @@ views {
 
 
 class TestReadModel:
-    def test_the_real_export_reads_into_the_expected_model(
-        self, in_sandbox: Sandbox, tmp_path: Path
-    ):
+    def test_the_real_export_reads_into_the_expected_model(self, in_sandbox: Sandbox, tmp_path: Path):
         model_dir = tmp_path / "model"
         model_dir.mkdir()
         (model_dir / "model.likec4").write_text(RICH_MODEL)
@@ -67,11 +66,12 @@ class TestReadModel:
         model = trace.read_model(json.loads(export.read_text()))
 
         assert model.element_count == 2, f"element_count {model.element_count}"
-        assert model.declared == frozenset(
-            {"SYS001", "SRS001", "SYS003", "SRS003", "SYS099", "SYS777"}
-        ), f"declared {set(model.declared)!r}"
+        assert model.declared == frozenset({"SYS001", "SYS002", "SRS001", "SYS003", "SRS003", "SYS099", "SYS777"}), (
+            f"declared {set(model.declared)!r}"
+        )
         assert model.applied == {
             "SYS001": ["element 'A'"],
+            "SYS002": ["element 'A'"],
             "SRS001": ["relationship 'uses'"],
             "SYS003": ["deployment element 'Prod'"],
             "SRS003": ["deployment relationship 'replicates'"],
@@ -127,7 +127,9 @@ class TestTraceStage:
             ),
         ], f"stdout {out!r}"
 
-    def test_a_model_that_does_not_validate_prints_the_validate_line_and_no_tag_noise(self):
+    def test_a_model_that_does_not_validate_prints_the_validate_line_and_no_tag_noise(
+        self,
+    ):
         model = self.root / arch_repo.MODEL_FILE
         model.write_text(model.read_text().replace("a -> b", "a -> missing"))
 
@@ -138,7 +140,5 @@ class TestTraceStage:
         assert "check-arch: the model does not validate (likec4 exit 1)\n" in captured.err, (
             f"stderr carried no validate failure line: {captured.err!r}"
         )
-        assert "tag(s)" not in captured.err + captured.out, (
-            f"a broken model was judged: {captured.err!r}"
-        )
+        assert "tag(s)" not in captured.err + captured.out, f"a broken model was judged: {captured.err!r}"
         assert "holds" not in captured.out, f"stdout carried a success line: {captured.out!r}"
