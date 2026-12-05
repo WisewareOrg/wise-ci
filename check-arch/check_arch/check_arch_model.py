@@ -1,9 +1,6 @@
-"""The model stage: validates the architecture model, regenerates its Mermaid diagrams, splices
-them into `docs/ARCHITECTURE.md`, and fails on any difference between `HEAD` and the worktree under
-`docs/architecture/` and in that document. Running it rewrites those files in the worktree.
+"""The model stage: validate, regenerate, splice, and diff against `HEAD`.
 
-Clearing `generated/`, `--intent-to-add` and `HEAD` each catch exactly one defect: an orphaned
-artifact, an uncommitted artifact, and a stale or hand-edited one.
+The README's § The model half states the steps.
 """
 
 import os
@@ -27,9 +24,7 @@ def _fail(message: str) -> int:
 def splice(root: Path) -> int:
     """Rewrite each `arch-export` marker pair in `docs/ARCHITECTURE.md` from its artifact.
 
-    Prints the failure to stderr and returns 1 on a missing document, no markers, an odd count, a
-    malformed pair, or an artifact that escapes `docs/architecture/`, is missing, resolves outside
-    it through a symlink, is not a regular file, or contains a fence marker. Writes only on change.
+    Prints a failure to stderr and returns 1; writes only on change.
 
     Args:
         root: The repository root.

@@ -55,8 +55,8 @@ and stop at the first failure:
 
 The last step fails a stale or hand-edited artifact, an orphan, an uncommitted artifact and a stale
 spliced document: each is a difference between the worktree and `HEAD`. Running `check-arch`
-locally rewrites `generated/` and the spliced document in the worktree, as the recipe it replaces
-did; commit what it wrote. The repository must be a git checkout with a commit.
+locally rewrites `generated/` and the spliced document in the worktree, as WiseKiosk's
+`just check-arch` recipe does; commit what it wrote. The repository must be a git checkout with a commit.
 
 **Which stream.** LikeC4's diagnostics are LikeC4's own. Every line `check-arch` itself prints
 carries the prefix `check-arch:`; its failure lines go to stderr and its success lines to stdout.
@@ -69,7 +69,7 @@ carries the prefix `check-arch:`; its failure lines go to stderr and its success
   `docs/ARCHITECTURE.md`, `docs/requirements`) are built in.
 - **Consumed in the format of WisewareOrg/wise-ci issue 73, "Document the consumption format and
   package every check that has a local form".** The marker pairs and the `generated/` layout are the ones
-  WiseKiosk already carries.
+  WiseKiosk carries.
 
 ## Decisions
 
@@ -77,8 +77,8 @@ carries the prefix `check-arch:`; its failure lines go to stderr and its success
   through the passthrough.
 - **No separate regenerate command.** The `check-arch` run is the regeneration.
 - **Every line `check-arch` prints carries the prefix `check-arch:`**, in place of the
-  `splice-arch-diagrams:` the source script printed.
-- **The `arch-install` arm is dropped.** The source told the caller to run `just arch-install` when
+  `splice-arch-diagrams:` WiseKiosk's `scripts/splice-arch-diagrams.py` printed.
+- **The `arch-install` arm is dropped.** WiseKiosk's script told the caller to run `just arch-install` when
   LikeC4 was absent; the runner's first-use install replaces it.
 
 ## Run locally
