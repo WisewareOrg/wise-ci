@@ -141,7 +141,8 @@ action.
 ## check-adrs
 
 `docs/decisions/` and its index table agree, and every citation of an ADR, anywhere in the tracked
-tree, pins that ADR's current rev — what it checks, and what it does not catch, is
+tree, pins that ADR's current rev, and no ADR is more than one rev past its rev on the default
+branch — what it checks, and what it does not catch, is
 [`../check-adrs/README.md`](../check-adrs/README.md)'s to state. The check runs as a required gate
 on wise-ci's own tree, in [`../.github/workflows/check-adrs.yml`](../.github/workflows/check-adrs.yml)'s
 `self-check` job, called by the wiring workflow like every other check ([`TESTING.md`](TESTING.md)).
