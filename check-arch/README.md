@@ -7,7 +7,8 @@ at an exact version; Renovate bumps both the way it bumps every other pin in thi
 ## The `likec4` passthrough
 
 One console script, `likec4`. It installs the pinned CLI on first use, then replaces itself with it
-(`os.execvp`): arguments pass through unchanged, LikeC4's own output and exit code are the script's,
+(`os.execvpe`, with the allowlisted environment of [The install cache](#the-install-cache)):
+arguments pass through unchanged, LikeC4's own output and exit code are the script's,
 and Ctrl-C and SIGTERM reach LikeC4 directly. The script prints nothing of its own, so
 `uv run --locked likec4 start docs/architecture/model` is `likec4 start docs/architecture/model` at
 the pinned version.
@@ -26,9 +27,11 @@ libc is not in the key. Delete the directory to reinstall.
 
 The install is staged in a temporary directory beside the final one and renamed into place only when
 `npm ci` succeeds, so a failed install leaves no half-installed key. `npm ci`'s own output goes to
-stderr, which leaves stdout to LikeC4. Both `npm ci` and LikeC4 run with an allowlisted environment, `PATH` and `HOME` and nothing else
-the caller set, so `GITHUB_TOKEN` never reaches them; the lock's exact pin, installed with
-`--ignore-scripts`, covers the rest.
+stderr, which leaves stdout to LikeC4. Both `npm ci` and LikeC4 run with an allowlisted environment
+(`ENV_KEYS` in `check_arch/likec4.py`), so `GITHUB_TOKEN` never reaches them; the lock's exact pin,
+installed with `--ignore-scripts`, covers the rest. No other variable the caller set reaches them
+either: proxy variables, `NODE_OPTIONS`, `NO_COLOR` and LikeC4 settings are dropped, so an npm
+registry behind a proxy fails on the first install.
 
 Node and npm must be on `PATH`, checked on every call. A missing one exits 1 with
 `check-arch: <node|npm> not found on PATH; check-arch needs Node and npm (the consumer's own runtime,
