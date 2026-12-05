@@ -197,13 +197,6 @@ class TestTagArms:
                 "SYS002: the item is proposed, not accepted (element 'A')",
                 id="proposed",
             ),
-            pytest.param(
-                "SYS002",
-                [RELATIONSHIP],
-                (item("SYS002", status="unset"),),
-                "SYS002: the item is unset, not accepted (relationship 'uses')",
-                id="unset",
-            ),
         ],
     )
     def test_each_arm_reports_its_problem_and_nothing_else(
@@ -223,6 +216,22 @@ class TestTagArms:
 
         assert (code, out) == (1, ""), f"returned {code}; stdout {out!r}"
         assert err == f"check-arch: 1 tag(s) do not resolve:\n  {problem}\n", f"stderr {err!r}"
+
+    def test_a_tagged_unset_item_is_both_an_unresolved_tag_and_unplaceable(
+        self, capsys: pytest.CaptureFixture[str]
+    ):
+        applied = {"SYS001": [ELEMENT_A], "SRS001": [RELATIONSHIP], "SYS002": [RELATIONSHIP]}
+
+        code, out, err = judged(capsys, model(applied=applied), tree(item("SYS002", status="unset")))
+
+        assert (code, out) == (1, ""), f"returned {code}; stdout {out!r}"
+        assert err == (
+            "check-arch: 1 tag(s) do not resolve:\n"
+            "  SYS002: the item is unset, not accepted (relationship 'uses')\n"
+            "check-arch: 1 item(s) this rule cannot place, leaving 2 in the population it judged:\n"
+            "  SYS002: status unset is outside the vocabulary this rule reads, so whether it "
+            "must bind is undecided rather than settled\n"
+        ), f"stderr {err!r}"
 
     def test_the_tags_report_in_sorted_order(self, capsys: pytest.CaptureFixture[str]):
         applied = {
