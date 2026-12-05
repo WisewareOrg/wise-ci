@@ -45,10 +45,10 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
 
-  # check-python-floor run over a conformant fixture repository generated at job time, not over
-  # wise-ci's own tree (docs/TESTING.md § In CI). wise-ci is checked out below the workspace root
-  # so the fixture can be the workspace root, which is where an action runs. The last step
-  # asserts the run took the floor path, not the no-Python pass.
+  # check-python-floor run over a conformant fixture repository generated at job time
+  # (docs/TESTING.md § In CI). wise-ci is checked out below the workspace root so the fixture can be
+  # the workspace root, which is where an action runs. The last step asserts the run took the floor
+  # path, not the no-Python pass.
   self-check:
     name: self-check
     runs-on: ubuntu-latest

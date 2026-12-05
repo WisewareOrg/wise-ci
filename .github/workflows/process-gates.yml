@@ -1,9 +1,10 @@
 name: process-gates
 
 # Satisfies the `process-gates` ruleset's required-status-check contexts (`check-branch`,
-# `pr-title`, `repo-floor`, `check-python`, `check-python-floor`): each job is top-level and named for its context, so GitHub reports it
+# `pr-title`, `repo-floor`): each job is top-level and named for its context, so GitHub reports it
 # bare rather than nested inside `ci`'s reusable-workflow calls (repo-floor/README.md § What this
-# does not catch). No `edited`: pr-title reads the pull request's current title from the API on
+# does not catch). `check-python-floor` and `check-python` are top-level jobs here too, reporting
+# bare contexts. No `edited`: pr-title reads the pull request's current title from the API on
 # `pull_request`, so a title fix needs a re-run (pr-title/README.md § Consuming pr-title).
 on:
   pull_request:

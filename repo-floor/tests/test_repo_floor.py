@@ -84,10 +84,10 @@ def _env(
 
 
 def _headers(link: str | None = None):
-    """Build the headers object urllib hands `api_get` for a real response.
+    """The same object type urllib hands `api_get` for a real response.
 
-    The same object type urllib hands `api_get` for a real response: case-insensitively keyed, so a test double
-    built on this does not pin which case repo-floor.py queries "Link" by.
+    Case-insensitively keyed, so a test double built on this does not pin which case repo-floor.py queries "Link"
+    by.
 
     Args:
         link: The `Link` header value, if any.
@@ -271,10 +271,9 @@ def _detail_body(
     source_type: str = "Repository",
     source: str = REPO,
 ):
-    """Build the JSON body of a ruleset-detail response.
+    """The non-admin/workflow-token ruleset-detail shape (anon.JSON).
 
-    The non-admin/workflow-token ruleset-detail shape (anon.json): no `bypass_actors`, no `current_user_can_bypass`
-    key at all -- never an empty bypass list.
+    No `bypass_actors`, no `current_user_can_bypass` key at all -- never an empty bypass list.
 
     Args:
         ruleset_id: The ruleset's id.
@@ -407,10 +406,9 @@ def _expect_pass(monkeypatch: pytest.MonkeyPatch, fake: Callable[..., Any], **en
     ids=["int-vs-bool", "int-vs-int", "list-int-vs-bool", "list-int-vs-int", "float-vs-int", "int-vs-int-2"],
 )
 def test_values_equal_is_type_strict(floor_value: object, live_value: object, expected: bool):
-    """values_equal is type-strict at every level.
+    """0 != False, [1] != [True].
 
-    0 != False, [1] != [True], and a float integration_id never equals the int GitHub sends -- type-strict at every
-    level, not only at the top.
+    And a float integration_id never equals the int GitHub sends -- type-strict at every level, not only at the top.
 
     Args:
         floor_value: The value the floor states.
@@ -431,10 +429,9 @@ def test_compare_fields_null_floor_value_fails_against_an_absent_live_key():
 
 
 def test_values_equal_generic_list_with_one_extra_live_element_fails():
-    """A generic list with one extra live element fails.
+    """Unlike required_status_checks's own subset match.
 
-    Unlike required_status_checks's own subset match, every other list must be equal as a set -- one extra live
-    element fails it.
+    Every other list must be equal as a set -- one extra live element fails it.
     """
     assert not rf.values_equal(["a", "b"], ["a", "b", "c"])
 
@@ -466,10 +463,9 @@ def test_required_status_checks_floor_entry_matches_among_extra_live_entries():
 
 
 def test_required_status_checks_unknown_key_on_floor_entry_never_matches():
-    """An unknown key on a floor entry never matches.
+    """An unknown key on a floor entry can never be satisfied.
 
-    An unknown key on a floor entry can never be satisfied -- it is compared exactly like every other field on the
-    entry, not ignored.
+    It is compared exactly like every other field on the entry, not ignored.
     """
     floor = [{"context": "check-branch", "bogus": 1}]
     live = [{"context": "check-branch"}]
@@ -484,10 +480,9 @@ def test_required_status_checks_integration_id_mismatch_fails():
 
 
 def test_required_status_checks_integration_id_required_but_absent_live_fails():
-    """A live integration_id the floor does not carry fails.
+    """The floor's context carries no integration_id key.
 
-    The floor's context carries no integration_id key, so live must carry none either -- a present integration_id of
-    any value fails it, not only a differing one.
+    So live must carry none either -- a present integration_id of any value fails it, not only a differing one.
     """
     floor = [{"context": "check-branch"}]
     live = [{"context": "check-branch", "integration_id": 15368}]
@@ -502,10 +497,10 @@ def test_required_status_checks_integration_id_both_absent_passes():
 
 
 def test_compare_fields_shortfall_names_the_full_key_path(capsys: pytest.CaptureFixture[str]):
-    """A nested shortfall names its full key path.
+    """A nested mismatch is reported by its full key path.
 
-    A nested mismatch is reported by its full key path, not only the leaf key -- this is what lets
-    strict_required_status_checks_policy be told apart from any other field that mismatches the same way.
+    Not only the leaf key -- this is what lets strict_required_status_checks_policy be told apart from any other
+    field that mismatches the same way.
 
     Args:
         capsys: The pytest fixture capturing stdout and stderr.
@@ -560,10 +555,9 @@ def test_compare_ruleset_matching_target_passes():
 
 
 def test_compare_ruleset_enforcement_mismatch_is_a_shortfall(capsys: pytest.CaptureFixture[str]):
-    """A mistyped enforcement value is a shortfall.
+    """A seeded typo ("actve") is not a real enforcement value.
 
-    A seeded typo ("actve") is not a real enforcement value; no live value can ever satisfy it -- fail-closed, no
-    vocabulary list needed.
+    No live value can ever satisfy it -- fail-closed, no vocabulary list needed.
 
     Args:
         capsys: The pytest fixture capturing stdout and stderr.
@@ -578,10 +572,9 @@ def test_compare_ruleset_enforcement_mismatch_is_a_shortfall(capsys: pytest.Capt
 
 
 def test_compare_ruleset_rule_type_with_no_live_match_is_a_shortfall(capsys: pytest.CaptureFixture[str]):
-    """A floor rule type no live rule carries is a shortfall.
+    """A floor rule type no live rule carries.
 
-    A floor rule type no live rule carries -- "non_fast_forwards" (plural) is not a real rule type -- is reported as
-    missing, never satisfied by coincidence.
+    "non_fast_forwards" (plural) is not a real rule type -- is reported as missing, never satisfied by coincidence.
 
     Args:
         capsys: The pytest fixture capturing stdout and stderr.
@@ -630,10 +623,9 @@ def test_compare_ruleset_unknown_parameter_key_never_matches(capsys: pytest.Capt
 
 
 def test_compare_ruleset_plumbs_a_rule_parameter_list_of_mappings(capsys: pytest.CaptureFixture[str]):
-    """compare_ruleset reaches a rule's own parameter lists.
+    """Wiring: compare_ruleset reaches a rule's own parameters.
 
-    Wiring: compare_ruleset reaches a rule's own parameters, which have their own list-of-mappings set-comparison
-    (values_equal's own contract, proven above).
+    Which have their own list-of-mappings set-comparison (values_equal's own contract, proven above).
 
     Args:
         capsys: The pytest fixture capturing stdout and stderr.
@@ -665,11 +657,11 @@ def test_compare_ruleset_plumbs_a_rule_parameter_list_of_mappings(capsys: pytest
 
 
 def test_compare_ruleset_misspelled_parameters_key_is_a_shortfall(capsys: pytest.CaptureFixture[str]):
-    """A misspelled `parameters` key is a shortfall.
+    """A misspelled `paramters` key (typo for `parameters`) is a rule key like any other.
 
-    "paramters" (typo for "parameters") is a rule key like any other -- the live rule carries no such key, so it is
-    reported missing. It is never confused with "parameters" and never silently skipped, even though the live rule's
-    own (correctly spelled) parameters would fail the floor's intended value too.
+    The live rule carries no such key, so it is reported missing. It is never confused with "parameters" and never
+    silently skipped, even though the live rule's own (correctly spelled) parameters would fail the floor's intended
+    value too.
 
     Args:
         capsys: The pytest fixture capturing stdout and stderr.
@@ -719,10 +711,9 @@ def test_compare_ruleset_correctly_spelled_parameters_with_matching_value_passes
 
 
 def test_compare_ruleset_plumbs_a_ruleset_level_list_of_mappings(capsys: pytest.CaptureFixture[str]):
-    """compare_ruleset reaches a ruleset's own top-level lists.
+    """Wiring: compare_ruleset reaches a ruleset's own top-level fields (conditions).
 
-    Wiring: compare_ruleset reaches a ruleset's own top-level fields (conditions), which carry the same list-of-
-    mappings set-comparison a rule's parameters do.
+    Which carry the same list-of- mappings set-comparison a rule's parameters do.
 
     Args:
         capsys: The pytest fixture capturing stdout and stderr.
@@ -877,10 +868,10 @@ def test_floor_named_ruleset_entirely_absent_live_is_a_shortfall_not_broken(
 def test_ruleset_name_differing_only_by_case_is_a_shortfall(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):
-    """A ruleset name differing only by case is a shortfall.
+    """Matching is exact and case-sensitive.
 
-    Matching is exact and case-sensitive -- a live ruleset named with different case is not the same ruleset and is
-    reported the same way a wholly absent one is.
+    A live ruleset named with different case is not the same ruleset and is reported the same way a wholly absent
+    one is.
 
     Args:
         monkeypatch: The pytest monkeypatch fixture.
@@ -903,11 +894,10 @@ def test_ruleset_name_differing_only_by_case_is_a_shortfall(
 def test_duplicate_live_ruleset_names_are_an_ambiguous_shortfall(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):
-    """Duplicate live ruleset names are an ambiguous shortfall.
+    """Both duplicates are built to otherwise fully satisfy the floor.
 
-    Both duplicates are built to otherwise fully satisfy the floor, so this can only be caught by an implementation
-    that actually detects two live rulesets sharing the floor name -- an implementation that just takes the first
-    match would wrongly pass.
+    So this can only be caught by an implementation that actually detects two live rulesets sharing the floor name
+    -- an implementation that just takes the first match would wrongly pass.
 
     Args:
         monkeypatch: The pytest monkeypatch fixture.
@@ -1001,7 +991,7 @@ def test_multiple_shortfalls_across_rulesets_are_all_reported(
 def test_floor_fetch_http_error_is_broken(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], status: int
 ):
-    """Floor fetch http error is broken.
+    """Floor fetch HTTP error is broken.
 
     Args:
         monkeypatch: The pytest monkeypatch fixture.
@@ -1021,7 +1011,7 @@ def test_floor_fetch_http_error_is_broken(
 
 
 def test_floor_unparseable_yaml_is_broken(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
-    """Floor unparseable yaml is broken.
+    """Floor unparseable YAML is broken.
 
     Args:
         monkeypatch: The pytest monkeypatch fixture.
@@ -1039,7 +1029,7 @@ def test_floor_unparseable_yaml_is_broken(monkeypatch: pytest.MonkeyPatch, capsy
 
 
 def test_floor_contents_non_json_body_is_broken(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
-    """Floor contents non json body is broken.
+    """Floor contents non JSON body is broken.
 
     Args:
         monkeypatch: The pytest monkeypatch fixture.
@@ -1092,7 +1082,7 @@ def test_rulesets_list_fetch_failure_is_broken(monkeypatch: pytest.MonkeyPatch, 
 
 
 def test_rulesets_list_non_json_body_is_broken(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
-    """Rulesets list non json body is broken.
+    """Rulesets list non JSON body is broken.
 
     Args:
         monkeypatch: The pytest monkeypatch fixture.
@@ -1129,7 +1119,7 @@ def test_ruleset_detail_fetch_failure_is_broken(monkeypatch: pytest.MonkeyPatch,
 
 
 def test_ruleset_detail_non_json_body_is_broken(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
-    """Ruleset detail non json body is broken.
+    """Ruleset detail non JSON body is broken.
 
     Args:
         monkeypatch: The pytest monkeypatch fixture.

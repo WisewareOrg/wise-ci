@@ -296,8 +296,8 @@ def test_non_conforming_branch_name_fails_before_any_api_call(
 ):
     """A non-conforming branch name fails before any API call.
 
-    PROC-001 (and, for 'module_5-x', PROC-010: 'module' is not a wise-ci ticket type) -- every shape violation fails
-    without ever calling the API.
+    PROC-001 (and, for 'module_5-x', PROC-010: 'module' is not a wise-ci ticket type) -- every shape violation
+    fails without ever calling the API.
 
     Args:
         monkeypatch: The pytest monkeypatch fixture.
@@ -347,10 +347,10 @@ def test_default_branch_is_exempt_even_when_not_named_main(monkeypatch: pytest.M
 def test_main_is_not_exempt_when_default_branch_is_not_main(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):
-    """`main` is not exempt when the default branch is not `main`.
+    """PROC-001's exemption is tied to DEFAULT_BRANCH alone.
 
-    PROC-001's exemption is tied to DEFAULT_BRANCH alone: 'main' gets no special treatment when the repository's
-    default branch is something else, and falls through to PROC-001.
+    'main' gets no special treatment when the repository's default branch is something else, and falls through to
+    PROC-001.
 
     Args:
         monkeypatch: The pytest monkeypatch fixture.
@@ -381,10 +381,10 @@ def test_dependabot_prefixed_branch_is_exempt(monkeypatch: pytest.MonkeyPatch):
 
 
 def test_other_bot_prefixed_branch_is_not_exempt(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
-    """A branch prefixed by another bot's name is not exempt.
+    """PROC-001 exempts only the default branch.
 
-    PROC-001 exempts only the default branch, `renovate/*` and `dependabot/*`; a similar-looking prefix from another
-    bot is not exempt and fails PROC-001's shape.
+    `renovate/*` and `dependabot/*`; a similar-looking prefix from another bot is not exempt and fails PROC-001's
+    shape.
 
     Args:
         monkeypatch: The pytest monkeypatch fixture.
@@ -438,10 +438,9 @@ def test_issue_lookup_other_non_200_fails(monkeypatch: pytest.MonkeyPatch, capsy
 
 
 def test_issue_number_names_a_pull_request_fails(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
-    """A branch number that names a pull request fails.
+    """PROC-003: issues and pull requests share one counter.
 
-    PROC-003: issues and pull requests share one counter, so the branch's number can resolve to a real object of the
-    wrong kind.
+    So the branch's number can resolve to a real object of the wrong kind.
 
     Args:
         monkeypatch: The pytest monkeypatch fixture.
@@ -481,10 +480,10 @@ def test_closed_issue_fails(monkeypatch: pytest.MonkeyPatch, capsys: pytest.Capt
 def test_issue_transferred_to_another_repository_fails(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):
-    """An issue transferred to another repository fails.
+    """PROC-003 'same repository'.
 
-    PROC-003 'same repository': a transferred issue's repository_url points elsewhere, which GitHub's own redirect
-    would otherwise let resolve silently.
+    A transferred issue's repository_url points elsewhere, which GitHub's own redirect would otherwise let resolve
+    silently.
 
     Args:
         monkeypatch: The pytest monkeypatch fixture.
@@ -500,10 +499,9 @@ def test_issue_transferred_to_another_repository_fails(
 
 
 def test_fully_conforming_branch_passes_case_insensitively_on_repository(monkeypatch: pytest.MonkeyPatch):
-    """The repository comparison is case-insensitive.
+    """PROC-003's 'same repository' is decided case-insensitively.
 
-    PROC-003's 'same repository' is decided case-insensitively: a repository_url differing only in case from
-    GITHUB_REPOSITORY still passes.
+    A repository_url differing only in case from GITHUB_REPOSITORY still passes.
 
     Args:
         monkeypatch: The pytest monkeypatch fixture.
@@ -540,10 +538,9 @@ def test_missing_branch_type_label_fails(monkeypatch: pytest.MonkeyPatch, capsys
 
 
 def test_two_type_labels_fails(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
-    """Two ticket-type labels fail.
+    """PROC-004: exactly one of the ticket types must be present.
 
-    PROC-004: exactly one of the ticket types must be present -- a second makes the type ambiguous even though the
-    branch's own type is among them.
+    A second makes the type ambiguous even though the branch's own type is among them.
 
     Args:
         monkeypatch: The pytest monkeypatch fixture.
@@ -638,10 +635,9 @@ def test_pull_request_lookup_non_200_fails(monkeypatch: pytest.MonkeyPatch, caps
 
 
 def test_no_token_fails_without_a_proc_tag(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
-    """A missing token fails without a PROC tag.
+    """The Development-field check needs GraphQL auth.
 
-    The Development-field check needs GraphQL auth; a missing token is an auth fault, not a PROC violation, so it
-    carries no PROC-NNN tag (plan: 'Failure output').
+    A missing token is an auth fault, not a PROC violation, so it carries no PROC-NNN tag (plan: 'Failure output').
 
     Args:
         monkeypatch: The pytest monkeypatch fixture.
@@ -724,10 +720,10 @@ def test_issue_not_linked_from_a_pr_targeting_the_default_branch_fails(
 def test_issue_not_linked_from_a_pr_targeting_an_integration_branch_fails(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):
-    """An unlinked issue fails for a pull request targeting an integration branch.
+    """PROC-006 applies the same way regardless of the PR's base.
 
-    PROC-006 applies the same way regardless of the PR's base -- the link check runs before any PROC-007/008
-    branching, so even an unrelated, non-conforming base does not skip it.
+    The link check runs before any PROC-007/008 branching, so even an unrelated, non-conforming base does not skip
+    it.
 
     Args:
         monkeypatch: The pytest monkeypatch fixture.
@@ -747,10 +743,10 @@ def test_issue_not_linked_from_a_pr_targeting_an_integration_branch_fails(
 def test_development_link_to_the_same_number_in_another_repository_fails(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):
-    """A link to the same number in another repository fails.
+    """PROC-006, behaviour change vs WiseKiosk.
 
-    PROC-006, behaviour change vs WiseKiosk: a closing reference naming the same issue number in a different
-    repository does not satisfy the link -- the same defect class as PROC-008.
+    A closing reference naming the same issue number in a different repository does not satisfy the link -- the same
+    defect class as PROC-008.
 
     Args:
         monkeypatch: The pytest monkeypatch fixture.
@@ -943,10 +939,10 @@ def test_integration_base_with_wrong_parent_number_fails(
 def test_integration_base_with_parent_in_another_repository_fails(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):
-    """An integration base whose parent is in another repository fails.
+    """PROC-008, behaviour change vs WiseKiosk.
 
-    PROC-008, behaviour change vs WiseKiosk: a correctly numbered parent in a different repository does not satisfy
-    the sub-issue requirement -- cross-repository parents are not supported.
+    A correctly numbered parent in a different repository does not satisfy the sub-issue requirement -- cross-
+    repository parents are not supported.
 
     Args:
         monkeypatch: The pytest monkeypatch fixture.
@@ -990,9 +986,9 @@ def test_missing_pr_number_outside_a_pull_request_fails_without_a_proc_tag(
 ):
     """A missing PR number outside a pull request fails without a PROC tag.
 
-    Decisions: 'Outside a pull request (no PR_NUMBER/HEAD_REF): the script fails with a message -- fail closed', and
-    transport/auth/outside-PR faults carry no PROC-NNN tag. A conforming, non-exempt branch with no PR number
-    demonstrates this directly.
+    Decisions: 'Outside a pull request (no PR_NUMBER/HEAD_REF): the script fails with a message -- fail
+    closed', and transport/auth/outside-PR faults carry no PROC-NNN tag. A conforming, non-exempt branch with
+    no PR number demonstrates this directly.
 
     Args:
         monkeypatch: The pytest monkeypatch fixture.
@@ -1012,8 +1008,8 @@ def test_missing_head_ref_fails_on_shape_not_as_an_outside_pr_fault(
     """A missing head ref fails on shape, not as an outside-PR fault.
 
     Check order is exemptions -> shape -> outside-PR -> API checks (plan: 'Check order'): an absent HEAD_REF
-    resolves to an empty branch name, which PROC-001's shape check rejects before the dedicated outside-PR check is
-    ever reached -- so this fails as PROC-001, not as the generic outside-PR fault above.
+    resolves to an empty branch name, which PROC-001's shape check rejects before the dedicated outside-PR
+    check is ever reached -- so this fails as PROC-001, not as the generic outside-PR fault above.
 
     Args:
         monkeypatch: The pytest monkeypatch fixture.
@@ -1028,11 +1024,11 @@ def test_missing_head_ref_fails_on_shape_not_as_an_outside_pr_fault(
 def test_empty_head_ref_and_default_branch_is_not_exempt(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):
-    """An empty head ref equal to an empty default branch is not exempt.
+    """An empty head ref and an empty default branch is not exempt.
 
-    PROC-001, plan's 'outside a pull request: fail closed': when HEAD_REF and DEFAULT_BRANCH are both unset (no PR
-    context), the empty branch must not compare equal to the empty default branch and be reported exempt -- it falls
-    through to PROC-001's shape check like any other non-matching branch.
+    PROC-001, plan's 'outside a pull request: fail closed': when HEAD_REF and DEFAULT_BRANCH are both unset
+    (no PR context), the empty branch must not compare equal to the empty default branch and be reported
+    exempt -- it falls through to PROC-001's shape check like any other non-matching branch.
 
     Args:
         monkeypatch: The pytest monkeypatch fixture.
@@ -1234,12 +1230,11 @@ def test_api_request_never_prints_the_token(monkeypatch: pytest.MonkeyPatch, cap
 
 
 def test_dunder_main_guard_runs_main_and_exits(monkeypatch: pytest.MonkeyPatch):
-    """The `__main__` guard runs `main()` and exits.
+    """Runs the module directly with `runpy`.
 
-    Runs the module directly with `runpy`, the only way to exercise the `if __name__ == "__main__":` line itself,
-    since the action invokes the installed `check-branch` console script rather than `python3`-ing the module file.
-    Uses a scenario that fails before any API call (missing PR_NUMBER) so it needs no `api_request` patch of its own
-    module-fresh run.
+    The only way to exercise the `if __name__ == "__main__":` line itself, since the action invokes the installed
+    `check-branch` console script rather than `python3`-ing the module file. Uses a scenario that fails before any
+    API call (missing PR_NUMBER) so it needs no `api_request` patch of its own module-fresh run.
 
     Args:
         monkeypatch: The pytest monkeypatch fixture.

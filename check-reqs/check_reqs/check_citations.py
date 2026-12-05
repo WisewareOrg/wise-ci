@@ -28,10 +28,9 @@ STRUCTURED = ("*.yaml", "*.yml", "*.json")
 
 
 def in_git_working_copy() -> bool:
-    """Report whether the working directory is inside a git working copy.
+    """True when the working directory is inside a git working copy.
 
-    True when the working directory is inside a git working copy -- the precondition this stage's own `git ls-files`
-    calls need before they can run without crashing.
+    The precondition this stage's own `git ls-files` calls need before they can run without crashing.
 
     Returns:
         True when the working directory is inside a git working copy.
@@ -51,9 +50,7 @@ def load_tree() -> Tree:
 
 
 def items(tree: Tree) -> list:
-    """List every item in the tree, inactive items included.
-
-    Every item in the tree, inactive items included (`_iter()`, not `Document.items`, which skips them).
+    """Every item in the tree, inactive items included (`_iter()`, not `Document.items`, which skips them).
 
     Args:
         tree: The loaded requirements tree.
@@ -65,10 +62,10 @@ def items(tree: Tree) -> list:
 
 
 def tree_files(tree: Tree, tree_items: list) -> set[str]:
-    """List the requirements tree's own files.
+    """The requirements tree's own files.
 
-    The requirements tree's own files, as working-directory-relative POSIX paths: every item file and every loaded
-    document's `.doorstop.yml` (check-reqs/README.md § check_citations).
+    As working-directory-relative POSIX paths: every item file and every loaded document's `.doorstop.yml` (check-
+    reqs/README.md § check_citations).
 
     Args:
         tree: The loaded requirements tree.
@@ -84,11 +81,10 @@ def tree_files(tree: Tree, tree_items: list) -> set[str]:
 
 
 def listed(*pathspecs: str, untracked: bool = False) -> list[str]:
-    """List tracked files matching the pathspecs, or the untracked, not-ignored ones.
+    """Tracked files matching the pathspecs.
 
-    Tracked files matching the pathspecs, or the untracked, not-ignored ones, less `.claude/` -- agent instructions
-    cite the tree to describe how to work on it, and are not part of the documentation set. `-z` keeps a path with a
-    space or non-ASCII bytes one name.
+    Or the untracked, not-ignored ones, less `.claude/` -- agent instructions cite the tree to describe how to work
+    on it, and are not part of the documentation set. `-z` keeps a path with a space or non-ASCII bytes one name.
 
     Args:
         *pathspecs: The git pathspecs to list.
@@ -131,9 +127,7 @@ def structured_names(excluded: set[str], untracked: bool = False) -> list[str]:
 
 
 def blank_fences(text: str) -> tuple[str, bool]:
-    """Replace fenced code blocks by spaces of equal length.
-
-    Fenced code blocks replaced by spaces of equal length, so offsets still name the right line.
+    """Fenced code blocks replaced by spaces of equal length, so offsets still name the right line.
 
     Args:
         text: The text to read.
@@ -157,11 +151,10 @@ def blank_fences(text: str) -> tuple[str, bool]:
 
 
 def item_sources(tree_items: list) -> Iterator[tuple[str, str, int]]:
-    """Yield each item's explanatory fields, with the line their first content line sits on.
+    """Each item's explanatory fields, with the line their first content line sits on.
 
-    Each item's explanatory fields, with the line their first content line sits on. An offset within a block-scalar
-    value is an offset within the file; an offset within a short, plain- scalar value is not (check-reqs/README.md §
-    Known gaps).
+    An offset within a block-scalar value is an offset within the file; an offset within a short, plain-scalar
+    value is not (check-reqs/README.md § Known gaps).
 
     Args:
         tree_items: The items whose fields are read.
@@ -183,12 +176,11 @@ def item_sources(tree_items: list) -> Iterator[tuple[str, str, int]]:
 
 
 def normalise(text: str) -> str:
-    """Normalise text, the one normaliser applied to both sides of every comparison.
+    """One normaliser, applied to both sides of every comparison.
 
-    One normaliser, applied to both sides of every comparison. A line break and the blockquote marker continuing it
-    are whitespace between the identifier and its header, not text separating them; case and run length do not
-    signify. Normalising the header the same way is what lets a header contain a character the surrounding markup
-    also uses.
+    A line break and the blockquote marker continuing it are whitespace between the identifier and its header, not
+    text separating them; case and run length do not signify. Normalising the header the same way is what lets a
+    header contain a character the surrounding markup also uses.
 
     Args:
         text: The text to read.
@@ -200,11 +192,10 @@ def normalise(text: str) -> str:
 
 
 def annotation(text: str) -> tuple[str, str]:
-    """Read the header a citation carries, and the form it was written in.
+    """The header a citation carries, and the form it was written in.
 
-    The header a citation carries, and the form it was written in. The identifier's own closing backtick and
-    possessive clitic may sit between the two; whitespace may not -- a space there outlives the comment into the
-    rendered page as a gap before the following punctuation.
+    The identifier's own closing backtick and possessive clitic may sit between the two; whitespace may not -- a
+    space there outlives the comment into the rendered page as a gap before the following punctuation.
 
     Args:
         text: The text to read.
@@ -222,9 +213,7 @@ def annotation(text: str) -> tuple[str, str]:
 
 
 def interrupting_comments(source: str, text: str) -> list:
-    """List every comment opening a line that continues a paragraph.
-
-    Every comment opening a line that continues a paragraph, blockquote continuations included.
+    """Every comment opening a line that continues a paragraph, blockquote continuations included.
 
     Args:
         source: The name reported in each problem.

@@ -423,7 +423,7 @@ def test_case(case: _Case, tmp_path: Path) -> None:
 
 
 def test_outside_a_repository_fails_with_gits_status(tmp_path: Path) -> None:
-    """Outside a repository fails with gits status.
+    """Outside a repository fails with git's status.
 
     Args:
         tmp_path: A fresh temporary directory.
@@ -451,10 +451,10 @@ def test_outside_a_repository_fails_with_gits_status(tmp_path: Path) -> None:
 
 
 def test_multiple_tracked_crlf_files_are_all_reported(tmp_path: Path) -> None:
-    """Every tracked CRLF file is reported.
+    """`git grep -l` lists every matching file.
 
-    `git grep -l` lists every matching file, not just the first -- a search that stopped at one match would still
-    pass every other case here but would fail this one.
+    Not just the first -- a search that stopped at one match would still pass every other case here but would fail
+    this one.
 
     Args:
         tmp_path: A fresh temporary directory.
@@ -531,7 +531,7 @@ def test_github_actions_toggles_the_annotation(
 
 
 def test_forced_crlf_blob_survives_a_fresh_checkout(tmp_path: Path) -> None:
-    """Forced crlf blob survives a fresh checkout.
+    """Forced CRLF blob survives a fresh checkout.
 
     Args:
         tmp_path: A fresh temporary directory.
@@ -574,12 +574,11 @@ def test_forced_crlf_blob_survives_a_fresh_checkout(tmp_path: Path) -> None:
 
 
 def test_binary_attribute_gap_is_pinned_as_passing(tmp_path: Path) -> None:
-    """The binary-attribute gap is pinned as passing.
+    """check-eol/README.md's documented gap.
 
-    check-eol/README.md's documented gap: a file whose .gitattributes sets the `binary` macro is exempt both from
-    CRLF normalisation on add and from the grep search itself, so a genuinely CRLF-terminated file passes. Pinned
-    here as the expected (if regrettable) outcome of that gap, not as a guard against it -- check-eol/README.md
-    documents this as accepted, not gated.
+    A file whose .gitattributes sets the `binary` macro is exempt both from CRLF normalisation on add and from the
+    grep search itself, so a genuinely CRLF-terminated file passes. Pinned here as the expected (if regrettable)
+    outcome of that gap, not as a guard against it -- check-eol/README.md documents this as accepted, not gated.
 
     Args:
         tmp_path: A fresh temporary directory.
@@ -594,11 +593,10 @@ def test_binary_attribute_gap_is_pinned_as_passing(tmp_path: Path) -> None:
 
 
 def test_bare_text_attribute_does_not_open_the_gap(tmp_path: Path) -> None:
-    """A bare `-text` attribute does not open the gap.
+    """A boundary on the gap above.
 
-    A boundary on the gap above: `-text` alone disables add-time normalisation but does not set `-diff`, so the grep
-    search still treats the file as text and still catches the CRLF -- only the full `binary` macro (tested above)
-    opens the gap.
+    `-text` alone disables add-time normalisation but does not set `-diff`, so the grep search still treats the file
+    as text and still catches the CRLF -- only the full `binary` macro (tested above) opens the gap.
 
     Args:
         tmp_path: A fresh temporary directory.

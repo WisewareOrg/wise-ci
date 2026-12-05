@@ -88,12 +88,12 @@ def next_link(headers: Message):
 
 
 def _canonicalize(value: object):
-    """Tag a value with its own type, recursively.
+    """Tags a value with its own type.
 
-    Tags a value with its own type, recursively, so a scalar compares type-strict wherever it appears -- 1, True and
-    1.0 are each distinct, even nested in a list or dict -- and a dict or list that reaches here (a shape mismatch
-    against the other side) canonicalizes to something no scalar's tag can equal. Dict key order never matters; list
-    order never does either, so a list's own elements sort by their canonical form before comparing.
+    Recursively, so a scalar compares type-strict wherever it appears -- 1, True and 1.0 are each distinct, even
+    nested in a list or dict -- and a dict or list that reaches here (a shape mismatch against the other side)
+    canonicalizes to something no scalar's tag can equal. Dict key order never matters; list order never does
+    either, so a list's own elements sort by their canonical form before comparing.
 
     Args:
         value: The value to tag.
@@ -197,13 +197,13 @@ def compare_fields(name: str, floor_dict: dict, live_dict: object, path: str = "
 
 
 def compare_ruleset(name: str, floor_entry: dict, live: dict):
-    """Compare every field and rule the floor lists for a ruleset against the live ruleset.
+    """Every field/rule the floor lists for this ruleset must equal the live value.
 
-    Every field/rule the floor lists for this ruleset must equal the live value; fields and rules the floor does not
-    list are never compared. bypass_actors is never compared here -- it is reported separately, unconditionally. A
-    rule's own keys other than type -- parameters included, as an ordinary key like any other -- compare the same
-    way a ruleset's top-level fields do, so an unknown or misspelled key (e.g. a typo'd "paramters") is never
-    silently skipped: it is simply absent from the live rule, and fails as a shortfall.
+    Fields and rules the floor does not list are never compared. bypass_actors is never compared here -- it is
+    reported separately, unconditionally. A rule's own keys other than type -- parameters included, as an ordinary
+    key like any other -- compare the same way a ruleset's top-level fields do, so an unknown or misspelled key
+    (e.g. a typo'd "paramters") is never silently skipped: it is simply absent from the live rule, and fails as a
+    shortfall.
 
     Args:
         name: The ruleset's name.

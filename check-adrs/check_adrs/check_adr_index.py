@@ -13,10 +13,9 @@ from pathlib import Path
 
 
 def destination(value: str):
-    """Reduce a row's link destination to the filename it claims.
+    """A destination may be angle-bracketed.
 
-    A destination may be angle-bracketed, carry a title, lead with ./ or end in an anchor; none of that is part of
-    the filename the row is claiming.
+    Carry a title, lead with ./ or end in an anchor; none of that is part of the filename the row is claiming.
 
     Args:
         value: The row's link destination.

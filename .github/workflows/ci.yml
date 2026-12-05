@@ -22,9 +22,10 @@ concurrency:
 jobs:
   # Every job's `name:` equals its id, except the reusable-workflow calls below, whose own jobs
   # report to branch protection as `<this job> / <their job>` — none of those composite names is
-  # itself required. `check-branch`, `pr-title`, `repo-floor`, `check-python` and `check-python-floor`
-  # are each their own required status-check context too, but from `process-gates.yml`'s top-level
-  # jobs, not from these reusable-workflow calls (docs/CI.md § First-party source scanning).
+  # itself required. `check-branch`, `pr-title` and `repo-floor` are each their own required
+  # status-check context too, but from `process-gates.yml`'s top-level jobs, not from these
+  # reusable-workflow calls (docs/CI.md § First-party source scanning). `check-python-floor` and
+  # `check-python` are top-level jobs there too, reporting bare contexts.
   checks:
     name: checks
     permissions:

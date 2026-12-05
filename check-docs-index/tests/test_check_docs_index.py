@@ -406,10 +406,9 @@ def test_must_fail(case: _Case, tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("case", KNOWN_REJECTIONS, ids=lambda c: c.id)
 def test_known_rejection_fails_closed(case: _Case, tmp_path: Path) -> None:
-    """A known rejection fails closed.
+    """Legal Markdown the check refuses (check-docs-index/README.md § Known rejections).
 
-    Legal Markdown the check refuses (check-docs-index/README.md § Known rejections): each fails rather than letting
-    a defect through.
+    Each fails rather than letting a defect through.
 
     Args:
         case: The case under test.
@@ -490,10 +489,10 @@ def test_dot_directory_document_is_machinery_and_named(tmp_path: Path) -> None:
 
 
 def test_new_dot_directory_passes_and_is_named(tmp_path: Path) -> None:
-    """A new dot-directory passes and is named.
+    """The accepted gap (check-docs-index/README.md § What this does not catch).
 
-    The accepted gap (check-docs-index/README.md § What this does not catch): a new top-level dot-directory is
-    machinery the moment it exists, with no edit anywhere, and the machinery line is what names it.
+    A new top-level dot-directory is machinery the moment it exists, with no edit anywhere, and the machinery line
+    is what names it.
 
     Args:
         tmp_path: A fresh temporary directory.

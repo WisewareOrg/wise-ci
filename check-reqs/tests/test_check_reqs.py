@@ -790,10 +790,9 @@ def assert_valid_files_not_reported(result: subprocess.CompletedProcess) -> None
 
 
 def _cc_whole_tree_tracked_beside_one_stale(repo: Path) -> None:
-    """With every tree file tracked, one stale citation is the only finding.
+    """Every item file and `.doorstop.yml` tracked.
 
-    Every item file and `.doorstop.yml` tracked: their `links:` hold bare UIDs by design and must not be judged, so
-    the one stale gloss is the only problem.
+    Their `links:` hold bare UIDs by design and must not be judged, so the one stale gloss is the only problem.
 
     Args:
         repo: The case's own copy of the baseline tree.
@@ -1491,7 +1490,7 @@ def test_check_citations_success_line_on_the_baseline_tree(repo: Path) -> None:
 
 
 def test_req_sha_item_validator_fails_when_referenced_file_changed_since_review(repo: Path) -> None:
-    """Req sha item validator fails when referenced file changed since review.
+    """Req SHA item validator fails when referenced file changed since review.
 
     Args:
         repo: The case's own copy of the baseline tree.
@@ -1508,7 +1507,7 @@ def test_req_sha_item_validator_fails_when_referenced_file_changed_since_review(
 
 
 def test_req_sha_item_validator_no_sha_recorded_backstopped_by_doorstop_itself(repo: Path) -> None:
-    """Req sha item validator no sha recorded backstopped by doorstop itself.
+    """Req SHA item validator no SHA recorded backstopped by doorstop itself.
 
     Args:
         repo: The case's own copy of the baseline tree.

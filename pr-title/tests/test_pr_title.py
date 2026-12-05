@@ -1,4 +1,4 @@
-"""Specifies pr-title/pr-title.py, which enforces PROC-009 by handing the title to the real commitlint.
+"""Specifies PR-title/PR-title.py, which enforces PROC-009 by handing the title to the real commitlint.
 
 PROC-009 is in WisewareOrg/.github PROCESS.md: the pull request title, which becomes the commit that
 reaches the default branch under squash-merge, must be a Conventional Commit. The title goes to
@@ -53,7 +53,7 @@ TOKEN = "test-token-abc123"  # noqa: S105 -- a fixture value, never a real crede
 
 
 def _load_module():
-    """Load pr-title.py as a module.
+    """Load PR-title.py as a module.
 
     Returns:
         The loaded module.

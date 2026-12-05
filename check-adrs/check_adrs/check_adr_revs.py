@@ -113,10 +113,9 @@ def tracked(root: Path):
 
 
 def untracked(root: Path):
-    """List the untracked, non-ignored paths.
+    """Untracked, non-ignored paths.
 
-    Untracked, non-ignored paths — outside the citation scan's population, so reported rather than silently
-    unscanned.
+    Outside the citation scan's population, so reported rather than silently unscanned.
 
     Args:
         root: The repository root, where git runs.
@@ -330,15 +329,14 @@ def readable(path: Path, text: str, decisions: Path, index: Path) -> Iterator[tu
 
 
 def wrapped_citations(where: str, rows: list[tuple[int, str, bool]]):
-    """Report a citation whose `ADR` keyword and number are split across a line break.
+    """A citation whose `ADR` keyword and number are split across a line break.
 
-    A citation whose `ADR` keyword and number are split across a line break -- reported with the same template a
-    same-line malformed spelling gets, on the line the citation opens. Malformed inside a changelog entry too: form
-    is never exempt, only currency is.
+    Reported with the same template a same-line malformed spelling gets, on the line the citation opens. Malformed
+    inside a changelog entry too: form is never exempt, only currency is.
 
     Args:
         where: The file the citation sits in, as reported.
-        rows: The index table rows.
+        rows: The `(line number, text, is_changelog)` tuples `readable()` yields for the file.
 
     Returns:
         One problem per wrapped citation.
@@ -480,7 +478,7 @@ def judge(
         revs: Each ADR's current rev, keyed by number.
         collided: The numbers carried by more than one file.
         where: The file the citation sits in, as reported.
-        number: The ADR number, or the line number for a finding.
+        number: The line number of the citation, as reported.
         cited: The ADR number the citation names.
         pinned: The rev the citation pins, if any.
         context: The text shown in the finding.

@@ -52,7 +52,7 @@ def _cite(number: str, rev: int | None = None) -> str:
     """A prose citation, built from parts so this source never spells one literally.
 
     Args:
-        number: The ADR number, or the line number for a finding.
+        number: The ADR number.
         rev: The rev.
 
     Returns:
@@ -65,7 +65,7 @@ def _link(number: str, rev: int | None, target: str) -> str:
     """A markdown link to an ADR file, titled with a citation.
 
     Args:
-        number: The ADR number, or the line number for a finding.
+        number: The ADR number.
         rev: The rev.
         target: The link target.
 
@@ -90,7 +90,7 @@ def _adr_text(
     """The text of one ADR file.
 
     Args:
-        number: The ADR number, or the line number for a finding.
+        number: The ADR number.
         rev: The rev.
         title_number: The number the title carries; the ADR's own when None.
         changelog: The revs the Revisions section declares; one per rev when None.
@@ -132,7 +132,7 @@ def _row(number: str, rev: int | str, target: str) -> str:
     """One index table row.
 
     Args:
-        number: The ADR number, or the line number for a finding.
+        number: The ADR number.
         rev: The rev.
         target: The link target.
 
@@ -238,12 +238,11 @@ def _build(
     untracked: dict[str, str] | None = None,
     extra: Callable[[Path], object] | None = None,
 ) -> Path:
-    """Build and commit the base files with `overrides` overlaid.
+    """BASE_FILES overlaid with `overrides` (a None value drops that base file).
 
-    BASE_FILES overlaid with `overrides` (a None value drops that base file), committed into a fresh git repository.
-    `extra` runs after writing the overlay but before `git add`, for a fixture Path operations (a directory, a
-    symlink, raw bytes) can't express as text content. `untracked` is written after the commit, so it stays
-    untracked.
+    Committed into a fresh git repository. `extra` runs after writing the overlay but before `git add`, for a
+    fixture Path operations (a directory, a symlink, raw bytes) can't express as text content. `untracked` is
+    written after the commit, so it stays untracked.
 
     Args:
         tmp_path: A fresh temporary directory.
@@ -951,12 +950,11 @@ def test_case(case: _Case, tmp_path: Path) -> None:
 
 
 def test_an_untracked_adr_file_with_no_row_is_still_judged(tmp_path: Path) -> None:
-    """An untracked ADR file with no row is still judged.
+    """check_adr_index's population is the directory.
 
-    check_adr_index's population is the directory, os.listdir reports it like any other entry -- unlike check-docs-
-    index, no untracked guard is needed for the index check itself (check-adrs/README.md). check_adr_revs
-    independently guards on untracked files, so this fixture fails overall for two reasons; only check_adr_index's
-    own report is pinned here.
+    Os.listdir reports it like any other entry -- unlike check-docs- index, no untracked guard is needed for the
+    index check itself (check-adrs/README.md). check_adr_revs independently guards on untracked files, so this
+    fixture fails overall for two reasons; only check_adr_index's own report is pinned here.
 
     Args:
         tmp_path: A fresh temporary directory.
@@ -968,12 +966,11 @@ def test_an_untracked_adr_file_with_no_row_is_still_judged(tmp_path: Path) -> No
 
 
 def test_fenced_code_block_row_is_read_as_a_real_row(tmp_path: Path) -> None:
-    """A row inside a fenced code block is read as a real row.
+    """Known rejection (check-adrs/README.md).
 
-    Known rejection (check-adrs/README.md): there is no fence blanking, so an illustrative example table in
-    docs/decisions/README.md is read like any other row. The fenced row sits in the index's own self-link column,
-    which check_adr_revs's readable() always strips for docs/decisions/README.md regardless of fencing, so it stays
-    clean here too.
+    There is no fence blanking, so an illustrative example table in docs/decisions/README.md is read like any other
+    row. The fenced row sits in the index's own self-link column, which check_adr_revs's readable() always strips
+    for docs/decisions/README.md regardless of fencing, so it stays clean here too.
 
     Args:
         tmp_path: A fresh temporary directory.
@@ -995,15 +992,14 @@ def test_fenced_code_block_row_is_read_as_a_real_row(tmp_path: Path) -> None:
 def test_an_uppercase_extension_is_invisible_to_check_adr_index_but_rejected_by_check_adr_revs(
     tmp_path: Path,
 ) -> None:
-    """An uppercase extension is invisible to check_adr_index but rejected by check_adr_revs.
+    """Known gap (check-adrs/README.md).
 
-    Known gap (check-adrs/README.md): check_adr_index's `name.endswith(".md")` is case-sensitive, so an ADR named
-    with an uppercase extension is skipped rather than caught, and check_adr_index still reports no problem (its
-    pass message appears below). check_adr_revs's own ADR-naming pattern is equally case-sensitive but carries no
-    such exemption -- it reports any docs/decisions/ entry that is not README.md, TEMPLATE.md, or NNNN-<lowercase-
-    slug>.md -- so the script exits 1 overall for a reason check_adr_index does not share. Both facts hold at once:
-    this is not a case a shared fixture can make exit 0, since the two checks disagree by design on what
-    docs/decisions/ may hold.
+    Check_adr_index's `name.endswith(".md")` is case-sensitive, so an ADR named with an uppercase extension is
+    skipped rather than caught, and check_adr_index still reports no problem (its pass message appears below).
+    check_adr_revs's own ADR-naming pattern is equally case-sensitive but carries no such exemption -- it reports
+    any docs/decisions/ entry that is not README.md, TEMPLATE.md, or NNNN-<lowercase- slug>.md -- so the script
+    exits 1 overall for a reason check_adr_index does not share. Both facts hold at once: this is not a case a
+    shared fixture can make exit 0, since the two checks disagree by design on what docs/decisions/ may hold.
 
     Args:
         tmp_path: A fresh temporary directory.
@@ -1025,13 +1021,13 @@ def test_an_uppercase_extension_is_invisible_to_check_adr_index_but_rejected_by_
 def test_a_stray_non_adr_entry_is_invisible_to_check_adr_index_but_rejected_by_check_adr_revs(
     tmp_path: Path,
 ) -> None:
-    """A stray non-ADR entry is invisible to check_adr_index but rejected by check_adr_revs.
+    """check_adr_index's directory scan only looks at `.md`-named entries at all.
 
-    check_adr_index's directory scan only looks at `.md`-named entries at all, so a non-.md file and a subdirectory
-    in docs/decisions/ are both silently skipped and check_adr_index still reports no problem (its pass message
-    appears below). check_adr_revs reports every docs/decisions/ entry that is not an ADR, the index, or the
-    template as a problem, so the merged script exits 1 overall for a reason check_adr_index does not share -- the
-    mirror of the uppercase-extension case above, and not fixable without changing what either check means.
+    So a non-.md file and a subdirectory in docs/decisions/ are both silently skipped and check_adr_index still
+    reports no problem (its pass message appears below). check_adr_revs reports every docs/decisions/ entry that is
+    not an ADR, the index, or the template as a problem, so the merged script exits 1 overall for a reason
+    check_adr_index does not share -- the mirror of the uppercase-extension case above, and not fixable without
+    changing what either check means.
 
     Args:
         tmp_path: A fresh temporary directory.
@@ -1072,7 +1068,7 @@ def test_a_changelog_entry_pinning_a_stale_rev_is_exempt_from_currency(tmp_path:
 
 
 def test_a_directory_or_dangling_symlink_named_like_an_adr_is_not_readable(tmp_path: Path) -> None:
-    """A directory or dangling symlink named like an adr is not readable.
+    """A directory or dangling symlink named like an ADR is not readable.
 
     Args:
         tmp_path: A fresh temporary directory.
@@ -1117,8 +1113,7 @@ def test_a_tracked_binary_file_is_reported_as_not_scanned_but_does_not_fail_alon
 def test_a_citation_of_a_colliding_number_is_left_unjudged(tmp_path: Path) -> None:
     """A citation of a colliding number is left unjudged.
 
-    A citation of a colliding number is left unjudged, and the run fails on the collision itself, not a manufactured
-    rev disagreement.
+    And the run fails on the collision itself, not a manufactured rev disagreement.
 
     Args:
         tmp_path: A fresh temporary directory.
@@ -1137,7 +1132,7 @@ def test_a_citation_of_a_colliding_number_is_left_unjudged(tmp_path: Path) -> No
 
 
 def test_an_adr_carrying_no_index_row_is_still_judged_for_citations(tmp_path: Path) -> None:
-    """An adr carrying no index row is still judged for citations.
+    """An ADR carrying no index row is still judged for citations.
 
     Args:
         tmp_path: A fresh temporary directory.
@@ -1172,12 +1167,12 @@ def test_index_rev_cell_not_a_number(tmp_path: Path) -> None:
 
 
 def test_outside_a_repository_fails(tmp_path: Path) -> None:
-    """A run outside a git repository fails.
+    """The dispatcher isolates no stage from a crash.
 
-    The dispatcher isolates no stage from a crash: check_adr_index needs no git repository at all and still passes
-    (its pass message and header appear below), but check_adr_revs's own `git ls-files` call then fails outright
-    with no repository to search, and that CalledProcessError propagates straight out of the console script -- the
-    same uncaught-exception traceback Python prints for any script left to crash on its own.
+    Check_adr_index needs no git repository at all and still passes (its pass message and header appear below), but
+    check_adr_revs's own `git ls-files` call then fails outright with no repository to search, and that
+    CalledProcessError propagates straight out of the console script -- the same uncaught-exception traceback Python
+    prints for any script left to crash on its own.
 
     Args:
         tmp_path: A fresh temporary directory.
@@ -1209,11 +1204,10 @@ def test_outside_a_repository_fails(tmp_path: Path) -> None:
 
 
 def test_missing_decisions_folder_with_a_citation_fails_as_not_an_adr(tmp_path: Path) -> None:
-    """A missing decisions folder with a citation fails as not an ADR.
+    """docs/decisions/ absent is the empty ADR set.
 
-    docs/decisions/ absent is the empty ADR set: check_adr_index prints its existing 0-ADR success line, and the
-    citation is still judged -- against zero ADRs -- rather than left unjudged the way a present-but-empty
-    decisions/ leaves it (see the README-only case below).
+    Check_adr_index prints its existing 0-ADR success line, and the citation is still judged -- against zero ADRs --
+    rather than left unjudged the way a present-but-empty decisions/ leaves it (see the README-only case below).
 
     Args:
         tmp_path: A fresh temporary directory.
@@ -1240,10 +1234,10 @@ def test_missing_decisions_folder_with_a_citation_fails_as_not_an_adr(tmp_path: 
 
 
 def test_missing_decisions_folder_with_no_citation_passes(tmp_path: Path) -> None:
-    """A missing decisions folder with no citation passes.
+    """Zero ADRs and zero citations is not the parser-fault zero-count guard firing.
 
-    Zero ADRs and zero citations is not the parser-fault zero-count guard firing, and not the 'no ADR declared a
-    rev' guard either -- it is the expected state of a repository that declares no ADRs at all.
+    And not the 'no ADR declared a rev' guard either -- it is the expected state of a repository that declares no
+    ADRs at all.
 
     Args:
         tmp_path: A fresh temporary directory.
@@ -1272,10 +1266,9 @@ def test_missing_decisions_folder_with_no_citation_passes(tmp_path: Path) -> Non
 
 
 def test_decisions_folder_present_with_no_readme_still_crashes(tmp_path: Path) -> None:
-    """A decisions folder with no README still crashes.
+    """A present but README-less decisions/ is not the missing-folder case.
 
-    A present but README-less decisions/ is not the missing-folder case -- only an absent directory is the empty ADR
-    set. Unchanged: FileNotFoundError, uncaught.
+    Only an absent directory is the empty ADR set. Unchanged: FileNotFoundError, uncaught.
 
     Args:
         tmp_path: A fresh temporary directory.
@@ -1298,11 +1291,10 @@ def test_decisions_folder_present_with_no_readme_still_crashes(tmp_path: Path) -
 
 
 def test_decisions_folder_with_only_a_readme_leaves_citations_unjudged(tmp_path: Path) -> None:
-    """A decisions folder holding only its README leaves citations unjudged.
+    """A present decisions/ holding only its own README is not the missing-folder case either.
 
-    A present decisions/ holding only its own README is not the missing-folder case either: the zero-count and 'no
-    ADR declared a rev' guards still fire, and a real citation present in the tree is still left unjudged, exactly
-    as today.
+    The zero-count and 'no ADR declared a rev' guards still fire, and a real citation present in the tree is still
+    left unjudged, exactly as today.
 
     Args:
         tmp_path: A fresh temporary directory.
@@ -1326,11 +1318,11 @@ def test_decisions_folder_with_only_a_readme_leaves_citations_unjudged(tmp_path:
 
 
 def test_independent_failures_in_both_stages_are_both_reported_in_one_run(tmp_path: Path) -> None:
-    """Independent failures in both stages are both reported in one run.
+    """Plan criterion 4, for check-adrs.
 
-    Plan criterion 4, for check-adrs: both stages run unconditionally and OR their results (pre-existing, unchanged
-    by this ticket), so a defect local to each -- an index row naming no file, and an unrelated citation elsewhere
-    pinning no rev -- both surface in the one run rather than either masking the other.
+    Both stages run unconditionally and OR their results (pre-existing, unchanged by this ticket), so a defect local
+    to each -- an index row naming no file, and an unrelated citation elsewhere pinning no rev -- both surface in
+    the one run rather than either masking the other.
 
     Args:
         tmp_path: A fresh temporary directory.
