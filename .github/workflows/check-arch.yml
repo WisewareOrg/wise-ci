@@ -127,7 +127,13 @@ jobs:
       - name: The seeds landed in the committed artifact and the committed model
         run: |
           git show HEAD:docs/architecture/generated/index.mmd | grep -qF -- "%% hand edit"
-          git show HEAD:docs/architecture/model/model.likec4 | grep -qF -- "#SYS999"
+          tag="$(uv run --locked --project wise-ci --package check-arch python -c "
+          import sys
+          sys.path.insert(0, 'wise-ci/check-arch/tests')
+          import arch_repo
+          print(arch_repo.TRACE_TAG)
+          ")"
+          git show HEAD:docs/architecture/model/model.likec4 | grep -qF -- "#${tag}"
 
       - name: check-arch (stale generated artifact and unresolved tag; expected to fail)
         id: check-arch

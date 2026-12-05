@@ -15,6 +15,8 @@ the pinned LikeC4 writes it, so a LikeC4 bump moves the baseline with it.
 `write_item(root, tier, uid, status="accepted", active=True, **extra)` writes one requirement item
 under `docs/requirements/<tier>/`; `make_repo` builds the minimal tree with it (`write_tree`).
 
+`TRACE_TAG` is the identifier the `trace` seed tags with.
+
 `SEEDS` maps each defect's name to a function over a built repository's root; each seed commits its
 defect, so the stage's own rewrite of `generated/` and the document cannot undo it, and raises when
 its defect did not land.
@@ -148,17 +150,22 @@ def _stale_doc(root: Path) -> None:
     _commit(root, "stale document")
 
 
-# A committed tag, SYS999, declared and applied, that names no item in the requirements tree.
+# The identifier the `trace` seed tags with; it names no item in the requirements tree. The workflow
+# reads it from here, so no tracked YAML or JSON spells a requirement-shaped identifier.
+TRACE_TAG = "SYS999"
+
+
+# A committed tag, TRACE_TAG, declared and applied, that names no item in the requirements tree.
 def _trace(root: Path) -> None:
     model = root / MODEL_FILE
     text = model.read_text()
-    edited = text.replace("  tag SRS001\n", "  tag SRS001\n  tag SYS999\n").replace(
-        "b = system 'B'\n", "b = system 'B' {\n    #SYS999\n  }\n"
+    edited = text.replace("  tag SRS001\n", f"  tag SRS001\n  tag {TRACE_TAG}\n").replace(
+        "b = system 'B'\n", "b = system 'B' {\n    #" + TRACE_TAG + "\n  }\n"
     )
-    assert edited.count("SYS999") == 2, "trace found nowhere to put the tag"
+    assert edited.count(TRACE_TAG) == 2, "trace found nowhere to put the tag"
     model.write_text(edited)
     _commit(root, "tag naming no item")
-    assert "#SYS999" in git(root, "show", f"HEAD:{MODEL_FILE}"), "trace did not land"
+    assert f"#{TRACE_TAG}" in git(root, "show", f"HEAD:{MODEL_FILE}"), "trace did not land"
 
 
 SEEDS: dict[str, Callable[[Path], None]] = {
