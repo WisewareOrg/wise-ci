@@ -129,9 +129,7 @@ class Workspace:
         path.mkdir(parents=True, exist_ok=True)
         return path
 
-    def item(
-        self, tier: str, uid: str, status: str = "accepted", active: bool = True, **extra: object
-    ) -> Path:
+    def item(self, tier: str, uid: str, status: str = "accepted", active: bool = True, **extra: object) -> Path:
         """Write `docs/requirements/<tier>/<uid>.yml`; `tier` is the directory name. Values are
         written as JSON, which is valid YAML."""
         fields = {"active": active, "status": status, **extra}
@@ -261,9 +259,7 @@ def plain(text: str) -> str:
 def sandbox_path() -> str:
     """The real `node` directory, the real `git` directory, then the directory of `bash` when
     found: npm may be a `#!/usr/bin/env bash` script (a mise-installed npm on NixOS is)."""
-    node = subprocess.run(
-        ["node", "-p", "process.execPath"], capture_output=True, text=True, check=True
-    )
+    node = subprocess.run(["node", "-p", "process.execPath"], capture_output=True, text=True, check=True)
     git = shutil.which("git")
     assert git, "git must be on the real PATH"
     candidates = [Path(node.stdout.strip()).resolve().parent, Path(git).resolve().parent]
@@ -294,9 +290,7 @@ class Sandbox:
                 base[key] = value
         return base
 
-    def run_likec4(
-        self, *args: str, cwd: Path | None = None, **overrides: str | None
-    ) -> subprocess.CompletedProcess:
+    def run_likec4(self, *args: str, cwd: Path | None = None, **overrides: str | None) -> subprocess.CompletedProcess:
         """Run the installed `likec4` console script."""
         return subprocess.run(
             [str(SCRIPT), *args],

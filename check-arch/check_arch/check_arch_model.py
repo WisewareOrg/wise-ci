@@ -50,9 +50,7 @@ def splice(root: Path) -> int:
         begin_kind, name = begin.groups()
         end_kind, end_name = end.groups()
         if begin_kind != "begin" or end_kind != "end" or name != end_name:
-            return _fail(
-                f"malformed marker pair: '{begin_kind} {name}' followed by '{end_kind} {end_name}'"
-            )
+            return _fail(f"malformed marker pair: '{begin_kind} {name}' followed by '{end_kind} {end_name}'")
         artifact = os.path.normpath(artifact_root / name)
         if not artifact.startswith(str(artifact_root) + os.sep):
             return _fail(f"{name}: escapes docs/architecture/")
@@ -92,9 +90,7 @@ def main(root: Path) -> int:
     run("codegen", "mermaid", str(model), "-o", str(generated))
     if splice(root) != 0:
         return 1
-    subprocess.run(
-        ["git", "add", "--intent-to-add", "--", "docs/architecture/"], cwd=root, check=True
-    )
+    subprocess.run(["git", "add", "--intent-to-add", "--", "docs/architecture/"], cwd=root, check=True)
     diff = subprocess.run(
         ["git", "diff", "--exit-code", "HEAD", "--", "docs/architecture/", "docs/ARCHITECTURE.md"],
         cwd=root,

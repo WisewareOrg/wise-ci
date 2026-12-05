@@ -197,10 +197,7 @@ def resolve_links(links: Sequence[Link], model_dir: Path, root: Path) -> list[st
             shown = Path(os.path.relpath(path, root)).as_posix()
             problems.append(f"{link.where}: link {link.url} does not exist ({shown})")
         elif not Path(os.path.realpath(path)).is_relative_to(real_root):
-            problems.append(
-                f"{link.where}: link {link.url} resolves outside the repository "
-                f"({os.path.realpath(path)})"
-            )
+            problems.append(f"{link.where}: link {link.url} resolves outside the repository ({os.path.realpath(path)})")
     return problems
 
 
@@ -223,13 +220,11 @@ def judge(model: Model, tree: Tree, link_problems: Sequence[str]) -> int:
         return _fail("the export names no element, so nothing here judged the model")
     if not model.declared and not model.applied:
         return _fail(
-            "the model names no requirement, so the architecture → requirements link is absent "
-            "rather than holding"
+            "the model names no requirement, so the architecture → requirements link is absent rather than holding"
         )
     if not tree.items:
         return _fail(
-            "the requirements tree loaded no item from docs/requirements/{sys,srs,tst}, so "
-            "nothing here judged a tag"
+            "the requirements tree loaded no item from docs/requirements/{sys,srs,tst}, so nothing here judged a tag"
         )
 
     items = {item.uid: item for item in tree.items}
@@ -322,8 +317,7 @@ def judge(model: Model, tree: Tree, link_problems: Sequence[str]) -> int:
         flush=True,
     )
     print(
-        f"check-arch: architecture links hold: {len(model.links)} path link(s) resolve inside "
-        "the repository.",
+        f"check-arch: architecture links hold: {len(model.links)} path link(s) resolve inside the repository.",
         flush=True,
     )
     return 0

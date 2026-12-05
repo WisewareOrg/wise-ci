@@ -99,9 +99,7 @@ SPLICE_FAILURES = [
         "generated/dir.mmd: is not a regular file",
         id="P01 artifact is a directory",
     ),
-    pytest.param(
-        None, {}, "docs/ARCHITECTURE.md not found", id="P02 document is missing"
-    ),
+    pytest.param(None, {}, "docs/ARCHITECTURE.md not found", id="P02 document is missing"),
 ]
 
 SPLICE_PASSES = [
@@ -115,23 +113,21 @@ SPLICE_PASSES = [
     pytest.param(
         f"{region(A)}between\n{region(B)}",
         {A: "graph TB\n  A\n", B: "graph LR\n  B\n"},
-        f"{begin(A)}{fenced('graph TB\n  A\n')}{end(A)}\nbetween\n"
-        f"{begin(B)}{fenced('graph LR\n  B\n')}{end(B)}\n",
+        f"{begin(A)}{fenced('graph TB\n  A\n')}{end(A)}\nbetween\n{begin(B)}{fenced('graph LR\n  B\n')}{end(B)}\n",
         2,
         id="A10 two pairs",
     ),
     pytest.param(
         region("generated/sub/deep.mmd"),
         {"generated/sub/deep.mmd": "graph TB\n  Deep\n"},
-        f"{begin('generated/sub/deep.mmd')}{fenced('graph TB\n  Deep\n')}"
-        f"{end('generated/sub/deep.mmd')}\n",
+        f"{begin('generated/sub/deep.mmd')}{fenced('graph TB\n  Deep\n')}{end('generated/sub/deep.mmd')}\n",
         1,
         id="A11 artifact in a subdirectory",
     ),
     pytest.param(
         region(A),
         {A: 'graph TB\n  A["uses ```code``` here"]\n'},
-        f"{begin(A)}{fenced('graph TB\n  A[\"uses ```code``` here\"]\n')}{end(A)}\n",
+        f"{begin(A)}{fenced('graph TB\n  A["uses ```code``` here"]\n')}{end(A)}\n",
         1,
         id="A12 backticks mid-line close no fence",
     ),
@@ -195,9 +191,9 @@ class TestSplice:
 
         assert result.code == 0, f"splice returned {result.code}; stderr {result.err!r}"
         assert self.workspace.read(DOCUMENT) == expected, "the document is not the expected rewrite"
-        assert result.out == (
-            f"check-arch: Spliced {count} generated diagram(s) into docs/ARCHITECTURE.md.\n"
-        ), f"stdout {result.out!r}"
+        assert result.out == (f"check-arch: Spliced {count} generated diagram(s) into docs/ARCHITECTURE.md.\n"), (
+            f"stdout {result.out!r}"
+        )
 
     def test_second_run_is_already_current(self):
         """A13: an already-spliced document is not rewritten."""
@@ -251,23 +247,32 @@ MODEL_STAGE_PASSES = [
 
 MODEL_STAGE_FAILURES = [
     pytest.param(
-        seeded("orphan"), "out", f"diff --git a/{GENERATED}/stale.mmd b/{GENERATED}/stale.mmd",
+        seeded("orphan"),
+        "out",
+        f"diff --git a/{GENERATED}/stale.mmd b/{GENERATED}/stale.mmd",
         id="A14 orphan artifact",
     ),
     pytest.param(
-        seeded("uncommitted-artifact"), "out", f"diff --git a/{ARTIFACT} b/{ARTIFACT}",
+        seeded("uncommitted-artifact"),
+        "out",
+        f"diff --git a/{ARTIFACT} b/{ARTIFACT}",
         id="A15 artifact never committed",
     ),
     pytest.param(
-        seeded("stale-artifact"), "out", f"diff --git a/{ARTIFACT} b/{ARTIFACT}",
+        seeded("stale-artifact"),
+        "out",
+        f"diff --git a/{ARTIFACT} b/{ARTIFACT}",
         id="A16 hand-edited artifact",
     ),
     pytest.param(
-        seeded("stale-doc"), "out", f"diff --git a/{DOCUMENT} b/{DOCUMENT}",
+        seeded("stale-doc"),
+        "out",
+        f"diff --git a/{DOCUMENT} b/{DOCUMENT}",
         id="P03 hand edit inside the document's region",
     ),
     pytest.param(
-        remove_the_markers, "err",
+        remove_the_markers,
+        "err",
         "check-arch: no arch-export markers found in docs/ARCHITECTURE.md\n",
         id="P04 document without markers",
     ),
@@ -289,9 +294,7 @@ class TestModelStage:
         )
 
     @pytest.mark.parametrize("prepare", MODEL_STAGE_PASSES)
-    def test_a_tree_matching_head_passes_and_leaves_the_index_as_found(
-        self, prepare: Callable[[Workspace], None]
-    ):
+    def test_a_tree_matching_head_passes_and_leaves_the_index_as_found(self, prepare: Callable[[Workspace], None]):
         prepare(self.repo)
         before = self.index_state()
 

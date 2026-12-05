@@ -70,9 +70,7 @@ def ensure_installed() -> Path:
     try:
         for name in _PACKAGE_FILES:
             shutil.copy(PACKAGE_DIR / name, staged / name)
-        result = subprocess.run(
-            ["npm", "ci", "--ignore-scripts"], cwd=staged, stdout=sys.stderr, env=child_env()
-        )
+        result = subprocess.run(["npm", "ci", "--ignore-scripts"], cwd=staged, stdout=sys.stderr, env=child_env())
         if result.returncode != 0:
             sys.exit(
                 f"check-arch: npm ci failed (exit {result.returncode}) installing LikeC4 "
@@ -90,9 +88,7 @@ def validate(model: Path) -> bool:
     Args:
         model: The model directory.
     """
-    result = subprocess.run(
-        [str(ensure_installed()), "validate", str(model)], env=child_env()
-    )
+    result = subprocess.run([str(ensure_installed()), "validate", str(model)], env=child_env())
     if result.returncode != 0:
         print(
             f"check-arch: the model does not validate (likec4 exit {result.returncode})",

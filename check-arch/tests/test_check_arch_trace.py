@@ -25,13 +25,9 @@ ELEMENT_A = "element 'A'"
 RELATIONSHIP = "relationship 'uses'"
 DIRECTORY = object()
 
-UNPLACEABLE_TAIL = (
-    "is outside the vocabulary this rule reads, so whether it must bind is undecided rather than "
-    "settled"
-)
+UNPLACEABLE_TAIL = "is outside the vocabulary this rule reads, so whether it must bind is undecided rather than settled"
 NOT_AN_IDENTIFIER_TAIL = (
-    "Every tag in this model carries one; a tag that carries something else is a decision, not an "
-    "exemption to add here"
+    "Every tag in this model carries one; a tag that carries something else is a decision, not an exemption to add here"
 )
 
 G1 = "check-arch: the export names no element, so nothing here judged the model\n"
@@ -200,21 +196,19 @@ LINK_RESOLUTIONS = [
         [],
         id="P15 an existing directory",
     ),
-    pytest.param(
-        {}, [trace.Link("element 'A'", "./gone", "gone")], [GONE], id="P17 a path that does not exist"
-    ),
+    pytest.param({}, [trace.Link("element 'A'", "./gone", "gone")], [GONE], id="P17 a path that does not exist"),
     pytest.param({}, [], [], id="P19 no links"),
 ]
 
 GUARDS = [
     pytest.param(
-        model(applied={}, declared=set(), element_count=0), tree(items=()), G1,
+        model(applied={}, declared=set(), element_count=0),
+        tree(items=()),
+        G1,
         id="P09 G1 wins over G2 and G3",
     ),
     pytest.param(model(applied={}, declared=set()), tree(), G2, id="T07 G2 no tag at all"),
-    pytest.param(
-        model(applied={"SYS999": [ELEMENT_A]}), tree(items=()), G3, id="T16 G3 the tree loads no item"
-    ),
+    pytest.param(model(applied={"SYS999": [ELEMENT_A]}), tree(items=()), G3, id="T16 G3 the tree loads no item"),
     pytest.param(
         model(applied={"SYS999": [ELEMENT_A]}),
         tree(items=(item("TST001"),)),
@@ -230,29 +224,48 @@ GUARDS = [
 ]
 
 TAG_ARMS = [
-    pytest.param("SYS999", [ELEMENT_A], (), "SYS999: no such item in the requirements tree (element 'A')",
-                 id="T01 no such item"),
-    pytest.param("sys001", [ELEMENT_A], (), "sys001: mis-cased — items are upper-case (element 'A')",
-                 id="T02 mis-cased"),
-    pytest.param("SYS002", [], (), "SYS002: declared and applied to nothing",
-                 id="T03 declared, applied to nothing"),
-    pytest.param("SYS002", [ELEMENT_A], (item("SYS002", status="proposed"),),
-                 "SYS002: the item is proposed, not accepted (element 'A')", id="T04 proposed"),
-    pytest.param("SYS002", [ELEMENT_A], (item("SYS002", active=False),),
-                 "SYS002: the item is retired (element 'A')", id="T05 retired"),
-    pytest.param("SYS002", [ELEMENT_A], (item("SYS002", status="proposed", active=False),),
-                 "SYS002: the item is retired (element 'A')", id="P06 retired is read before status"),
-    pytest.param("foo", [ELEMENT_A], (),
-                 f"foo: not a requirement identifier (element 'A'). {NOT_AN_IDENTIFIER_TAIL}",
-                 id="T06 not an identifier"),
+    pytest.param(
+        "SYS999", [ELEMENT_A], (), "SYS999: no such item in the requirements tree (element 'A')", id="T01 no such item"
+    ),
+    pytest.param(
+        "sys001", [ELEMENT_A], (), "sys001: mis-cased — items are upper-case (element 'A')", id="T02 mis-cased"
+    ),
+    pytest.param("SYS002", [], (), "SYS002: declared and applied to nothing", id="T03 declared, applied to nothing"),
+    pytest.param(
+        "SYS002",
+        [ELEMENT_A],
+        (item("SYS002", status="proposed"),),
+        "SYS002: the item is proposed, not accepted (element 'A')",
+        id="T04 proposed",
+    ),
+    pytest.param(
+        "SYS002",
+        [ELEMENT_A],
+        (item("SYS002", active=False),),
+        "SYS002: the item is retired (element 'A')",
+        id="T05 retired",
+    ),
+    pytest.param(
+        "SYS002",
+        [ELEMENT_A],
+        (item("SYS002", status="proposed", active=False),),
+        "SYS002: the item is retired (element 'A')",
+        id="P06 retired is read before status",
+    ),
+    pytest.param(
+        "foo",
+        [ELEMENT_A],
+        (),
+        f"foo: not a requirement identifier (element 'A'). {NOT_AN_IDENTIFIER_TAIL}",
+        id="T06 not an identifier",
+    ),
 ]
 
 TREE_ARMS = [
     pytest.param(
         (item("SRS002", header="needs a tag"),),
         1,
-        "check-arch: 1 of 3 accepted, active item(s) are tagged nowhere in the model:\n"
-        "  SRS002: needs a tag\n",
+        "check-arch: 1 of 3 accepted, active item(s) are tagged nowhere in the model:\n  SRS002: needs a tag\n",
         id="T15 an accepted, active item bound nowhere",
     ),
     pytest.param(
@@ -419,7 +432,8 @@ def removed_model_directory(workspace: Workspace) -> None:
 
 TRACE_STAGE_FAILURES = [
     pytest.param(
-        undefined_target, "check-arch: the model does not validate (likec4 exit 1)\n",
+        undefined_target,
+        "check-arch: the model does not validate (likec4 exit 1)\n",
         id="T08 a model that does not parse",
     ),
     pytest.param(empty_model_directory, G1, id="T25 an emptied model directory"),
@@ -446,9 +460,7 @@ class TestReadTree:
             self.workspace.write(f"docs/requirements/{relative}", text)
 
     @pytest.mark.parametrize(("files", "expected"), TREE_READS)
-    def test_the_tree_reads_the_items_in_order(
-        self, files: dict[str, str], expected: tuple[trace.Item, ...]
-    ):
+    def test_the_tree_reads_the_items_in_order(self, files: dict[str, str], expected: tuple[trace.Item, ...]):
         self.write(files)
 
         read = trace.read_tree(self.workspace.root / "docs/requirements")
@@ -520,9 +532,7 @@ class TestJudge:
     def setup(self, capsys: pytest.CaptureFixture[str]):
         self.capsys = capsys
 
-    def judge(
-        self, model_: trace.Model, tree_: trace.Tree, problems: Sequence[str] = ()
-    ) -> Verdict:
+    def judge(self, model_: trace.Model, tree_: trace.Tree, problems: Sequence[str] = ()) -> Verdict:
         code = trace.judge(model_, tree_, problems)
         captured = self.capsys.readouterr()
         return Verdict(code, captured.out, captured.err)

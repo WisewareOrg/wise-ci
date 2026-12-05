@@ -57,9 +57,7 @@ def arch_baseline(sandbox: Sandbox, tmp_path_factory: pytest.TempPathFactory) ->
 
 
 @pytest.fixture
-def repo(
-    in_sandbox: Sandbox, arch_baseline: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> Workspace:
+def repo(in_sandbox: Sandbox, arch_baseline: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Workspace:
     """A fresh copy of `arch_baseline`, with the sandbox and git environment applied to this
     process."""
     for key, value in arch_repo.GIT_ENV.items():

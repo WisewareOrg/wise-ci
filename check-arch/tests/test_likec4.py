@@ -22,8 +22,7 @@ from arch_repo import Sandbox, plain
 from check_arch import likec4
 
 NODE_MISSING = (
-    "check-arch: node not found on PATH; check-arch needs Node and npm "
-    "(the consumer's own runtime, not pinned here)"
+    "check-arch: node not found on PATH; check-arch needs Node and npm (the consumer's own runtime, not pinned here)"
 )
 NPM_MISSING = NODE_MISSING.replace("node not found", "npm not found")
 
@@ -81,12 +80,8 @@ CACHE_KEYS = [
 ]
 
 CACHE_BASES = [
-    pytest.param(
-        {"XDG_CACHE_HOME": "/xdg", "HOME": "/home/u"}, Path("/xdg/wise-ci/check-arch"), id="P32 set"
-    ),
-    pytest.param(
-        {"HOME": "/home/u"}, Path("/home/u/.cache/wise-ci/check-arch"), id="P32 unset"
-    ),
+    pytest.param({"XDG_CACHE_HOME": "/xdg", "HOME": "/home/u"}, Path("/xdg/wise-ci/check-arch"), id="P32 set"),
+    pytest.param({"HOME": "/home/u"}, Path("/home/u/.cache/wise-ci/check-arch"), id="P32 unset"),
     pytest.param(
         {"XDG_CACHE_HOME": "", "HOME": "/home/u"},
         Path("/home/u/.cache/wise-ci/check-arch"),
@@ -125,10 +120,9 @@ HELP_PAGES = [
         True,
         id="P41 codegen webcomponent",
     ),
-    pytest.param(
-        ("no-such-subcommand", "--help"), "start", False, id="P42 unknown subcommand is not start"
-    ),
+    pytest.param(("no-such-subcommand", "--help"), "start", False, id="P42 unknown subcommand is not start"),
 ]
+
 
 def drive_validate(test) -> None:
     test.monkeypatch.setenv("PATH", test.spy.path)
@@ -263,9 +257,7 @@ class TestRunner:
     ):
         cold_cache = self.tmp_path / "cache"
 
-        result = self.sandbox.run_likec4(
-            "--version", PATH=self.path_with(present), XDG_CACHE_HOME=str(cold_cache)
-        )
+        result = self.sandbox.run_likec4("--version", PATH=self.path_with(present), XDG_CACHE_HOME=str(cold_cache))
 
         assert result.returncode == 1, f"exit {result.returncode}, expected 1"
         assert result.stderr.strip() == message, f"stderr {result.stderr!r}, expected {message!r}"
@@ -278,9 +270,7 @@ class TestRunner:
         the cache hit."""
         before = self.entries(self.sandbox.cache)
 
-        result = self.sandbox.run_likec4(
-            "--version", XDG_CACHE_HOME=str(self.sandbox.cache), **self.offline
-        )
+        result = self.sandbox.run_likec4("--version", XDG_CACHE_HOME=str(self.sandbox.cache), **self.offline)
 
         assert result.returncode == 0, f"exit {result.returncode}; stderr {result.stderr!r}"
         assert plain(result.stdout).strip() == pinned_version(), (
@@ -326,17 +316,13 @@ class TestRunner:
         assert (stderr_line in stderr_lines) == (stderr_line is not None), (
             f"stderr {captured.err!r} against the line {stderr_line!r}"
         )
-        assert "does not validate" not in plain(captured.out), (
-            f"the line went to stdout: {captured.out!r}"
-        )
+        assert "does not validate" not in plain(captured.out), f"the line went to stdout: {captured.out!r}"
 
     def test_export_json_writes_the_outfile_in_the_callers_working_directory(self):
         """P39"""
         self.write_model("model", GOOD_MODEL)
 
-        result = self.sandbox.run_likec4(
-            "export", "json", "model", "-o", "out.json", cwd=self.tmp_path
-        )
+        result = self.sandbox.run_likec4("export", "json", "model", "-o", "out.json", cwd=self.tmp_path)
 
         assert result.returncode == 0, f"exit {result.returncode}; stderr {result.stderr!r}"
         elements = json.loads((self.tmp_path / "out.json").read_text())["elements"]
@@ -361,9 +347,7 @@ class TestRunner:
         found = is_help_page_of(page_of, result.stdout + result.stderr)
         assert found is is_page, f"help page of {page_of!r} found={found}, expected {is_page}"
         if is_page:
-            assert result.returncode == 0, (
-                f"exit {result.returncode} for {invocation}; stderr {result.stderr!r}"
-            )
+            assert result.returncode == 0, f"exit {result.returncode} for {invocation}; stderr {result.stderr!r}"
 
 
 class TestChildEnvironment:
@@ -379,9 +363,7 @@ class TestChildEnvironment:
 
     @pytest.mark.usefixtures("in_sandbox")
     @pytest.mark.parametrize(("drive", "tool", "injected"), CHILD_ENV)
-    def test_each_child_process_gets_only_the_allowlisted_keys(
-        self, drive, tool: str, injected: frozenset[str]
-    ):
+    def test_each_child_process_gets_only_the_allowlisted_keys(self, drive, tool: str, injected: frozenset[str]):
         for key, value in SECRETS.items():
             self.monkeypatch.setenv(key, value)
 
