@@ -66,11 +66,27 @@ def _fail(message: str) -> int:
     return 1
 
 
+def _item_files(folder: Path) -> list[Path]:
+    """The sorted `*.yml` and `*.yaml` files under `folder`, minus dot-stems and embedded documents."""
+    paths = []
+    for directory, subdirectories, names in os.walk(folder):
+        subdirectories[:] = sorted(
+            name for name in subdirectories if not (Path(directory) / name / ".doorstop.yml").exists()
+        )
+        paths.extend(
+            Path(directory) / name
+            for name in sorted(names)
+            if Path(name).suffix in (".yml", ".yaml") and not name.startswith(".")
+        )
+    return paths
+
+
 def read_tree(requirements: Path) -> Tree:
     """Read the items under `requirements/{sys,srs,tst}` from their YAML files.
 
-    Reads non-recursive `*.yml` and `*.yaml` files, skipping dot-stems; the id is the file stem. An
-    absent `status` reads as `unset`, an absent `active` as true, an absent `header` as empty.
+    Reads `*.yml` and `*.yaml` files at any depth under each tier directory, skipping dot-stems and
+    any subdirectory holding its own `.doorstop.yml` (an embedded document); the id is the file stem
+    and the tier is the top-level directory. An absent `status` reads as `unset`, an absent `active` as true, an absent `header` as empty.
 
     Args:
         requirements: The `docs/requirements` directory.
@@ -85,9 +101,7 @@ def read_tree(requirements: Path) -> Tree:
         if not folder.is_dir():
             continue
         tiers.add(tier)
-        for path in sorted(p for p in folder.iterdir() if p.suffix in (".yml", ".yaml")):
-            if path.stem.startswith("."):
-                continue
+        for path in _item_files(folder):
             shown = Path(os.path.relpath(path)).as_posix()
             try:
                 data = yaml.safe_load(path.read_text(encoding="utf-8"))
