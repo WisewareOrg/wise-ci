@@ -2,8 +2,8 @@
 
 A `Sandbox` carries a per-worker `HOME` (so npm's `~/.npm` and LikeC4's own config file stay out
 of the developer's real home), the shared XDG cache the passthrough installs LikeC4 into once per
-pytest session, and a `PATH` built from the real `node` and `git` directories (a version-manager
-shim fails under a redirected `HOME`).
+pytest session, and a `PATH` of the real `node` directory (a version-manager shim fails under a
+redirected `HOME`) and the directory of `bash`.
 
 `env(**overrides)` returns a subprocess environment: `os.environ` minus `GIT_*`, `XDG_*` and
 `NO_COLOR`, overlaid with the sandbox, so the `COVERAGE_*` variables survive and
@@ -38,10 +38,14 @@ def real_node_dir() -> Path:
     return Path(result.stdout.strip()).resolve().parent
 
 
-def real_git_dir() -> Path:
-    git = shutil.which("git")
-    assert git, "git must be on PATH"
-    return Path(git).parent
+def sandbox_path() -> str:
+    """The real `node` directory, then the directory of `bash` when found: npm may be a
+    `#!/usr/bin/env bash` script (a mise-installed npm on NixOS is)."""
+    directories = [real_node_dir()]
+    bash = shutil.which("bash")
+    if bash and Path(bash).parent not in directories:
+        directories.append(Path(bash).parent)
+    return ":".join(str(directory) for directory in directories)
 
 
 @dataclass(frozen=True)
