@@ -17,8 +17,8 @@ match the live value exactly:
   `integration_id` together, so a floor entry without `integration_id` matches only a live entry
   that also has none.
 - **A floor `null` matches only an explicit live `null`**, never an absent key.
-- **A key the floor lists that is absent live is a shortfall**, so a key misspelled in the floor
-  fails rather than going unchecked.
+- **A key the floor lists for a ruleset that is absent live is a shortfall**, so a key misspelled
+  in the floor fails rather than going unchecked.
 
 A ruleset, rule, field or key the floor does not mention is never compared, so a repository may
 carry any of those beyond the floor.
@@ -28,11 +28,6 @@ review where the floor states `0`, or adding a `release/*` pattern to a floor ru
 falls short. A stricter setting belongs in a ruleset of the repository's own, which the floor never
 compares.
 
-A required bypass actor list is never verifiable with a workflow token, so every floor-named ruleset
-found live is reported "bypass not verified" regardless of who can actually bypass it. A read
-failure — a fetch error, a 404, a rate limit, a floor file that is empty or malformed — fails the
-run as "broken", never as a shortfall and never as a pass.
-
 **Repository settings.** A floor with a `repository:` mapping also states settings of the
 repository itself — merge methods, auto-merge, `security_and_analysis` and the like — under the
 names `GET /repos/{owner}/{repo}` returns them. They compare exactly as rulesets' fields do
@@ -41,6 +36,11 @@ value). A floor key the live response omits, at any depth, is reported "not veri
 counts as a shortfall or a pass. A floor without `repository:`, or with an empty one, makes no
 settings fetch; a `repository:` that is not a mapping, a non-200 response and a body that is not
 JSON fail the run as "broken".
+
+A required bypass actor list is never verifiable with a workflow token, so every floor-named ruleset
+found live is reported "bypass not verified" regardless of who can actually bypass it. A read
+failure — a fetch error, a 404, a rate limit, a floor file that is empty or malformed — fails the
+run as "broken", never as a shortfall and never as a pass.
 
 The floor's location (`WisewareOrg/.github`, `repository-floor.yml`, `main`) is fixed in the
 script, not an input: `WisewareOrg/.github`'s own pull requests are the one exception, reading the

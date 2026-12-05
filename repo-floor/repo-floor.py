@@ -125,7 +125,9 @@ def compare_fields(name, floor_dict, live_dict, path="", *, absent_not_verified=
     """Every key floor_dict lists must equal the live value; a key it does not list is never
     compared. Recurses into a nested mapping both sides agree is a mapping, so a shortfall names
     the full key path (e.g. required_status_checks.strict_required_status_checks_policy); any
-    other value, including a list, is compared as one unit by values_equal."""
+    other value, including a list, is compared as one unit by values_equal. With
+    absent_not_verified, a floor key absent from the live mapping is reported by not_verified
+    instead of failing the comparison."""
     ok = True
     for key, floor_value in floor_dict.items():
         full_key = f"{path}.{key}" if path else key

@@ -1,7 +1,7 @@
 name: repo-floor
 description: >-
-  A repository's live rulesets and settings must meet the floor stated once in WisewareOrg/.github's
-  repository-floor.yml (PROCESS.md PROC-011).
+  A repository's live rulesets and settings must meet the floor stated once in
+  WisewareOrg/.github's repository-floor.yml (PROCESS.md PROC-011).
 inputs:
   github-token:
     description: Token for the GitHub REST calls.
