@@ -100,8 +100,8 @@ Runs last, so a failure to reach `origin` cannot keep the other two stages from 
 is [`../docs/decisions/README.md`](../docs/decisions/README.md)'s: a rev is burned once it reaches
 the default branch, so an ADR's head rev may be at most one past the head rev of the same number on
 the default branch, and 0 when that number has none there. It is judged against the default branch
-whatever the pull request's base is, so a pull request into an integration branch is held to what has
-been released rather than to what its base holds.
+whatever the pull request's base is, so a pull request into an integration branch is held to what
+has been released rather than to what its base holds.
 
 **Ruling: the stage fetches the default branch from `origin` itself.** It runs
 `git fetch -q origin HEAD`, which the remote resolves to its default branch, with no `--depth`, so
@@ -109,9 +109,8 @@ the clone's own history is untouched and a shallow clone downloads the default-b
 lacks. The action keeps no inputs and no environment variables. Rejected: the GitHub API, which
 needs a token input and makes the local run token-gated.
 
-- The stage fetches `origin`'s `HEAD`, which the remote resolves to its default branch, and reads
-  `docs/decisions/` from `FETCH_HEAD`. The fetch passes no `--depth`, so a shallow clone is
-  not truncated further. It runs on every run, with or without an ADR in the tree.
+- It reads `docs/decisions/` from `FETCH_HEAD`, and fetches on every run, with or without an ADR in
+  the tree.
 - The working-tree side is the ADR set `check_adr_revs` reads, so an uncommitted ADR is judged. A
   working-tree ADR that stage cannot read (no head rev, more than one, or a number two files carry,
   whether or not either has a head rev) is left unjudged here; the run still fails on that stage's
