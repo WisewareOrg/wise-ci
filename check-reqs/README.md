@@ -3,7 +3,7 @@
 Gates a [Doorstop](https://doorstop.readthedocs.io/) requirements tree shaped as three documents —
 `sys`, `srs`, `tst` — each `SYS`/`SRS`/`TST` item one YAML file. It is the shared implementation of
 the gate a repository runs over its own Doorstop requirements tree, and — through `check_citations`
-— over every citation of that tree anywhere in the repository's tracked Markdown.
+— over every citation of that tree anywhere in the repository's tracked Markdown, YAML and JSON.
 
 ## Inputs
 
@@ -132,9 +132,9 @@ headers that begin alike are told apart only by reading to the end of both.
 
 ### `check_citations`
 
-Every `SYS`/`SRS`/`TST` identifier cited anywhere in tracked Markdown, outside `.claude/`, or in an
-item's `rationale` or `verification-justification`, must name a real item and carry that item's
-header verbatim, in an HTML comment closed up to it:
+Every `SYS`/`SRS`/`TST` identifier cited anywhere in tracked Markdown, YAML (`*.yaml`, `*.yml`) or
+JSON, outside `.claude/`, or in an item's `rationale` or `verification-justification`, must name a
+real item and carry that item's header verbatim, in an HTML comment closed up to it:
 
 ```
 SRS015<!-- One schema, all boundary value classes -->
@@ -156,9 +156,21 @@ fenced code block is blanked before either rule runs, so an illustrative, unreal
 one is never read as a citation; a fence that never closes blanks everything below it, reported
 once rather than silently.
 
-Untracked Markdown, outside `.claude/`, fails the run — it is outside what `git ls-files` can read,
-not silently excused. `.claude/` itself is exempt throughout: agent instructions cite the tree to
-describe how to work on it, and are not part of the documentation set.
+The population is fixed by format, with no input naming paths: an opt-in list of files drifts the
+way the blind spot it would close did, and source code is left out (§ Known gaps).
+
+A tracked YAML or JSON file is read as raw text and judged by the same rules, less the two
+Markdown-only ones above — fence blanking and the paragraph-interrupting comment — so a bare
+citation there fails as "carries no header comment". A gloss wrapped across lines inside a YAML
+scalar is compared with its line breaks and indentation as whitespace. The requirements tree's own
+files are not read this way: every item file and every loaded document's `.doorstop.yml` — their
+`links:` hold bare identifiers by design, and an item's `rationale` and
+`verification-justification` are judged once, as item fields.
+
+Untracked Markdown, YAML or JSON, outside `.claude/`, fails the run — it is outside what
+`git ls-files` can read, not silently excused. `.claude/` itself is exempt throughout: agent
+instructions cite the tree to describe how to work on it, and are not part of the documentation
+set.
 
 ### `report_proposed`
 
@@ -184,8 +196,9 @@ Together these stages assert that, under `root`:
 
 And, over the whole repository, not only `root`:
 
-- every `SYS`/`SRS`/`TST` identifier cited in tracked Markdown, outside `.claude/`, or in an item's
-  `rationale` or `verification-justification`, names a real item and carries its header.
+- every `SYS`/`SRS`/`TST` identifier cited in tracked Markdown, YAML or JSON, outside `.claude/`, or
+  in an item's `rationale` or `verification-justification`, names a real item and carries its
+  header.
 
 It does not prove that a referenced check itself passes — only that a `TST` item points at a real
 file. A consumer's own gate runs the checks the tree references.
@@ -230,6 +243,16 @@ file. A consumer's own gate runs the checks the tree references.
   only: an item's `rationale` or `verification-justification` carries neither exemption, so a
   fenced example inside either is read as a real citation, and a comment splitting a paragraph
   there is not reported as one.
+- Requirement citations in source code (Go, TypeScript, Svelte, Python) are not read: the population
+  is Markdown, YAML and JSON.
+- A YAML or JSON file is compared as written, without unescaping. A header character that a JSON
+  string spells as a `\uXXXX` escape, or a single-quoted YAML scalar spells as `''` for an
+  apostrophe, reads as a mismatch; write the gloss with its characters literal (a plain, block or
+  double-quoted YAML scalar, or a JSON string without the escape).
+- A tracked YAML or JSON file that is not decodable text, or is tracked but deleted from the working
+  copy, raises a traceback and fails the run, as a Markdown file does.
+- An identifier-shaped fragment in machine-written JSON, such as a hash or a lockfile entry, is
+  judged as a citation, as it would be in Markdown.
 
 ## The `root` input and the project root
 
