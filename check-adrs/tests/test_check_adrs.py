@@ -138,7 +138,8 @@ _PASSED = {
     "check_adr_release": RELEASE_PASSED,
 }
 
-_ISOLATION = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
+# LC_ALL=C: the fail-closed tests assert that git's own reason reaches stderr, and git translates it.
+_ISOLATION = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "LC_ALL": "C"}
 _IDENTITY = {
     "GIT_AUTHOR_NAME": "check-adrs tests",
     "GIT_AUTHOR_EMAIL": "check-adrs-tests@wise-ci.invalid",
@@ -333,7 +334,7 @@ def _read(n: int) -> str:
 def _passes_reading(n: int) -> Callable:
     def check(result: subprocess.CompletedProcess) -> None:
         _must_pass(result)
-        assert _read(n) in result.stdout
+        assert _read(n) in result.stdout, f"expected the success line to count {n} ADR(s); stdout:\n{result.stdout}"
 
     return check
 
@@ -354,9 +355,9 @@ def _release_fails(*problems: str) -> Callable:
 
     def check(result: subprocess.CompletedProcess) -> None:
         at_release(result)
-        assert INDEX_PASSED in result.stdout
-        assert REVS_PASSED in result.stdout
-        assert "absent" not in result.stderr
+        assert INDEX_PASSED in result.stdout, f"the index stage's verdict is missing; stdout:\n{result.stdout}"
+        assert REVS_PASSED in result.stdout, f"the revs stage's verdict is missing; stdout:\n{result.stdout}"
+        assert "absent" not in result.stderr, f"an unreadable default-branch rev is not 'absent'; stderr:\n{result.stderr}"
 
     return check
 
@@ -367,8 +368,8 @@ def _revs_fails_and_release_is_silent(revs_problem: str) -> Callable:
 
     def check(result: subprocess.CompletedProcess) -> None:
         at_revs(result)
-        assert RELEASE_FAILED_HEADER not in result.stderr
-        assert _read(2) in result.stdout
+        assert RELEASE_FAILED_HEADER not in result.stderr, f"the release stage judged an ADR the revs stage owns; stderr:\n{result.stderr}"
+        assert _read(2) in result.stdout, f"expected the release stage to read 2 default-branch ADRs; stdout:\n{result.stdout}"
 
     return check
 
@@ -968,6 +969,27 @@ CASES: list[_Case] = [
         _release_fails(_unreleased(f"docs/decisions/{FILE_0002}", 2)),
     ),
     _Case(
+        "a-default-branch-adr-with-two-head-revs-counts-as-no-rev",
+        _fixture(
+            _adr_0002_at(2),
+            default={f"docs/decisions/{FILE_0002}": _adr_text("0002") + "\n**Rev:** 1\n"},
+        ),
+        _release_fails(_unreleased(f"docs/decisions/{FILE_0002}", 2)),
+    ),
+    _Case(
+        "a-default-branch-directory-named-like-an-adr-counts-as-no-rev",
+        _fixture(
+            _adr_0002_at(2),
+            default={f"docs/decisions/{FILE_0002}": None, f"docs/decisions/{FILE_0002}/inner.txt": "x\n"},
+        ),
+        _release_fails(_unreleased(f"docs/decisions/{FILE_0002}", 2)),
+    ),
+    _Case(
+        "a-default-branch-file-not-named-like-an-adr-is-not-read",
+        _fixture(_adr_0002_at(2), default={"docs/decisions/NOTES.md": "**Rev:** 9\n"}),
+        _passes_reading(2),
+    ),
+    _Case(
         "two-default-branch-files-carrying-one-number-count-as-no-rev",
         _fixture(_adr_0002_at(2), default={"docs/decisions/0002-dup.md": _adr_text("0002")}),
         _release_fails(_unreleased(f"docs/decisions/{FILE_0002}", 2)),
@@ -1344,16 +1366,16 @@ def test_the_default_branch_is_the_remotes_head_not_main_and_not_the_branchs_ups
 
 
 def _assert_fails_closed_before_the_release_verdict(result: subprocess.CompletedProcess) -> None:
-    assert result.returncode != 0
+    assert result.returncode != 0, "a run that cannot read the default branch must exit non-zero"
     for s in STAGES:
-        assert _stage_header(s) in result.stdout
-    assert INDEX_PASSED in result.stdout
-    assert REVS_PASSED in result.stdout
-    assert RELEASE_PASSED not in result.stdout
+        assert _stage_header(s) in result.stdout, f"stage header for {s} is missing; stdout:\n{result.stdout}"
+    assert INDEX_PASSED in result.stdout, f"the index stage's verdict is missing; stdout:\n{result.stdout}"
+    assert REVS_PASSED in result.stdout, f"the revs stage's verdict is missing; stdout:\n{result.stdout}"
+    assert RELEASE_PASSED not in result.stdout, f"the release stage passed unread; stdout:\n{result.stdout}"
     assert result.stdout.index(_stage_header("check_adr_revs")) < result.stdout.index(
         _stage_header("check_adr_release")
-    )
-    assert "CalledProcessError" in result.stderr
+    ), f"the revs stage must print before the release stage starts; stdout:\n{result.stdout}"
+    assert "CalledProcessError" in result.stderr, f"the failure must surface as a traceback; stderr:\n{result.stderr}"
 
 
 def test_no_origin_remote_fails_the_run(tmp_path: Path) -> None:
