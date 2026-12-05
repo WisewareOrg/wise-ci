@@ -40,6 +40,12 @@ GIT_ENV = {
     "GIT_AUTHOR_EMAIL": "check-arch-tests@wise-ci.invalid",
     "GIT_COMMITTER_NAME": "check-arch tests",
     "GIT_COMMITTER_EMAIL": "check-arch-tests@wise-ci.invalid",
+    # Background maintenance after a commit races with copying the repository.
+    "GIT_CONFIG_COUNT": "2",
+    "GIT_CONFIG_KEY_0": "maintenance.auto",
+    "GIT_CONFIG_VALUE_0": "false",
+    "GIT_CONFIG_KEY_1": "gc.auto",
+    "GIT_CONFIG_VALUE_1": "0",
 }
 
 MODEL_FILE = "docs/architecture/model/model.likec4"
