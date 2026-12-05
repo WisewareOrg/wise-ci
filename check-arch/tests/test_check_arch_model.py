@@ -59,7 +59,7 @@ class TestModelStage:
         assert code == 0, f"the stage returned {code} on a clean repository"
         assert self.index_state() == before, "a passing run must leave the index as it found it"
 
-    @pytest.mark.parametrize("seed", sorted(arch_repo.SEEDS))
+    @pytest.mark.parametrize("seed", sorted(set(arch_repo.SEEDS) - {"trace"}))
     def test_a_seeded_defect_fails_the_stage(self, seed: str):
         arch_repo.SEEDS[seed](self.root)
 

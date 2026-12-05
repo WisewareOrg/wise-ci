@@ -12,11 +12,15 @@ regenerates `generated/` and the document's region, and its diff fails against t
 neither), commits what it wrote, then applies each named seed. No Mermaid text is written by hand:
 the pinned LikeC4 writes it, so a LikeC4 bump moves the baseline with it.
 
+`write_item(root, tier, uid, status="accepted", active=True, **extra)` writes one requirement item
+under `docs/requirements/<tier>/`; `make_repo` builds the minimal tree with it (`write_tree`).
+
 `SEEDS` maps each defect's name to a function over a built repository's root; each seed commits its
 defect, so the stage's own rewrite of `generated/` and the document cannot undo it, and raises when
 its defect did not land.
 """
 
+import json
 import os
 import subprocess
 from collections.abc import Callable, Iterable
@@ -41,11 +45,17 @@ DOCUMENT = "docs/ARCHITECTURE.md"
 MINIMAL_MODEL = """\
 specification {
   element system
+  tag SYS001
+  tag SRS001
 }
 model {
-  a = system 'A'
+  a = system 'A' {
+    #SYS001
+  }
   b = system 'B'
-  a -> b 'uses'
+  a -> b 'uses' {
+    #SRS001
+  }
 }
 views {
   view index {
@@ -60,6 +70,29 @@ ARCHITECTURE = """\
 <!-- arch-export:begin generated/index.mmd -->
 <!-- arch-export:end generated/index.mmd -->
 """
+
+
+REQUIREMENTS = "docs/requirements"
+
+
+def write_item(
+    root: Path, tier: str, uid: str, status: str = "accepted", active: bool = True, **extra: object
+) -> Path:
+    """Write `<root>/docs/requirements/<tier>/<uid>.yml` and return its path; `tier` is the
+    directory name (`sys`, `srs`, `tst`). Values are written as JSON, which is valid YAML."""
+    path = root / REQUIREMENTS / tier / f"{uid}.yml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fields = {"active": active, "status": status, **extra}
+    path.write_text("".join(f"{key}: {json.dumps(value)}\n" for key, value in fields.items()))
+    return path
+
+
+def write_tree(root: Path) -> None:
+    """The minimal tree: SYS001 and SRS001 (tagged in `MINIMAL_MODEL`) and TST001 (untagged, and
+    outside the population), all accepted and active."""
+    write_item(root, "sys", "SYS001", header="The system")
+    write_item(root, "srs", "SRS001", header="The relationship")
+    write_item(root, "tst", "TST001", header="The test")
 
 
 def git(root: Path, *args: str) -> str:
@@ -115,11 +148,25 @@ def _stale_doc(root: Path) -> None:
     _commit(root, "stale document")
 
 
+# A committed tag, SYS999, declared and applied, that names no item in the requirements tree.
+def _trace(root: Path) -> None:
+    model = root / MODEL_FILE
+    text = model.read_text()
+    edited = text.replace("  tag SRS001\n", "  tag SRS001\n  tag SYS999\n").replace(
+        "b = system 'B'\n", "b = system 'B' {\n    #SYS999\n  }\n"
+    )
+    assert edited.count("SYS999") == 2, "trace found nowhere to put the tag"
+    model.write_text(edited)
+    _commit(root, "tag naming no item")
+    assert "#SYS999" in git(root, "show", f"HEAD:{MODEL_FILE}"), "trace did not land"
+
+
 SEEDS: dict[str, Callable[[Path], None]] = {
     "stale-artifact": _stale_artifact,
     "uncommitted-artifact": _uncommitted_artifact,
     "orphan": _orphan,
     "stale-doc": _stale_doc,
+    "trace": _trace,
 }
 
 
@@ -128,6 +175,7 @@ def make_repo(directory: Path, seeds: Iterable[str] = ()) -> None:
     (directory / MODEL_FILE).parent.mkdir(parents=True)
     (directory / MODEL_FILE).write_text(MINIMAL_MODEL)
     (directory / DOCUMENT).write_text(ARCHITECTURE)
+    write_tree(directory)
     git(directory, "init", "-q", "-b", "main")
     _commit(directory, "sources")
     with mock.patch.dict(os.environ, GIT_ENV):
