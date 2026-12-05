@@ -5,6 +5,7 @@ requires-python = ">=3.12"
 [manifest]
 members = [
     "check-adrs",
+    "check-arch",
     "check-branch",
     "check-docs-index",
     "check-eol",
@@ -176,6 +177,17 @@ wheels = [
 name = "check-adrs"
 version = "0"
 source = { editable = "check-adrs" }
+
+[[package]]
+name = "check-arch"
+version = "0"
+source = { editable = "check-arch" }
+dependencies = [
+    { name = "pyyaml" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pyyaml" }]
 
 [[package]]
 name = "check-branch"
