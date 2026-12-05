@@ -3,13 +3,14 @@
 A `Sandbox` carries a per-worker `HOME` (so npm's `~/.npm` and LikeC4's own config file stay out
 of the developer's real home), the shared XDG cache the passthrough installs LikeC4 into once per
 pytest session, and a `PATH` of the real `node` directory (a version-manager shim fails under a
-redirected `HOME`) and the directory of `bash`.
+redirected `HOME`), the real `git` directory resolved the same way, and the directory of `bash`.
 
 `env(**overrides)` returns a subprocess environment: `os.environ` minus `GIT_*`, `XDG_*` and
 `NO_COLOR`, overlaid with the sandbox, so the `COVERAGE_*` variables survive and
 the coverage `patch` setting still collects. An override of `None` removes the key.
 
-`run_likec4(*args, cwd=None, **overrides)` runs the installed `likec4` console script.
+`run_likec4(*args, cwd=None, **overrides)` runs the installed `likec4` console script, and
+`run_check_arch(cwd, **overrides)` runs the installed `check-arch` console script in `cwd`.
 
 `plain(text)` strips ANSI colour, which LikeC4 writes even when piped.
 """
@@ -23,6 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 SCRIPT = Path(sys.executable).with_name("likec4")
+CHECK_ARCH_SCRIPT = Path(sys.executable).with_name("check-arch")
 
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 
@@ -38,13 +40,19 @@ def real_node_dir() -> Path:
     return Path(result.stdout.strip()).resolve().parent
 
 
+def real_git_dir() -> Path:
+    git = shutil.which("git")
+    assert git, "git must be on the real PATH"
+    return Path(git).resolve().parent
+
+
 def sandbox_path() -> str:
-    """The real `node` directory, then the directory of `bash` when found: npm may be a
-    `#!/usr/bin/env bash` script (a mise-installed npm on NixOS is)."""
+    """The real `node` directory, the real `git` directory, then the directory of `bash` when
+    found: npm may be a `#!/usr/bin/env bash` script (a mise-installed npm on NixOS is)."""
     directories = [real_node_dir()]
-    bash = shutil.which("bash")
-    if bash and Path(bash).parent not in directories:
-        directories.append(Path(bash).parent)
+    for directory in (real_git_dir(), Path(shutil.which("bash") or "/nonexistent").parent):
+        if directory not in directories and directory.is_dir():
+            directories.append(directory)
     return ":".join(str(directory) for directory in directories)
 
 
@@ -73,6 +81,15 @@ class Sandbox:
     ) -> subprocess.CompletedProcess:
         return subprocess.run(
             [str(SCRIPT), *args],
+            cwd=cwd,
+            env=self.env(**overrides),
+            capture_output=True,
+            text=True,
+        )
+
+    def run_check_arch(self, cwd: Path, **overrides: str | None) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [str(CHECK_ARCH_SCRIPT)],
             cwd=cwd,
             env=self.env(**overrides),
             capture_output=True,

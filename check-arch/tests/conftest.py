@@ -8,6 +8,7 @@ concurrent first install (check-arch/README.md, Gaps).
 import fcntl
 import os
 import shutil
+from pathlib import Path
 
 import pytest
 
@@ -29,12 +30,29 @@ def sandbox(tmp_path_factory: pytest.TempPathFactory, worker_id: str) -> Sandbox
     return box
 
 
-@pytest.fixture
-def in_sandbox(sandbox: Sandbox, monkeypatch: pytest.MonkeyPatch) -> Sandbox:
-    """Applies `sandbox.env()` to this process, for cases that call check_arch.likec4 in-process."""
-    env = sandbox.env()
+def apply_env(monkeypatch: pytest.MonkeyPatch, env: dict[str, str]) -> None:
+    """Makes `os.environ` equal `env` for the life of `monkeypatch`."""
     for key in set(os.environ) - set(env):
         monkeypatch.delenv(key)
     for key, value in env.items():
         monkeypatch.setenv(key, value)
+
+
+@pytest.fixture
+def in_sandbox(sandbox: Sandbox, monkeypatch: pytest.MonkeyPatch) -> Sandbox:
+    """Applies `sandbox.env()` to this process, for cases that call check_arch.likec4 in-process."""
+    apply_env(monkeypatch, sandbox.env())
     return sandbox
+
+
+@pytest.fixture(scope="session")
+def arch_baseline(sandbox: Sandbox, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The clean fixture repository (arch_repo.make_repo), built once per worker; each case copies
+    it with `shutil.copytree(..., symlinks=True)`."""
+    import arch_repo  # imported here so a missing check_arch_model fails only the cases that use it
+
+    baseline = tmp_path_factory.mktemp("arch-baseline")
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        apply_env(monkeypatch, sandbox.env(**arch_repo.GIT_ENV))
+        arch_repo.make_repo(baseline)
+    return baseline
