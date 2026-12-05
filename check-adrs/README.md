@@ -1,13 +1,15 @@
 # check-adrs
 
-One console script, one Actions step, two stages. `check_adr_index` fails unless
+One console script, one Actions step, three stages. `check_adr_index` fails unless
 `docs/decisions/` and its index table in `docs/decisions/README.md` agree; `check_adr_revs` fails
-unless every citation of an ADR, anywhere in the tracked tree, pins that ADR's current rev. Both
-stages run every time, each preceded by its own `check-adrs: <stage>` header; the script exits 1 if
-either found a problem, and prints nothing of its own beyond each stage's own output.
+unless every citation of an ADR, anywhere in the tracked tree, pins that ADR's current rev;
+`check_adr_release` fails if an ADR is more than one rev past its rev on the repository's default
+branch. Every stage runs every time, each preceded by its own `check-adrs: <stage>` header; the
+script exits 1 if any found a problem, and prints nothing of its own beyond each stage's own output.
 
 Run from the root of the repository it checks. It takes no inputs: `docs/decisions/` and the
-tracked tree are the only paths either stage reads by name.
+tracked tree are the only paths the first two stages read by name, and `check_adr_release` adds
+`docs/decisions/` on the default branch of `origin`.
 
 ## Stages, in order
 
@@ -92,14 +94,43 @@ are all documented false positives (a test pins the year). There is no fence
 blanking here (see Known rejections above), so this paragraph names the rule without spelling a
 real wrap: this check reads its own README too.
 
+### `check_adr_release` ([`check_adrs/check_adr_release.py`](check_adrs/check_adr_release.py))
+
+Runs last, so a failure to reach `origin` cannot keep the other two stages from reporting. The rule
+is [`../docs/decisions/README.md`](../docs/decisions/README.md)'s: a rev is burned once it reaches
+the default branch, so an ADR's head rev may be at most one past the head rev of the same number on
+the default branch, and 0 when that number has none there. It is judged against the default branch
+whatever the pull request's base is, so a pull request into an integration branch is held to what has
+been released rather than to what its base holds. How the default branch is read is
+[ADR 0003 rev 1](../docs/decisions/0003-adr-release-check-fetches-default-branch.md)'s decision.
+
+- The stage fetches `origin`'s `HEAD`, which the remote resolves to its default branch, and reads
+  `docs/decisions/` from `FETCH_HEAD`. The fetch keeps the clone's depth: `--depth=1` is passed only
+  when the clone is already shallow. It runs on every run, with or without an ADR in the tree.
+- The working-tree side is the ADR set `check_adr_revs` reads, so an uncommitted ADR is judged. A
+  working-tree ADR that stage cannot read (no head rev, more than one, or a number two files carry)
+  is left unjudged here; the run still fails on that stage's report.
+- On the default-branch side only a blob named like an ADR is read. A number whose file has no head
+  rev or more than one, a number two files carry, and an entry named like an ADR that is not a blob
+  have no rev there, so the working-tree ADR is judged against 0, which can only reject.
+- A failed fetch is not skipped: git's own message is written to stderr and the run crashes with the
+  traceback.
+
+On success it prints the number of ADR files read from the default branch. On failure it prints
+`check_adr_release: N problem(s):` to stderr, then one indented line per ADR naming its path, its
+rev, and the default branch's rev, or that no rev of it is readable there.
+
 ## Known rejections
 
-Legal input each check refuses. Each fails closed, so neither lets a defect through:
+Legal input each check refuses. Each fails closed, so none lets a defect through:
 
 | Check | Input | Reported as |
 |---|---|---|
 | index | a row inside a fenced code block | a real row — there is no fence blanking, so `docs/decisions/README.md` may not carry a fenced example table |
 | revs | an illustrative example spelling a live ADR number | a stale citation — write an example as `NNNN`, never a real number |
+| release | a repository with no `origin` remote, even one with no ADR in its tree | a crashed run, with git's own message |
+| release | a clone whose `origin` is a stale fork | judged against that fork's default branch (ADR 0003 rev 1) |
+| release | a private repository whose checkout left no credential | a crashed run: the fetch cannot authenticate (ADR 0003 rev 1) |
 
 ## What this does not catch
 
@@ -126,6 +157,12 @@ text is reported as titling itself that whole token, not as separately malformed
 `docs/decisions/` from the working directory; a citation of another repository's ADR number is
 judged against this one's set, and a coincidental match is judged as if it named the local ADR.
 
+**The release stage judges only a rev ahead of the default branch.** Left unjudged: an ADR behind
+the default branch (merging it is a text conflict); a released rev amended without a bump; a new
+document under a number the default branch holds, which may reach one rev past that number's; an ADR
+present on the default branch and deleted in the tree; and `docs/decisions/README.md`'s own
+`**Rev:**`, which is skipped by name like every other rule's.
+
 ## Run locally
 
 Install the distribution as described in [`../README.md`](../README.md) § Consuming a check, then
@@ -135,4 +172,4 @@ run it from the root of the repository it checks:
 uv run --locked check-adrs
 ```
 
-No arguments and no environment variables.
+No arguments and no environment variables. The run must reach `origin`.

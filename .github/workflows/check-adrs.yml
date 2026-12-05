@@ -58,3 +58,15 @@ jobs:
           persist-credentials: false
 
       - uses: ./check-adrs
+
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          version: "0.13.12"
+
+      # docs/TESTING.md § The action.
+      - name: The run read the default branch's ADRs
+        run: |
+          set -euo pipefail
+          out="$(uv run --locked check-adrs)"
+          echo "$out"
+          grep -Eq '^[1-9][0-9]* ADR\(s\) read from the default branch;' <<< "$out"
