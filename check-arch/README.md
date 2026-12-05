@@ -30,8 +30,9 @@ The install is staged in a temporary directory beside the final one and renamed 
 stderr, which leaves stdout to LikeC4. Both `npm ci` and LikeC4 run with an allowlisted environment
 (`ENV_KEYS` in `check_arch/likec4.py`), so `GITHUB_TOKEN` never reaches them; the lock's exact pin,
 installed with `--ignore-scripts`, covers the rest. No other variable the caller set reaches them
-either: proxy variables, `NODE_OPTIONS`, `NO_COLOR` and LikeC4 settings are dropped, so an npm
-registry behind a proxy fails on the first install.
+either: proxy variables, `NODE_OPTIONS`, `NO_COLOR` and LikeC4 settings are dropped. npm still
+reads `$HOME/.npmrc`, so a registry behind a proxy installs when the proxy is set there
+(`proxy=`, `https-proxy=`), not in the environment.
 
 Node and npm must be on `PATH`, checked on every call. A missing one exits 1 with
 `check-arch: <node|npm> not found on PATH; check-arch needs Node and npm (the consumer's own runtime,

@@ -57,6 +57,13 @@ def pinned_version() -> str:
     return manifest["dependencies"]["likec4"]
 
 
+def offline_home(tmp_path: Path) -> Path:
+    """A HOME whose `.npmrc` sets `offline=true` and an empty npm cache, so no install can succeed."""
+    return home_with_npmrc(
+        tmp_path / "offline-home", offline="true", cache=str(tmp_path / "empty-npm-cache")
+    )
+
+
 def write_model(directory: Path, text: str, name: str = "m.likec4") -> Path:
     directory.mkdir(parents=True)
     (directory / name).write_text(text)
@@ -108,10 +115,7 @@ class TestRunner:
     def setup(self, sandbox: Sandbox, tmp_path: Path):
         self.sandbox = sandbox
         self.tmp_path = tmp_path
-        self.offline_home = home_with_npmrc(
-            tmp_path / "offline-home", offline="true", cache=str(tmp_path / "empty-npm-cache")
-        )
-        self.offline = {"HOME": str(self.offline_home)}
+        self.offline = {"HOME": str(offline_home(tmp_path))}
 
     def path_without_npm(self) -> str:
         node_only = self.tmp_path / "node-only-bin"
@@ -303,15 +307,22 @@ class TestChildEnvironment:
         assert records, f"the {tool} wrapper recorded no invocation"
         return records[0]
 
-    def test_validate_runs_likec4_with_only_the_allowlisted_keys(
-        self, in_sandbox: Sandbox, monkeypatch: pytest.MonkeyPatch
+    @pytest.mark.parametrize(
+        "call",
+        [
+            pytest.param(lambda model: likec4.validate(model), id="validate"),
+            pytest.param(lambda model: likec4.run("--version"), id="run"),
+        ],
+    )
+    def test_each_in_process_call_runs_likec4_with_only_the_allowlisted_keys(
+        self, call, in_sandbox: Sandbox, monkeypatch: pytest.MonkeyPatch
     ):
         model = write_model(self.tmp_path / "good", GOOD_MODEL)
         monkeypatch.setenv("PATH", self.spy.path)
         for key, value in CALLERS_SECRETS.items():
             monkeypatch.setenv(key, value)
 
-        likec4.validate(model)
+        call(model)
 
         assert self.first_record("node") == self.expected()
 
@@ -319,20 +330,16 @@ class TestChildEnvironment:
         result = self.sandbox.run_likec4("--version", PATH=self.spy.path, **CALLERS_SECRETS)
 
         assert result.returncode == 0, result.stderr
-        # coverage's `patch = ["execv"]` injects COVERAGE_PROCESS_CONFIG into an exec'd environment under --cov.
+        # coverage's `patch = ["execv"]` injects COVERAGE_PROCESS_CONFIG into an exec'd environment
+        # under --cov.
         assert self.first_record("node") - {"COVERAGE_PROCESS_CONFIG"} == self.expected()
 
     def test_npm_ci_runs_with_only_the_allowlisted_keys(self):
-        home = home_with_npmrc(
-            self.tmp_path / "offline-home",
-            offline="true",
-            cache=str(self.tmp_path / "empty-npm-cache"),
-        )
-
+        # The offline install fails; the npm wrapper's record is the measurement, not that result.
         self.sandbox.run_likec4(
             "--version",
             PATH=self.spy.path,
-            HOME=str(home),
+            HOME=str(offline_home(self.tmp_path)),
             XDG_CACHE_HOME=str(self.tmp_path / "cold-cache"),
             **CALLERS_SECRETS,
         )
