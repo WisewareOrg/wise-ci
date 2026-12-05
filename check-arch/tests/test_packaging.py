@@ -1,6 +1,4 @@
 """Specifies that the check-arch wheel carries the files the runner installs LikeC4 from.
-
-`uv build` fetches its build backend from the package index (docs/TESTING.md, Running tests locally).
 """
 
 import subprocess
