@@ -32,9 +32,9 @@ A check's `action.yml` calls only its script, preceded at most by dependency-ins
 no caller input: installing only what wise-ci's own lock pins, setting up the check's runtime at an
 exact version, or both; any logic lives in the script, where the tests reach it. For check-eol,
 which takes no inputs, nothing proves the action turns a failing script into a red job — a known
-gap, accepted; check-docs-index and check-adrs, which take none either, carry the same one. check-adrs's self-check does not rest on a
-pass alone: it asserts the success line's count of ADRs read from the default branch is non-zero,
-so the fetch is proven to have read that branch.
+gap, accepted; check-docs-index and check-adrs, which take none either, carry the same one.
+check-adrs's self-check does not rest on a pass alone: it asserts the success line's count of ADRs
+read from the default branch is non-zero, so the fetch is proven to have read that branch.
 check-branch, which takes inputs, runs its workflow's `expected-failure` job with an
 input chosen to violate PROC-001 and asserts the step's own outcome is `failure` — but shares
 repo-floor's recorded condition below: a broken uv setup would read the same way, so

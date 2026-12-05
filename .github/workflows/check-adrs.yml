@@ -63,8 +63,7 @@ jobs:
         with:
           version: "0.13.12"
 
-      # docs/TESTING.md § The action: the action's pass reads the same whether or not the fetch
-      # read the default branch's ADRs, so the success line's count is asserted non-zero.
+      # docs/TESTING.md § The action.
       - name: The run read the default branch's ADRs
         run: |
           set -euo pipefail

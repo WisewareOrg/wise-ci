@@ -1,14 +1,6 @@
 """No ADR is more than one rev past the rev its number has on the repository's default branch.
 
 See check-adrs/README.md; the rule is `docs/decisions/README.md`'s, the transport ADR 0003 rev 1's.
-
-The default branch is fetched from `origin` (`git fetch origin HEAD`, which the remote resolves to
-its default branch) and its ADR heads are read from `FETCH_HEAD`. A fetch that fails is not skipped:
-git's own message is written to stderr and the run crashes.
-
-A default-branch ADR counts only when it is a blob named like an ADR and carries exactly one head
-rev; its number has no rev there otherwise, and the working-tree ADR is judged against 0. A
-working-tree ADR `check_adr_revs` cannot read is left to that stage.
 """
 
 import subprocess
