@@ -56,8 +56,8 @@ stage failed. The model stage's steps run in this order and stop at the first fa
 
 The last step fails a stale or hand-edited artifact, an orphan, an uncommitted artifact and a stale
 spliced document: each is a difference between the worktree and `HEAD`. Running `check-arch`
-locally rewrites `generated/` and the spliced document in the worktree; commit what it wrote. The repository must be a git checkout with a
-commit.
+locally rewrites `generated/` and the spliced document in the worktree; commit what it wrote. The
+repository must be a git checkout with a commit.
 
 **Which stream.** LikeC4's diagnostics are LikeC4's own. Every line `check-arch` itself prints
 carries the prefix `check-arch:`; its failure lines go to stderr and its success lines to stdout.
@@ -73,9 +73,10 @@ nothing.
 
 **The tree.** An item is a `*.yml` or `*.yaml` file at any depth under `sys/`, `srs/` or `tst/`; its
 id is the file stem and its tier is the top-level directory name upper-cased. Dot-stem files are not
-read, and a subdirectory holding its own `.doorstop.yml` (an embedded document) is not entered. The
-top-level keys read are `active`, `status` and `header`; no Doorstop is imported. A missing `tst/`
-is not an error. An unparseable file, an empty file or one that is not a mapping, and an `active`
+read, and a subdirectory holding its own `.doorstop.yml` (an embedded document) is not entered.
+Unlike Doorstop, a file whose stem is not a valid requirement identifier is read as an item, not
+skipped. The top-level keys read are `active`, `status` and `header`; no Doorstop is imported. A
+missing `tst/` is not an error. An unparseable file, an empty file or one that is not a mapping, and an `active`
 that is not a YAML boolean each exit 1 with `check-arch: <path>: not valid YAML`, `not a YAML
 mapping` or `active is not true or false`.
 
