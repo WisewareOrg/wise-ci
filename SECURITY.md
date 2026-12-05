@@ -66,9 +66,8 @@ with `npm ci --ignore-scripts` from the npm registry into a per-user cache, insi
 job. What covers it: the Node version and the LikeC4 version are each pinned exactly (`action.yml`,
 `check-arch/check_arch/package.json` and its `package-lock.json`), Renovate-managed like every other
 pin in this repository, and `npm ci` refuses to install anything the lockfile does not already pin.
-Unlike pr-title's commitlint, neither `npm ci` nor LikeC4 runs with an allowlisted environment: both
-get the caller's environment unchanged, so the exact pin and `--ignore-scripts` are the only
-barrier between the registry and that environment.
+`npm ci` and LikeC4 run with an allowlisted environment (`check-arch/check_arch/likec4.py`'s
+`ENV_KEYS`), so `GITHUB_TOKEN` never reaches the npm tree this step installs.
 
 **The floor repo-floor checks against is unpinned.** repo-floor reads its floor at `main`, not a
 commit ([`repo-floor/README.md`](repo-floor/README.md)). What this means: `.github`'s own merge
