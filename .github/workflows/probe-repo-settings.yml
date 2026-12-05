@@ -97,4 +97,5 @@ jobs:
             grep -q "shortfall: repository: delete_branch_on_merge: floor False, repository True" "$RUNNER_TEMP/err.txt"
           else
             grep -q "not verified: repository: security_and_analysis" "$RUNNER_TEMP/err.txt"
+            [ "$(grep -c 'not verified: repository:' "$RUNNER_TEMP/err.txt")" = 1 ]
           fi
