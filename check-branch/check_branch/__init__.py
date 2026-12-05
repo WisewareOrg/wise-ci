@@ -10,29 +10,62 @@ import re
 import sys
 import urllib.error
 import urllib.request
+from typing import NoReturn
 
 TYPES = ("task", "bug", "design", "process")
 TYPES_LABEL = "|".join(TYPES)
 BRANCH_PATTERN = re.compile(rf"^({TYPES_LABEL})_[1-9][0-9]*-[a-z0-9]+(_[a-z0-9]+)*$")
 
 
-def fail(message, proc=None):
+def fail(message: str, proc: str | None = None) -> NoReturn:
+    """Print a `check-branch:` line to stderr and exit 1.
+
+    Args:
+        message: The text printed after the `check-branch:` prefix.
+        proc: The PROC id tagged on the line, if any.
+    """
     tag = f"{proc}: " if proc else ""
     print(f"check-branch: {tag}{message}", file=sys.stderr)
     sys.exit(1)
 
 
-def matches_shape(name):
+def matches_shape(name: str):
+    """Report whether a branch name has the work-branch shape.
+
+    Args:
+        name: The branch name.
+
+    Returns:
+        True when the name matches the shape.
+    """
     return bool(BRANCH_PATTERN.match(name))
 
 
-def is_number(value):
+def is_number(value: object):
+    """Report whether a value is a number other than a bool.
+
+    Args:
+        value: The value to test.
+
+    Returns:
+        True for an int or float that is not a bool.
+    """
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
-def api_request(url, token, payload=None):
-    """(status, parsed body) for a GitHub REST or GraphQL call; the body parses only
-    on 200, which is the only status any caller reads past."""
+def api_request(url: str, token: str, payload: bytes | None = None):
+    """Make a GitHub REST or GraphQL call.
+
+    The body parses only on 200, which is the only status any caller reads past.
+
+    Args:
+        url: The request URL.
+        token: The bearer token; an empty token sends no `Authorization` header.
+        payload: The request body, if any.
+
+    Returns:
+        The status and the parsed body (None unless the status is 200).
+    """
     headers = {"Accept": "application/vnd.github+json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
@@ -46,7 +79,8 @@ def api_request(url, token, payload=None):
         fail(f"cannot reach {url}: {e.reason}")
 
 
-def main():
+def main() -> None:
+    """Enforce the branch process against the pull request's branch."""
     branch = os.environ.get("HEAD_REF") or ""
     default_branch = os.environ.get("DEFAULT_BRANCH", "")
 
