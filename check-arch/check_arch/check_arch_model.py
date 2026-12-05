@@ -37,7 +37,7 @@ def splice(root: Path) -> int:
     if not target.exists():
         return _fail("docs/ARCHITECTURE.md not found")
     text = target.read_text(encoding="utf-8")
-    markers = [(m.group(1), m.group(2), m.start(), m.end()) for m in _MARKER.finditer(text)]
+    markers = list(_MARKER.finditer(text))
 
     if not markers:
         return _fail("no arch-export markers found in docs/ARCHITECTURE.md")
@@ -47,8 +47,8 @@ def splice(root: Path) -> int:
     out = ""
     cursor = 0
     for begin, end in zip(markers[::2], markers[1::2], strict=True):
-        begin_kind, name, _, begin_end = begin
-        end_kind, end_name, end_start, _ = end
+        begin_kind, name = begin.groups()
+        end_kind, end_name = end.groups()
         if begin_kind != "begin" or end_kind != "end" or name != end_name:
             return _fail(
                 f"malformed marker pair: '{begin_kind} {name}' followed by '{end_kind} {end_name}'"
@@ -67,15 +67,16 @@ def splice(root: Path) -> int:
             body += "\n"
         if _FENCE.search(body):
             return _fail(f"{name}: contains a ``` fence marker, which would break the generated fence")
-        out += text[cursor:begin_end] + "\n\n```mermaid\n" + body + "```\n\n"
-        cursor = end_start
+        out += text[cursor : begin.end()] + "\n\n```mermaid\n" + body + "```\n\n"
+        cursor = end.start()
     out += text[cursor:]
 
     if out != text:
         target.write_bytes(out.encode("utf-8"))
     print(
         f"check-arch: Spliced {len(markers) // 2} generated diagram(s) into docs/ARCHITECTURE.md"
-        f"{' (already current)' if out == text else ''}."
+        f"{' (already current)' if out == text else ''}.",
+        flush=True,
     )
     return 0
 
@@ -86,7 +87,10 @@ def main(root: Path) -> int:
     generated = root / "docs" / "architecture" / "generated"
     if not validate(model):
         return 1
-    shutil.rmtree(generated, ignore_errors=True)
+    try:
+        shutil.rmtree(generated)
+    except FileNotFoundError:
+        pass
     run("codegen", "mermaid", str(model), "-o", str(generated))
     if splice(root) != 0:
         return 1
