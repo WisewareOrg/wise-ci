@@ -16,6 +16,16 @@ from typing import NoReturn
 PACKAGE_DIR = Path(__file__).resolve().parent
 _PACKAGE_FILES = ("package.json", "package-lock.json")
 
+# npm ci and every LikeC4 invocation get only these, confirmed empirically to be sufficient: the node
+# shebangs' own resolution needs PATH, and npm and LikeC4 find their config and cache under HOME. No
+# secret from the runner's own environment — GITHUB_TOKEN included — reaches them this way.
+ENV_KEYS = frozenset({"PATH", "HOME"})
+
+
+def child_env() -> dict[str, str]:
+    """Return the caller's environment restricted to `ENV_KEYS`."""
+    return {key: os.environ[key] for key in ENV_KEYS if key in os.environ}
+
 
 def cache_key(lock: bytes) -> str:
     """Name the cache directory for a lock: its hash, the platform and the machine architecture.
@@ -61,7 +71,7 @@ def ensure_installed() -> Path:
         for name in _PACKAGE_FILES:
             shutil.copy(PACKAGE_DIR / name, staged / name)
         result = subprocess.run(
-            ["npm", "ci", "--ignore-scripts"], cwd=staged, stdout=sys.stderr
+            ["npm", "ci", "--ignore-scripts"], cwd=staged, stdout=sys.stderr, env=child_env()
         )
         if result.returncode != 0:
             sys.exit(
@@ -80,7 +90,9 @@ def validate(model: Path) -> bool:
     Args:
         model: The model directory.
     """
-    result = subprocess.run([str(ensure_installed()), "validate", str(model)])
+    result = subprocess.run(
+        [str(ensure_installed()), "validate", str(model)], env=child_env()
+    )
     if result.returncode != 0:
         print(
             f"check-arch: the model does not validate (likec4 exit {result.returncode})",
@@ -96,10 +108,10 @@ def run(*args: str) -> None:
     Args:
         *args: The arguments after `likec4`.
     """
-    subprocess.run([str(ensure_installed()), *args], check=True)
+    subprocess.run([str(ensure_installed()), *args], check=True, env=child_env())
 
 
 def main() -> NoReturn:
     """The `likec4` console script: replace this process with the cached CLI, passing arguments."""
     binary = str(ensure_installed())
-    os.execvp(binary, [binary, *sys.argv[1:]])
+    os.execvpe(binary, [binary, *sys.argv[1:]], child_env())

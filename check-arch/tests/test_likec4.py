@@ -319,7 +319,8 @@ class TestChildEnvironment:
         result = self.sandbox.run_likec4("--version", PATH=self.spy.path, **CALLERS_SECRETS)
 
         assert result.returncode == 0, result.stderr
-        assert self.first_record("node") == self.expected()
+        # coverage's `patch = ["execv"]` injects COVERAGE_PROCESS_CONFIG into an exec'd environment under --cov.
+        assert self.first_record("node") - {"COVERAGE_PROCESS_CONFIG"} == self.expected()
 
     def test_npm_ci_runs_with_only_the_allowlisted_keys(self):
         home = home_with_npmrc(
