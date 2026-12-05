@@ -1,5 +1,7 @@
-"""Fails when an item carries no verification-justification, an unrecognised verification-method,
-or sits at a method its own children do not support.
+"""Fails when an item lacks a justification, has an unrecognised method, or outranks its children.
+
+An item carrying no verification-justification, an unrecognised verification-method, or sitting at a
+method its own children do not support fails.
 
 Loads every item under the three required silos below `root`. `verification-method` ranks by
 mechanical decidability (`test` > `analysis` > `inspection` > `demonstration`); a parent's rank must
@@ -15,8 +17,16 @@ RANK = {"test": 4, "analysis": 3, "inspection": 2, "demonstration": 1}
 
 
 def _load(root: Path):
-    """Reads every item's `verification-method`, parent links, and whether it is normative and
-    justified, from the three required silos below `root`."""
+    """Read every item's `verification-method`, parent links, and whether it is normative and justified.
+
+    The items come from the three required silos below `root`.
+
+    Args:
+        root: The directory holding the sys/srs/tst documents.
+
+    Returns:
+        Each item's method, its children by parent, the justified items, and the normative items.
+    """
     method, children, justified, obliging = {}, {}, set(), set()
     for silo in ("sys", "srs", "tst"):
         for path in sorted([*(root / silo).glob("*.yml"), *(root / silo).glob("*.yaml")]):
@@ -36,6 +46,14 @@ def _load(root: Path):
 
 
 def main(root: Path) -> int:
+    """Run the method-consistency check over the tree.
+
+    Args:
+        root: The directory holding the sys/srs/tst documents.
+
+    Returns:
+        1 if any item is unjustified, unranked or inconsistent with its children, else 0.
+    """
     method, children, justified, obliging = _load(root)
     unjustified = sorted(obliging - justified)
     unranked = sorted(uid for uid in obliging if method[uid] not in RANK)

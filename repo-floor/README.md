@@ -77,15 +77,14 @@ as a gate; a repository short of the floor that never runs this check stays unno
 **A required-status-check context satisfied by the wrong job.** This floor pins `integration_id`
 alongside each context, so a context is not satisfied by just any check run sharing its name —
 only by one from the same GitHub App. `integration_id` identifies GitHub Actions in general,
-though, not wise-ci specifically: any GitHub Actions job in the calling repository named
-`check-branch`, `pr-title` or `repo-floor` satisfies the matching context, whether or not it is the
-job the floor intends.
+though, not wise-ci specifically: any GitHub Actions job in the calling repository named as the
+context satisfies it, whether or not it is the job the floor intends.
 
-**A caller's job not named for its context.** A required-status-check context such as
-`check-branch` or `repo-floor` is satisfied by a top-level job literally named that in the calling
-repository's workflow — not by whatever a composite-action step inside it is called. A caller whose
-job wraps this action under a different top-level name produces a different context than the floor
-names, and the live repository then falls short of the floor repo-floor is itself checking.
+**A caller's job not named for its context.** A required-status-check context is satisfied by a
+top-level job literally named that in the calling repository's workflow — not by whatever a
+composite-action step inside it is called. A caller whose job wraps this action under a different
+top-level name produces a different context than the floor names, and the live repository then falls
+short of the floor repo-floor is itself checking.
 
 **A GitHub response of the wrong shape.** A REST response that is valid JSON but the wrong shape
 for its endpoint — an object where a list is expected, or the reverse — crashes repo-floor rather

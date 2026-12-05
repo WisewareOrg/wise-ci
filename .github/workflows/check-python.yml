@@ -45,9 +45,9 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
 
-  # check-python run over a clean fixture repository generated at job time, not over wise-ci's
-  # own tree (docs/TESTING.md § In CI; docs/CI.md § check-python). wise-ci is checked out below
-  # the workspace root so the fixture can be the workspace root, which is where an action runs.
+  # check-python run over a clean fixture repository generated at job time (docs/TESTING.md § In
+  # CI; docs/CI.md § check-python). wise-ci is checked out below the workspace root so the fixture
+  # can be the workspace root, which is where an action runs.
   self-check:
     name: self-check
     runs-on: ubuntu-latest

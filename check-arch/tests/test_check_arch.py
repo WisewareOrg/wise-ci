@@ -1,13 +1,13 @@
-"""Specifies the `check-arch` console script: it runs the model stage and then the trace stage, each
-under a `check-arch: <stage>` header, every run, and exits 1 if either failed (check-arch/README.md).
-Each case's id is its row in the case inventory.
+"""Specifies the `check-arch` console script, which runs the model stage and then the trace stage.
+
+Each stage runs under a `check-arch: <stage>` header, every run, and the script exits 1 if either failed
+(check-arch/README.md). Each case's id is its row in the case inventory.
 
 Runs the installed script as a subprocess against the real LikeC4 and git, in a copy of the clean
 fixture repository (conftest.arch_baseline).
 """
 
 import pytest
-
 from arch_repo import Sandbox, Workspace
 
 DIFF_OF_AN_ARTIFACT = ("stdout", "diff --git a/docs/architecture/generated/")
@@ -29,8 +29,16 @@ WHOLE_RUN_FAILURES = [
 
 
 class TestCheckArchScript:
+    """The installed script run over a copy of the fixture repository."""
+
     @pytest.fixture(autouse=True)
     def setup(self, sandbox: Sandbox, repo: Workspace):
+        """Bind the sandbox and the fixture repository to the test.
+
+        Args:
+            sandbox: The sandbox the real LikeC4 runs under.
+            repo: A fresh copy of the clean fixture repository.
+        """
         self.sandbox = sandbox
         self.repo = repo
 
@@ -56,6 +64,12 @@ class TestCheckArchScript:
     def test_a_seeded_repository_fails_and_every_stage_reports(
         self, seeds: tuple[str, ...], markers: list[tuple[str, str]]
     ):
+        """A seeded repository fails and every stage reports.
+
+        Args:
+            seeds: The defects to seed.
+            markers: The (stream, text) pairs the run must show.
+        """
         for seed in seeds:
             self.repo.seed(seed)
 

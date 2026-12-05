@@ -16,6 +16,11 @@ STAGES = (
 
 
 def main() -> int:
+    """Run both stages under their `check-arch: <stage>` headers.
+
+    Returns:
+        1 if any stage failed, else 0.
+    """
     root = Path.cwd()
 
     failed = False

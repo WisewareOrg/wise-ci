@@ -1,10 +1,11 @@
 name: process-gates
 
-# Satisfies the `process-gates` ruleset's required-status-check contexts (`check-branch`,
-# `pr-title`, `repo-floor`): each job is top-level and named for its context, so GitHub reports it
-# bare rather than nested inside `ci`'s reusable-workflow calls (repo-floor/README.md § What this
-# does not catch). No `edited`: pr-title reads the pull request's current title from the API on
-# `pull_request`, so a title fix needs a re-run (pr-title/README.md § Consuming pr-title).
+# Satisfies the `process-gates` ruleset's required-status-check contexts: each job is top-level and
+# named for its context, so GitHub reports it bare rather than nested inside `ci`'s reusable-workflow
+# calls (repo-floor/README.md § What this does not catch). The job names here are the list; the
+# ruleset is read with `gh api repos/WisewareOrg/wise-ci/rules/branches/main`. No `edited`: pr-title
+# reads the pull request's current title from the API on `pull_request`, so a title fix needs a re-run
+# (pr-title/README.md § Consuming pr-title).
 on:
   pull_request:
 
@@ -53,3 +54,36 @@ jobs:
           persist-credentials: false
 
       - uses: ./repo-floor
+
+  check-python-floor:
+    name: check-python-floor
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./check-python-floor
+
+  check-python:
+    name: check-python
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # A verdict moves only when a workflow or a pinned tool does (docs/CI.md § Workflow
+      # supply-chain and privilege audit); Renovate bumps this version natively.
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          version: "0.13.12"
+
+      - name: Sync the workspace
+        run: uv sync --locked --all-packages
+
+      - uses: ./check-python

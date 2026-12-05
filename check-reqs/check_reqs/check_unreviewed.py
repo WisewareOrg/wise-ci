@@ -12,14 +12,29 @@ import yaml
 REQUIRED_SILOS = ("sys", "srs", "tst")
 
 
-def _unstamped(value) -> bool:
-    """True unless `value` is a non-empty string."""
+def _unstamped(value: object) -> bool:
+    """Report whether a review value is unstamped.
+
+    Args:
+        value: A `reviewed` value or a link's stamp.
+
+    Returns:
+        True unless `value` is a non-empty string.
+    """
     return not isinstance(value, str) or not value.strip()
 
 
 def _load(root: Path):
-    """Reads every item from every `.doorstop.yml` document below `root`. A link is a bare string
-    or a single-key mapping whose value is the stamp or `None`."""
+    """Read every item from every `.doorstop.yml` document below `root`.
+
+    A link is a bare string or a single-key mapping whose value is the stamp or `None`.
+
+    Args:
+        root: The directory holding the documents.
+
+    Returns:
+        The unreviewed items, the unstamped links, and each document's item count.
+    """
     unreviewed, unstamped, counts = [], [], {}
     for config in sorted(root.rglob(".doorstop.yml")):
         document = config.parent
@@ -45,21 +60,45 @@ def _load(root: Path):
 
 
 def _unloadable(counts: dict) -> tuple[list, list]:
-    """Required silos absent from `counts`, and any silo present but empty."""
+    """Find the required silos absent from `counts`, and any silo present but empty.
+
+    Args:
+        counts: Each document's item count, keyed by silo.
+
+    Returns:
+        The absent required silos and the empty silos.
+    """
     absent = [s for s in REQUIRED_SILOS if s not in counts]
     empty = sorted(s for s, n in counts.items() if not n)
     return absent, empty
 
 
 def tree_loads(root: Path) -> bool:
-    """True when every required silo below `root` yielded at least one item -- the precondition
-    the stages that call `doorstop.build()` need before they can walk the tree without crashing."""
+    """Report whether every required silo below `root` yielded at least one item.
+
+    This is the precondition the stages that call `doorstop.build()` need before they can walk the
+    tree without crashing.
+
+    Args:
+        root: The directory holding the documents.
+
+    Returns:
+        True when every required silo yielded at least one item.
+    """
     _, _, counts = _load(root)
     absent, empty = _unloadable(counts)
     return not absent and not empty
 
 
 def main(root: Path) -> int:
+    """Run the review-fingerprint check over the tree.
+
+    Args:
+        root: The directory holding the documents.
+
+    Returns:
+        1 if a silo is unloadable or any item or link carries no fingerprint, else 0.
+    """
     unreviewed, unstamped, counts = _load(root)
 
     absent, empty = _unloadable(counts)

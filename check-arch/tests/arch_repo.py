@@ -99,41 +99,112 @@ class Workspace:
     """The inputs of both stages under `root`, and git there."""
 
     def __init__(self, root: Path):
+        """Root the workspace at `root`.
+
+        Args:
+            root: The directory the workspace is rooted at.
+        """
         self.root = root
 
     def write(self, relative: str, text: str) -> Path:
+        """Write a file under the root, creating its directories.
+
+        Args:
+            relative: The path relative to the workspace root.
+            text: The file's text.
+
+        Returns:
+            The path written.
+        """
         path = self.root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
         return path
 
     def read(self, relative: str) -> str:
+        """Read a file under the root.
+
+        Args:
+            relative: The path relative to the workspace root.
+
+        Returns:
+            The file's text.
+        """
         return (self.root / relative).read_text(encoding="utf-8")
 
     def model(self, text: str = MINIMAL_MODEL) -> Path:
+        """Write the model file.
+
+        Args:
+            text: The model's text.
+
+        Returns:
+            The path written.
+        """
         return self.write(MODEL_FILE, text)
 
     def document(self, text: str = ARCHITECTURE) -> Path:
+        """Write docs/ARCHITECTURE.Markdown.
+
+        Args:
+            text: The document's text.
+
+        Returns:
+            The path written.
+        """
         return self.write(DOCUMENT, text)
 
     def artifact(self, name: str, body: str) -> Path:
+        """Write a file under docs/architecture/.
+
+        Args:
+            name: The path under docs/architecture/.
+            body: The file's content.
+
+        Returns:
+            The path written.
+        """
         return self.write(f"docs/architecture/{name}", body)
 
     def symlink(self, relative: str, target: Path) -> None:
+        """Create a symlink under the root.
+
+        Args:
+            relative: The symlink's path relative to the root.
+            target: The path the symlink points to.
+        """
         path = self.root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.symlink_to(target)
 
     def directory(self, relative: str) -> Path:
+        """Create a directory under the root.
+
+        Args:
+            relative: The path relative to the workspace root.
+
+        Returns:
+            The directory.
+        """
         path = self.root / relative
         path.mkdir(parents=True, exist_ok=True)
         return path
 
-    def item(
-        self, tier: str, uid: str, status: str = "accepted", active: bool = True, **extra: object
-    ) -> Path:
-        """Write `docs/requirements/<tier>/<uid>.yml`; `tier` is the directory name. Values are
-        written as JSON, which is valid YAML."""
+    def item(self, tier: str, uid: str, status: str = "accepted", active: bool = True, **extra: object) -> Path:
+        """Write `docs/requirements/<tier>/<uid>.yml`; `tier` is the directory name.
+
+        Values are written as JSON, which is valid YAML.
+
+        Args:
+            tier: The tier directory name, `sys`, `srs` or `tst`.
+            uid: The item's identifier.
+            status: The item's status.
+            active: Whether the item is active.
+            **extra: Further fields written to the item file.
+
+        Returns:
+            The path written.
+        """
         fields = {"active": active, "status": status, **extra}
         return self.write(
             f"{REQUIREMENTS}/{tier}/{uid}.yml",
@@ -141,14 +212,23 @@ class Workspace:
         )
 
     def tree(self) -> None:
-        """SYS001 and SRS001 (tagged in `MINIMAL_MODEL`) and TST001 (outside the population), all
-        accepted and active."""
+        """SYS001 and SRS001 (tagged in `MINIMAL_MODEL`) and TST001 (outside the population).
+
+        All accepted and active.
+        """
         self.item("sys", "SYS001", header="The system")
         self.item("srs", "SRS001", header="The relationship")
         self.item("tst", "TST001", header="The test")
 
     def git(self, *args: str) -> str:
-        """Run git at `root` under `GIT_ENV` and return its stdout; a failure raises."""
+        """Run git at `root` under `GIT_ENV` and return its stdout; a failure raises.
+
+        Args:
+            *args: The arguments passed to the command.
+
+        Returns:
+            The command's stdout.
+        """
         result = subprocess.run(
             ["git", *args],
             cwd=self.root,
@@ -160,15 +240,30 @@ class Workspace:
         return result.stdout
 
     def commit(self, message: str) -> None:
+        """Stage the docs and commit them.
+
+        Args:
+            message: The commit message.
+        """
         self.git("add", "-A", "--", "docs")
         self.git("commit", "-q", "-m", message)
 
     def seed(self, name: str) -> None:
+        """Apply a named defect to the workspace.
+
+        Args:
+            name: The seed's name, a key of `SEEDS`.
+        """
         SEEDS[name](self)
 
 
 # A committed generated/index.mmd edited away from what the model generates.
 def _stale_artifact(workspace: Workspace) -> None:
+    """Seed: a committed hand edit to generated/index.mmd.
+
+    Args:
+        workspace: The workspace of a built fixture repository.
+    """
     workspace.write(ARTIFACT, workspace.read(ARTIFACT) + "%% hand edit\n")
     workspace.commit("stale artifact")
     assert "hand edit" in workspace.git("show", f"HEAD:{ARTIFACT}"), "stale-artifact did not land"
@@ -176,6 +271,11 @@ def _stale_artifact(workspace: Workspace) -> None:
 
 # generated/index.mmd left in the worktree and removed from HEAD.
 def _uncommitted_artifact(workspace: Workspace) -> None:
+    """Seed: generated/index.mmd left in the worktree and removed from HEAD.
+
+    Args:
+        workspace: The workspace of a built fixture repository.
+    """
     workspace.git("rm", "-q", "--cached", ARTIFACT)
     workspace.git("commit", "-q", "-m", "artifact never committed")
     assert (workspace.root / ARTIFACT).exists(), "uncommitted-artifact removed the worktree file"
@@ -184,6 +284,11 @@ def _uncommitted_artifact(workspace: Workspace) -> None:
 
 # A committed generated/stale.mmd that no view generates.
 def _orphan(workspace: Workspace) -> None:
+    """Seed: a committed generated/stale.mmd that no view generates.
+
+    Args:
+        workspace: The workspace of a built fixture repository.
+    """
     workspace.write(f"{GENERATED}/stale.mmd", "graph TB\n")
     workspace.commit("orphan artifact")
     assert f"{GENERATED}/stale.mmd" in workspace.git("ls-files").splitlines(), "orphan did not land"
@@ -191,6 +296,11 @@ def _orphan(workspace: Workspace) -> None:
 
 # A committed hand edit inside the document's marker region.
 def _stale_doc(workspace: Workspace) -> None:
+    """Seed: a committed hand edit inside the document's marker region.
+
+    Args:
+        workspace: The workspace of a built fixture repository.
+    """
     text = workspace.read(DOCUMENT)
     edited = text.replace("```mermaid\n", "```mermaid\n%% hand edit\n", 1)
     assert edited != text, "stale-doc found no mermaid fence to edit"
@@ -200,6 +310,11 @@ def _stale_doc(workspace: Workspace) -> None:
 
 # A committed tag, SYS999, declared and applied, that names no item in the requirements tree.
 def _trace(workspace: Workspace) -> None:
+    """Seed: a committed tag, SYS999, declared and applied, that names no item.
+
+    Args:
+        workspace: The workspace of a built fixture repository.
+    """
     text = workspace.read(MODEL_FILE)
     edited = text.replace("  tag SRS001\n", "  tag SRS001\n  tag SYS999\n").replace(
         "b = system 'B'\n", "b = system 'B' {\n    #SYS999\n  }\n"
@@ -212,6 +327,11 @@ def _trace(workspace: Workspace) -> None:
 
 # A committed link, on the first element, to a path that does not exist.
 def _link(workspace: Workspace) -> None:
+    """Seed: a committed link on the first element to a path that does not exist.
+
+    Args:
+        workspace: The workspace of a built fixture repository.
+    """
     text = workspace.read(MODEL_FILE)
     edited = text.replace("    #SYS001\n", "    #SYS001\n    link ./missing\n", 1)
     assert edited != text, "link found nowhere to put the link"
@@ -232,7 +352,12 @@ SEEDS: dict[str, Callable[[Workspace], None]] = {
 
 
 def make_repo(directory: Path, seeds: Iterable[str] = ()) -> None:
-    """Build the clean fixture repository at `directory`, then apply `seeds` in order."""
+    """Build the clean fixture repository at `directory`, then apply `seeds` in order.
+
+    Args:
+        directory: The directory to build the repository in.
+        seeds: The names of the defects to seed, in order.
+    """
     workspace = Workspace(directory)
     workspace.model()
     workspace.write("docs/architecture/model/notes/README.md", "Notes the model links to.\n")
@@ -254,16 +379,27 @@ _ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 
 
 def plain(text: str) -> str:
-    """Strip ANSI colour, which LikeC4 writes even when piped."""
+    """Strip ANSI colour, which LikeC4 writes even when piped.
+
+    Args:
+        text: LikeC4's output.
+
+    Returns:
+        The text without ANSI escapes.
+    """
     return _ANSI.sub("", text)
 
 
 def sandbox_path() -> str:
-    """The real `node` directory, the real `git` directory, then the directory of `bash` when
-    found: npm may be a `#!/usr/bin/env bash` script (a mise-installed npm on NixOS is)."""
-    node = subprocess.run(
-        ["node", "-p", "process.execPath"], capture_output=True, text=True, check=True
-    )
+    """The real `node` directory.
+
+    The real `git` directory, then the directory of `bash` when found: npm may be a `#!/usr/bin/env bash` script (a
+    mise-installed npm on NixOS is).
+
+    Returns:
+        The `:`-joined directories.
+    """
+    node = subprocess.run(["node", "-p", "process.execPath"], capture_output=True, text=True, check=True)
     git = shutil.which("git")
     assert git, "git must be on the real PATH"
     candidates = [Path(node.stdout.strip()).resolve().parent, Path(git).resolve().parent]
@@ -276,11 +412,27 @@ def sandbox_path() -> str:
 
 @dataclass(frozen=True)
 class Sandbox:
+    """The environment the real LikeC4 runs under.
+
+    Attributes:
+        home: The per-worker `HOME`.
+        cache: The shared XDG cache LikeC4 is installed into.
+        path: The `PATH` of the real tool directories.
+    """
+
     home: Path
     cache: Path
     path: str
 
     def env(self, **overrides: str | None) -> dict[str, str]:
+        """Build the sandbox environment.
+
+        Args:
+            **overrides: Environment variables set over the sandbox environment; None removes one.
+
+        Returns:
+            `os.environ` minus `GIT_*`, `XDG_*` and `NO_COLOR`, overlaid with the sandbox and the overrides.
+        """
         base = {
             key: value
             for key, value in os.environ.items()
@@ -294,10 +446,17 @@ class Sandbox:
                 base[key] = value
         return base
 
-    def run_likec4(
-        self, *args: str, cwd: Path | None = None, **overrides: str | None
-    ) -> subprocess.CompletedProcess:
-        """Run the installed `likec4` console script."""
+    def run_likec4(self, *args: str, cwd: Path | None = None, **overrides: str | None) -> subprocess.CompletedProcess:
+        """Run the installed `likec4` console script.
+
+        Args:
+            *args: The arguments passed to `likec4`.
+            cwd: The directory the script runs in, if any.
+            **overrides: Environment variables set over the sandbox environment; None removes one.
+
+        Returns:
+            The completed run.
+        """
         return subprocess.run(
             [str(SCRIPT), *args],
             cwd=cwd,
@@ -307,7 +466,14 @@ class Sandbox:
         )
 
     def run_check_arch(self, cwd: Path) -> subprocess.CompletedProcess:
-        """Run the installed `check-arch` console script in `cwd`, under `GIT_ENV`."""
+        """Run the installed `check-arch` console script in `cwd`, under `GIT_ENV`.
+
+        Args:
+            cwd: The directory the script runs in.
+
+        Returns:
+            The completed run.
+        """
         return subprocess.run(
             [str(CHECK_ARCH_SCRIPT)],
             cwd=cwd,

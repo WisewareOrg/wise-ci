@@ -1,5 +1,6 @@
-"""Fails when an inactive item's link stamp no longer matches its parent's, or names a parent the
-tree does not hold.
+"""Fails when an inactive item's link stamp no longer matches its parent's or names no parent.
+
+A link naming a parent the tree does not hold also fails.
 
 Builds the Doorstop tree rooted at the current working directory and compares every inactive
 item's link stamp against its parent's own stamp, inactive items included.
@@ -12,8 +13,12 @@ import doorstop
 
 
 def _suspect():
-    """The tree's inactive items whose link stamp no longer matches their parent's, and every
-    inactive link naming a parent the tree does not hold."""
+    """Find the tree's suspect inactive links.
+
+    Returns:
+        The inactive items whose link stamp no longer matches their parent's, and every inactive link
+        naming a parent the tree does not hold, each as sorted (child, parent) pairs.
+    """
     cwd = str(Path.cwd())
     tree = doorstop.build(cwd=cwd, root=cwd)
 
@@ -42,6 +47,14 @@ def _suspect():
 
 
 def main(root: Path) -> int:
+    """Run the suspect-link check over the tree.
+
+    Args:
+        root: The requirements root; unused, since the tree is built from the working directory.
+
+    Returns:
+        1 if any inactive link is suspect or dangling, else 0.
+    """
     found, dangling = _suspect()
 
     if dangling:

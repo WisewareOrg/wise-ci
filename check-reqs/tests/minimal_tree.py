@@ -1,6 +1,7 @@
-"""Builds the clean minimal Doorstop tree check-reqs's tests run against, and the extra
-documents some cases add beside it. See check-reqs/tests/conftest.py for when it is built and
-how cases receive their own copy.
+"""Builds the clean minimal Doorstop tree check-reqs's tests run against.
+
+It also builds the extra documents some cases add beside it. See check-reqs/tests/conftest.py for when it
+is built and how cases receive their own copy.
 
 `env(**overrides)` returns a subprocess environment with the machine's own git configuration shut
 out and a fixed author/committer identity, for every git and `doorstop` subprocess a caller runs.
@@ -63,6 +64,14 @@ _IDENTITY = {
 
 
 def env(**overrides: str) -> dict[str, str]:
+    """Build a subprocess environment isolated from the machine's git configuration.
+
+    Args:
+        **overrides: Environment variables set over the isolated environment.
+
+    Returns:
+        The subprocess environment.
+    """
     result = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     result.update(_ISOLATION)
     result.update(_IDENTITY)
@@ -71,6 +80,14 @@ def env(**overrides: str) -> dict[str, str]:
 
 
 def init_repo(directory: Path) -> Path:
+    """Run `git init` at a directory under the isolated environment.
+
+    Args:
+        directory: The directory holding the tree.
+
+    Returns:
+        The directory, as a git working copy.
+    """
     result = subprocess.run(
         ["git", "init", "-q", "-b", "main", str(directory)], env=env(), capture_output=True, text=True
     )
@@ -79,17 +96,32 @@ def init_repo(directory: Path) -> Path:
 
 
 def _run(directory: Path, *args: str) -> None:
-    result = subprocess.run(
-        [str(DOORSTOP), *args], cwd=directory, capture_output=True, text=True
-    )
+    """Run a doorstop command in a directory.
+
+    Args:
+        directory: The directory holding the tree.
+        *args: The arguments passed to the command.
+
+    Raises:
+        RuntimeError: When the doorstop command exits non-zero.
+    """
+    result = subprocess.run([str(DOORSTOP), *args], cwd=directory, capture_output=True, text=True)
     if result.returncode != 0:
-        raise RuntimeError(
-            f"doorstop {' '.join(args)} in {directory} failed:\n{result.stdout}{result.stderr}"
-        )
+        raise RuntimeError(f"doorstop {' '.join(args)} in {directory} failed:\n{result.stdout}{result.stderr}")
 
 
 def add_document(directory: Path, relpath: str, prefix: str, *, parent: str | None = None) -> Path:
-    """Writes `relpath/.doorstop.yml` under `directory`; the document holds no items."""
+    """Writes `relpath/.doorstop.yml` under `directory`; the document holds no items.
+
+    Args:
+        directory: The directory holding the tree.
+        relpath: The document's path relative to `directory`.
+        prefix: The document's prefix.
+        parent: The parent document's prefix, if any.
+
+    Returns:
+        The document's directory.
+    """
     document = directory / relpath
     document.mkdir(parents=True, exist_ok=True)
     settings = dict(_SETTINGS, prefix=prefix)
@@ -116,8 +148,25 @@ def add_reviewed_item(
     rationale: str = "",
     parent_uid: str | None = None,
 ) -> str:
-    """Adds one item to the document at `relpath` (by its `prefix`), fills its fields, links it to
-    `parent_uid` if given, and clears and reviews it so every stamp is Doorstop's own."""
+    """Add one item to a document, fill and link it, and clear and review it.
+
+    The item goes to the document at `relpath` (by its `prefix`); its fields are filled, it is linked to
+    `parent_uid` if given, and it is cleared and reviewed so every stamp is Doorstop's own.
+
+    Args:
+        directory: The directory holding the tree.
+        relpath: The document's path relative to `directory`.
+        prefix: The document's prefix.
+        header: The item's header.
+        text: The item's text.
+        verification_method: The item's `verification-method`.
+        verification_justification: The item's `verification-justification`.
+        rationale: The item's `rationale`.
+        parent_uid: The UID of the item to link to, if any.
+
+    Returns:
+        The new item's UID.
+    """
     before = {p.stem for p in (directory / relpath).glob("*.yml") if not p.stem.startswith(".")}
     _run(directory, "add", prefix)
     added = {p.stem for p in (directory / relpath).glob("*.yml") if not p.stem.startswith(".")}
@@ -141,8 +190,13 @@ def add_reviewed_item(
 
 
 def build(directory: Path) -> None:
-    """Builds the three-tier minimal tree, fully reviewed and cleared, under `directory`, plus the
-    marker and `.gitignore` the module docstring describes."""
+    """Build the three-tier minimal tree, fully reviewed and cleared, under `directory`.
+
+    The empty `.claude/.doorstop.skip-all` marker is written at its root.
+
+    Args:
+        directory: The directory holding the tree.
+    """
     (directory / ".claude").mkdir(parents=True, exist_ok=True)
     (directory / ".claude/.doorstop.skip-all").touch()
     (directory / ".gitignore").write_text(".venv/\n")

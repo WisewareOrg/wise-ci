@@ -1,5 +1,6 @@
-"""The trace stage: the architecture model and the requirements tree name each other completely,
-and each path link in the model points to a real path inside the repository.
+"""The trace stage: the architecture model and the requirements tree name each other completely.
+
+Each path link in the model also points to a real path inside the repository.
 
 The README's § The trace half states the rules.
 """
@@ -30,7 +31,15 @@ _TIERS = _OBLIGING_TIERS + _VERIFICATION_TIERS
 
 
 class Item(NamedTuple):
-    """One requirement item; `tier` is the upper-cased directory name."""
+    """One requirement item.
+
+    Attributes:
+        tier: The upper-cased directory name.
+        uid: The item's identifier, the file stem.
+        active: Whether the item is active.
+        status: The item's status, or `unset` when absent.
+        header: The item's header, or empty when absent.
+    """
 
     tier: str
     uid: str
@@ -40,14 +49,23 @@ class Item(NamedTuple):
 
 
 class Tree(NamedTuple):
-    """The requirements tree."""
+    """The requirements tree.
+
+    Attributes:
+        items: Every item read.
+    """
 
     items: tuple[Item, ...]
 
 
 class Link(NamedTuple):
-    """A path link in the model: `where` is `"<kind> '<title or key>'"`, `url` the link as written and
-    `relative` the path the export resolved it to (a model-directory-relative path or a `file://` URL)."""
+    """A path link in the model.
+
+    Attributes:
+        where: The linking subject, as `"<kind> '<title or key>'"`.
+        url: The link as written.
+        relative: The path the export resolved it to, a model-directory-relative path or a `file://` URL.
+    """
 
     where: str
     url: str
@@ -55,8 +73,16 @@ class Link(NamedTuple):
 
 
 class Model(NamedTuple):
-    """What the export says about tags and links; `applied` maps a tag to `"<kind> '<title or key>'"`
-    strings."""
+    """What the export says about tags and links.
+
+    Attributes:
+        element_count: The number of elements.
+        declared: The tags the specification declares.
+        applied: Each applied tag, mapped to the `"<kind> '<title or key>'"` strings carrying it.
+        subject_count: The number of elements, relationships and deployment subjects that can carry a tag.
+        tagged_subject_count: How many of them carry at least one tag.
+        links: Every path link.
+    """
 
     element_count: int
     declared: frozenset[str]
@@ -67,12 +93,27 @@ class Model(NamedTuple):
 
 
 def _fail(message: str) -> int:
+    """Print a `check-arch:` failure message to stderr.
+
+    Args:
+        message: The failure message.
+
+    Returns:
+        1, the failing exit status.
+    """
     print(f"check-arch: {message}", file=sys.stderr)
     return 1
 
 
 def _item_files(folder: Path) -> list[Path]:
-    """The sorted `*.yml` and `*.yaml` files under `folder`, minus dot-stems and embedded documents."""
+    """List the sorted `*.yml` and `*.yaml` files under `folder`, minus dot-stems and embedded documents.
+
+    Args:
+        folder: A tier directory.
+
+    Returns:
+        The item files.
+    """
     paths = []
     for directory, subdirectories, names in os.walk(folder):
         subdirectories[:] = sorted(
@@ -137,6 +178,9 @@ def read_model(export: Mapping) -> Model:
 
     Args:
         export: The parsed export.
+
+    Returns:
+        The tags, subjects and path links read.
     """
     elements = export.get("elements") or {}
     relations = export.get("relations") or {}
@@ -189,18 +233,12 @@ def resolve_links(links: Sequence[Link], model_dir: Path, root: Path) -> list[st
     problems = []
     for link in links:
         parsed = urlparse(link.relative)
-        if parsed.scheme == "file":
-            path = Path(url2pathname(parsed.path))
-        else:
-            path = model_dir / link.relative
+        path = Path(url2pathname(parsed.path)) if parsed.scheme == "file" else model_dir / link.relative
         if not path.exists():
             shown = Path(os.path.relpath(path, root)).as_posix()
             problems.append(f"{link.where}: link {link.url} does not exist ({shown})")
         elif not Path(os.path.realpath(path)).is_relative_to(real_root):
-            problems.append(
-                f"{link.where}: link {link.url} resolves outside the repository "
-                f"({os.path.realpath(path)})"
-            )
+            problems.append(f"{link.where}: link {link.url} resolves outside the repository ({os.path.realpath(path)})")
     return problems
 
 
@@ -223,13 +261,11 @@ def judge(model: Model, tree: Tree, link_problems: Sequence[str]) -> int:
         return _fail("the export names no element, so nothing here judged the model")
     if not model.declared and not model.applied:
         return _fail(
-            "the model names no requirement, so the architecture → requirements link is absent "
-            "rather than holding"
+            "the model names no requirement, so the architecture → requirements link is absent rather than holding"
         )
     if not tree.items:
         return _fail(
-            "the requirements tree loaded no item from docs/requirements/{sys,srs,tst}, so "
-            "nothing here judged a tag"
+            "the requirements tree loaded no item from docs/requirements/{sys,srs,tst}, so nothing here judged a tag"
         )
 
     items = {item.uid: item for item in tree.items}
@@ -322,15 +358,21 @@ def judge(model: Model, tree: Tree, link_problems: Sequence[str]) -> int:
         flush=True,
     )
     print(
-        f"check-arch: architecture links hold: {len(model.links)} path link(s) resolve inside "
-        "the repository.",
+        f"check-arch: architecture links hold: {len(model.links)} path link(s) resolve inside the repository.",
         flush=True,
     )
     return 0
 
 
 def main(root: Path) -> int:
-    """Run the trace stage over the repository at `root`; return 0 when it passes, else 1."""
+    """Run the trace stage over the repository at `root`.
+
+    Args:
+        root: The repository root.
+
+    Returns:
+        0 when the model and the requirements tree trace to each other and every path link resolves, else 1.
+    """
     model = root / "docs" / "architecture" / "model"
     if not validate(model):
         return 1

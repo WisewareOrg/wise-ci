@@ -1,7 +1,8 @@
-"""Specifies the trace stage (check-arch/README.md § The trace half): `read_tree` and `resolve_links`
-read the requirements tree and the model's path links; `judge` gives the verdict over a model and a
-tree; `read_model` reads the real LikeC4 export; `main` runs the stage. Each case's id is its row in
-the case inventory.
+"""Specifies the trace stage (check-arch/README.Markdown § The trace half).
+
+`read_tree` and `resolve_links` read the requirements tree and the model's path links; `judge` gives the verdict over a
+model and a tree; `read_model` reads the real LikeC4 export; `main` runs the stage. Each case's id is its row in the
+case inventory.
 
 The `judge` tables take `Model` and `Tree` values built by `model` and `item` below, stand-ins for
 the readers' output types: `TREE_READS` backs `Tree` against real files, `EXPORT_BOUNDARY` backs
@@ -9,15 +10,13 @@ the readers' output types: `TREE_READS` backs `Tree` against real files, `EXPORT
 """
 
 import json
-import os
 import shutil
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import NamedTuple
+from typing import NamedTuple, cast
 
 import pytest
-
-from arch_repo import MODEL_FILE, Sandbox, Workspace
+from arch_repo import MODEL_FILE, Workspace
 from check_arch import check_arch_trace as trace
 from check_arch import likec4
 
@@ -25,13 +24,9 @@ ELEMENT_A = "element 'A'"
 RELATIONSHIP = "relationship 'uses'"
 DIRECTORY = object()
 
-UNPLACEABLE_TAIL = (
-    "is outside the vocabulary this rule reads, so whether it must bind is undecided rather than "
-    "settled"
-)
+UNPLACEABLE_TAIL = "is outside the vocabulary this rule reads, so whether it must bind is undecided rather than settled"
 NOT_AN_IDENTIFIER_TAIL = (
-    "Every tag in this model carries one; a tag that carries something else is a decision, not an "
-    "exemption to add here"
+    "Every tag in this model carries one; a tag that carries something else is a decision, not an exemption to add here"
 )
 
 G1 = "check-arch: the export names no element, so nothing here judged the model\n"
@@ -54,7 +49,17 @@ LINK_BLOCK = f"check-arch: 2 link(s) do not resolve:\n  {GONE}\n  {OUT}\n"
 
 
 def item(uid: str, status: str = "accepted", active: bool = True, header: str = "") -> trace.Item:
-    """A tree item whose tier is the first three characters of its identifier."""
+    """A tree item whose tier is the first three characters of its identifier.
+
+    Args:
+        uid: The identifier.
+        status: The status.
+        active: Whether the item is active.
+        header: The header; derived from the identifier when empty.
+
+    Returns:
+        The item.
+    """
     return trace.Item(uid[:3], uid, active, status, header or f"header of {uid}")
 
 
@@ -66,7 +71,19 @@ def model(
     tagged_subject_count: int = 2,
     links: tuple[trace.Link, ...] = (),
 ) -> trace.Model:
-    """A model; by default two tags applied to one element and one relationship, all declared."""
+    """A model; by default two tags applied to one element and one relationship, all declared.
+
+    Args:
+        applied: The tags applied to subjects; the default two when None.
+        declared: The declared tags; the applied ones when None.
+        element_count: The number of elements.
+        subject_count: The number of subjects that can carry a tag.
+        tagged_subject_count: How many subjects carry a tag.
+        links: The path links to resolve.
+
+    Returns:
+        The model.
+    """
     if applied is None:
         applied = {"SYS001": [ELEMENT_A], "SRS001": [RELATIONSHIP]}
     return trace.Model(
@@ -83,12 +100,28 @@ BASE_ITEMS = (item("SYS001"), item("SRS001"), item("TST001"))
 
 
 def tree(*extra: trace.Item, items: tuple[trace.Item, ...] = BASE_ITEMS) -> trace.Tree:
-    """A tree of the base items plus `extra`, or of exactly `items`."""
+    """A tree of the base items plus `extra`, or of exactly `items`.
+
+    Args:
+        *extra: Items added to the base items.
+        items: The base items.
+
+    Returns:
+        The tree.
+    """
     return trace.Tree(items=(*items, *extra))
 
 
 def tagged(tag: str, *applied_to: str) -> dict[str, list[str]]:
-    """The base applications plus `tag` applied to `applied_to`."""
+    """The base applications plus `tag` applied to `applied_to`.
+
+    Args:
+        tag: The extra tag.
+        *applied_to: The subjects the tag is applied to.
+
+    Returns:
+        The tag applications.
+    """
     applied = {"SYS001": [ELEMENT_A], "SRS001": [RELATIONSHIP]}
     if applied_to:
         applied[tag] = list(applied_to)
@@ -96,10 +129,27 @@ def tagged(tag: str, *applied_to: str) -> dict[str, list[str]]:
 
 
 def unplaceable(uid: str, status: str) -> str:
+    """The finding line for an item whose status the rule cannot place.
+
+    Args:
+        uid: The identifier.
+        status: The status.
+
+    Returns:
+        The expected line.
+    """
     return f"  {uid}: status {status} {UNPLACEABLE_TAIL}\n"
 
 
 def accepted(**fields: str) -> str:
+    """Build item-file text with status `accepted` and further fields.
+
+    Args:
+        **fields: The fields written to the item file, by key.
+
+    Returns:
+        The file text.
+    """
     return "".join(f"{key}: {value}\n" for key, value in {"status": "accepted", **fields}.items())
 
 
@@ -200,21 +250,19 @@ LINK_RESOLUTIONS = [
         [],
         id="P15 an existing directory",
     ),
-    pytest.param(
-        {}, [trace.Link("element 'A'", "./gone", "gone")], [GONE], id="P17 a path that does not exist"
-    ),
+    pytest.param({}, [trace.Link("element 'A'", "./gone", "gone")], [GONE], id="P17 a path that does not exist"),
     pytest.param({}, [], [], id="P19 no links"),
 ]
 
 GUARDS = [
     pytest.param(
-        model(applied={}, declared=set(), element_count=0), tree(items=()), G1,
+        model(applied={}, declared=set(), element_count=0),
+        tree(items=()),
+        G1,
         id="P09 G1 wins over G2 and G3",
     ),
     pytest.param(model(applied={}, declared=set()), tree(), G2, id="T07 G2 no tag at all"),
-    pytest.param(
-        model(applied={"SYS999": [ELEMENT_A]}), tree(items=()), G3, id="T16 G3 the tree loads no item"
-    ),
+    pytest.param(model(applied={"SYS999": [ELEMENT_A]}), tree(items=()), G3, id="T16 G3 the tree loads no item"),
     pytest.param(
         model(applied={"SYS999": [ELEMENT_A]}),
         tree(items=(item("TST001"),)),
@@ -230,29 +278,48 @@ GUARDS = [
 ]
 
 TAG_ARMS = [
-    pytest.param("SYS999", [ELEMENT_A], (), "SYS999: no such item in the requirements tree (element 'A')",
-                 id="T01 no such item"),
-    pytest.param("sys001", [ELEMENT_A], (), "sys001: mis-cased — items are upper-case (element 'A')",
-                 id="T02 mis-cased"),
-    pytest.param("SYS002", [], (), "SYS002: declared and applied to nothing",
-                 id="T03 declared, applied to nothing"),
-    pytest.param("SYS002", [ELEMENT_A], (item("SYS002", status="proposed"),),
-                 "SYS002: the item is proposed, not accepted (element 'A')", id="T04 proposed"),
-    pytest.param("SYS002", [ELEMENT_A], (item("SYS002", active=False),),
-                 "SYS002: the item is retired (element 'A')", id="T05 retired"),
-    pytest.param("SYS002", [ELEMENT_A], (item("SYS002", status="proposed", active=False),),
-                 "SYS002: the item is retired (element 'A')", id="P06 retired is read before status"),
-    pytest.param("foo", [ELEMENT_A], (),
-                 f"foo: not a requirement identifier (element 'A'). {NOT_AN_IDENTIFIER_TAIL}",
-                 id="T06 not an identifier"),
+    pytest.param(
+        "SYS999", [ELEMENT_A], (), "SYS999: no such item in the requirements tree (element 'A')", id="T01 no such item"
+    ),
+    pytest.param(
+        "sys001", [ELEMENT_A], (), "sys001: mis-cased — items are upper-case (element 'A')", id="T02 mis-cased"
+    ),
+    pytest.param("SYS002", [], (), "SYS002: declared and applied to nothing", id="T03 declared, applied to nothing"),
+    pytest.param(
+        "SYS002",
+        [ELEMENT_A],
+        (item("SYS002", status="proposed"),),
+        "SYS002: the item is proposed, not accepted (element 'A')",
+        id="T04 proposed",
+    ),
+    pytest.param(
+        "SYS002",
+        [ELEMENT_A],
+        (item("SYS002", active=False),),
+        "SYS002: the item is retired (element 'A')",
+        id="T05 retired",
+    ),
+    pytest.param(
+        "SYS002",
+        [ELEMENT_A],
+        (item("SYS002", status="proposed", active=False),),
+        "SYS002: the item is retired (element 'A')",
+        id="P06 retired is read before status",
+    ),
+    pytest.param(
+        "foo",
+        [ELEMENT_A],
+        (),
+        f"foo: not a requirement identifier (element 'A'). {NOT_AN_IDENTIFIER_TAIL}",
+        id="T06 not an identifier",
+    ),
 ]
 
 TREE_ARMS = [
     pytest.param(
         (item("SRS002", header="needs a tag"),),
         1,
-        "check-arch: 1 of 3 accepted, active item(s) are tagged nowhere in the model:\n"
-        "  SRS002: needs a tag\n",
+        "check-arch: 1 of 3 accepted, active item(s) are tagged nowhere in the model:\n  SRS002: needs a tag\n",
         id="T15 an accepted, active item bound nowhere",
     ),
     pytest.param(
@@ -405,21 +472,37 @@ views {
 
 
 def undefined_target(workspace: Workspace) -> None:
+    """Make the model reference an undefined relationship target.
+
+    Args:
+        workspace: The workspace of a built fixture repository.
+    """
     workspace.model(workspace.read(MODEL_FILE).replace("a -> b", "a -> missing"))
 
 
 def empty_model_directory(workspace: Workspace) -> None:
+    """Empty the model directory.
+
+    Args:
+        workspace: The workspace of a built fixture repository.
+    """
     shutil.rmtree(workspace.root / "docs/architecture/model")
     workspace.directory("docs/architecture/model")
 
 
 def removed_model_directory(workspace: Workspace) -> None:
+    """Remove the model directory.
+
+    Args:
+        workspace: The workspace of a built fixture repository.
+    """
     shutil.rmtree(workspace.root / "docs/architecture/model")
 
 
 TRACE_STAGE_FAILURES = [
     pytest.param(
-        undefined_target, "check-arch: the model does not validate (likec4 exit 1)\n",
+        undefined_target,
+        "check-arch: the model does not validate (likec4 exit 1)\n",
         id="T08 a model that does not parse",
     ),
     pytest.param(empty_model_directory, G1, id="T25 an emptied model directory"),
@@ -428,6 +511,14 @@ TRACE_STAGE_FAILURES = [
 
 
 class Verdict(NamedTuple):
+    """What `judge` returned and printed.
+
+    Attributes:
+        code: The return value.
+        out: The captured stdout.
+        err: The captured stderr.
+    """
+
     code: int
     out: str
     err: str
@@ -438,17 +529,32 @@ class TestReadTree:
 
     @pytest.fixture(autouse=True)
     def setup(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+        """Run from the temporary directory and root a workspace there.
+
+        Args:
+            tmp_path: A fresh temporary directory.
+            monkeypatch: The pytest monkeypatch fixture.
+        """
         monkeypatch.chdir(tmp_path)
         self.workspace = Workspace(tmp_path)
 
     def write(self, files: dict[str, str]) -> None:
+        """Write item files under docs/requirements/.
+
+        Args:
+            files: The item files to write, keyed by path under docs/requirements/.
+        """
         for relative, text in files.items():
             self.workspace.write(f"docs/requirements/{relative}", text)
 
     @pytest.mark.parametrize(("files", "expected"), TREE_READS)
-    def test_the_tree_reads_the_items_in_order(
-        self, files: dict[str, str], expected: tuple[trace.Item, ...]
-    ):
+    def test_the_tree_reads_the_items_in_order(self, files: dict[str, str], expected: tuple[trace.Item, ...]):
+        """The tree reads the items in order.
+
+        Args:
+            files: The item files to write, keyed by path under docs/requirements/.
+            expected: The items read, in order.
+        """
         self.write(files)
 
         read = trace.read_tree(self.workspace.root / "docs/requirements")
@@ -457,6 +563,13 @@ class TestReadTree:
 
     @pytest.mark.parametrize(("relative", "text", "message"), TREE_REJECTS)
     def test_an_unreadable_file_exits_naming_the_file(self, relative: str, text: str, message: str):
+        """An unreadable file exits naming the file.
+
+        Args:
+            relative: The item file's path under docs/requirements/.
+            text: The file's text.
+            message: The exit message.
+        """
         self.write({relative: text})
 
         with pytest.raises(SystemExit) as raised:
@@ -466,24 +579,43 @@ class TestReadTree:
 
 
 class TestResolveLinks:
+    """Link resolution over a real directory tree."""
+
     @pytest.fixture(autouse=True)
     def setup(self, tmp_path: Path):
+        """Create the repository root, an outside directory and the model directory.
+
+        Args:
+            tmp_path: A fresh temporary directory.
+        """
         self.root = tmp_path.resolve() / "repo"
         self.outside = tmp_path.resolve() / "outside"
         self.workspace = Workspace(self.root)
         self.model_dir = self.workspace.directory("docs/architecture/model")
 
     def arrange(self, targets: dict[str, object]) -> None:
+        """Create the link targets.
+
+        Args:
+            targets: The paths to create, mapping to the file text or DIRECTORY.
+        """
         for relative, kind in targets.items():
             if kind is DIRECTORY:
                 self.workspace.directory(relative)
             else:
-                self.workspace.write(relative, kind)
+                self.workspace.write(relative, cast(str, kind))
 
     @pytest.mark.parametrize(("targets", "links", "expected"), LINK_RESOLUTIONS)
     def test_each_link_resolves_or_reports_one_problem(
         self, targets: dict[str, object], links: list[trace.Link], expected: list[str]
     ):
+        """Each link resolves or reports one problem.
+
+        Args:
+            targets: The paths to create, mapping to the file text or DIRECTORY.
+            links: The path links to resolve.
+            expected: The problems reported.
+        """
         self.arrange(targets)
 
         problems = trace.resolve_links(links, self.model_dir, self.root)
@@ -504,7 +636,7 @@ class TestResolveLinks:
         assert problems == [], f"problems {problems!r}, expected none"
 
     def test_a_symlink_leaving_the_repository_is_reported_with_its_realpath(self):
-        """P18"""
+        """P18: a symlink leaving the repository is reported with its realpath."""
         self.outside.mkdir()
         self.workspace.symlink("docs/architecture/model/escape", self.outside)
         link = trace.Link("element 'A'", "./escape", "escape")
@@ -516,18 +648,39 @@ class TestResolveLinks:
 
 
 class TestJudge:
+    """The verdict over built models and trees."""
+
     @pytest.fixture(autouse=True)
     def setup(self, capsys: pytest.CaptureFixture[str]):
+        """Bind the capture fixture to the test.
+
+        Args:
+            capsys: The pytest fixture capturing stdout and stderr.
+        """
         self.capsys = capsys
 
-    def judge(
-        self, model_: trace.Model, tree_: trace.Tree, problems: Sequence[str] = ()
-    ) -> Verdict:
+    def judge(self, model_: trace.Model, tree_: trace.Tree, problems: Sequence[str] = ()) -> Verdict:
+        """Run `judge` and capture what it printed.
+
+        Args:
+            model_: The model to judge.
+            tree_: The requirements tree to judge against.
+            problems: The link problems to pass to `judge`.
+
+        Returns:
+            The code and captured output.
+        """
         code = trace.judge(model_, tree_, problems)
         captured = self.capsys.readouterr()
         return Verdict(code, captured.out, captured.err)
 
     def assert_fails_with_stderr(self, verdict: Verdict, expected_err: str) -> None:
+        """Assert a verdict failed with exactly this stderr and no stdout.
+
+        Args:
+            verdict: The verdict returned by `judge`.
+            expected_err: The stderr the verdict must carry.
+        """
         assert verdict.code == 1, f"returned {verdict.code}, expected 1; stderr {verdict.err!r}"
         assert verdict.out == "", f"stdout carried {verdict.out!r}, expected nothing"
         assert verdict.err == expected_err, f"stderr {verdict.err!r}, expected {expected_err!r}"
@@ -536,6 +689,13 @@ class TestJudge:
     def test_a_guard_prints_its_line_alone_and_drops_the_collected_problems(
         self, model_: trace.Model, tree_: trace.Tree, guard_line: str
     ):
+        """A guard prints its line alone and drops the collected problems.
+
+        Args:
+            model_: The model to judge.
+            tree_: The requirements tree to judge against.
+            guard_line: The guard's line, the only stderr output.
+        """
         verdict = self.judge(model_, tree_, (GONE,))
 
         self.assert_fails_with_stderr(verdict, guard_line)
@@ -544,6 +704,14 @@ class TestJudge:
     def test_each_tag_arm_reports_its_problem_and_nothing_else(
         self, tag: str, applied_to: list[str], extra_items: tuple[trace.Item, ...], problem: str
     ):
+        """Each tag arm reports its problem and nothing else.
+
+        Args:
+            tag: The tag.
+            applied_to: The subjects the tag is applied to.
+            extra_items: Items added to the base tree.
+            problem: The problem line the tag must produce.
+        """
         applied = tagged(tag, *applied_to)
         model_ = model(applied=applied, declared={*applied, tag})
 
@@ -555,6 +723,13 @@ class TestJudge:
     def test_each_tree_arm_reports_or_passes(
         self, extra_items: tuple[trace.Item, ...], expected_code: int, expected_err: str
     ):
+        """Each tree arm reports or passes.
+
+        Args:
+            extra_items: Items added to the base tree.
+            expected_code: The exit code the verdict must carry.
+            expected_err: The stderr the verdict must carry.
+        """
         verdict = self.judge(model(), tree(*extra_items))
 
         assert verdict.code == expected_code, f"returned {verdict.code}, expected {expected_code}"
@@ -564,6 +739,14 @@ class TestJudge:
     def test_the_reports_come_in_full_and_in_order(
         self, model_: trace.Model, tree_: trace.Tree, link_problems: tuple[str, ...], expected_err: str
     ):
+        """The reports come in full and in order.
+
+        Args:
+            model_: The model to judge.
+            tree_: The requirements tree to judge against.
+            link_problems: The link problems passed to `judge`.
+            expected_err: The stderr the verdict must carry.
+        """
         verdict = self.judge(model_, tree_, link_problems)
 
         self.assert_fails_with_stderr(verdict, expected_err)
@@ -572,6 +755,13 @@ class TestJudge:
     def test_a_passing_run_prints_the_three_success_lines(
         self, model_: trace.Model, tree_: trace.Tree, expected_out: str
     ):
+        """A passing run prints the three success lines.
+
+        Args:
+            model_: The model to judge.
+            tree_: The requirements tree to judge against.
+            expected_out: The stdout the verdict must carry.
+        """
         verdict = self.judge(model_, tree_)
 
         assert verdict.code == 0, f"returned {verdict.code}; stderr {verdict.err!r}"
@@ -584,14 +774,25 @@ class TestAgainstTheRealLikeC4:
 
     @pytest.fixture(autouse=True)
     def setup(self, repo: Workspace, capfd: pytest.CaptureFixture[str]):
+        """Bind the fixture repository and the capture fixture to the test.
+
+        Args:
+            repo: A fresh copy of the clean fixture repository.
+            capfd: The pytest fixture capturing file-descriptor output.
+        """
         self.repo = repo
         self.capfd = capfd
 
     def test_the_real_export_reads_into_the_expected_model(self, tmp_path: Path):
-        """T10 T11 T12 T13 P07 P13 T27 G04: a tag on each of the four subject kinds, one identifier on
-        two subjects, two on one, an untagged relationship, a declared-unused tag, links on all five
-        kinds, a tag that sits only on a view and so is declared but applied to nothing, and an
-        untitled tagged relationship, which is named by its key."""
+        """T10 T11 T12 T13 P07 P13 T27 G04.
+
+        A tag on each of the four subject kinds, one identifier on two subjects, two on one, an untagged
+        relationship, a declared-unused tag, links on all five kinds, a tag that sits only on a view and so is
+        declared but applied to nothing, and an untitled tagged relationship, which is named by its key.
+
+        Args:
+            tmp_path: A fresh temporary directory.
+        """
         model_dir = tmp_path / "model"
         model_dir.mkdir()
         (model_dir / "model.likec4").write_text(EXPORT_MODEL)
@@ -648,6 +849,12 @@ class TestAgainstTheRealLikeC4:
     def test_a_model_the_export_cannot_judge_fails_with_its_line_and_no_verdict(
         self, prepare: Callable[[Workspace], None], line: str
     ):
+        """A model the export cannot judge fails with its line and no verdict.
+
+        Args:
+            prepare: Puts the fixture repository into the state under test.
+            line: The line stderr must contain.
+        """
         prepare(self.repo)
 
         code = trace.main(self.repo.root)

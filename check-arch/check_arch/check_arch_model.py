@@ -3,6 +3,7 @@
 The README's § The model half states the steps.
 """
 
+import contextlib
 import os
 import re
 import shutil
@@ -17,6 +18,14 @@ _FENCE = re.compile(r"^\s*```", re.MULTILINE)
 
 
 def _fail(message: str) -> int:
+    """Print a `check-arch:` failure message to stderr.
+
+    Args:
+        message: The failure message.
+
+    Returns:
+        1, the failing exit status.
+    """
     print(f"check-arch: {message}", file=sys.stderr)
     return 1
 
@@ -50,9 +59,7 @@ def splice(root: Path) -> int:
         begin_kind, name = begin.groups()
         end_kind, end_name = end.groups()
         if begin_kind != "begin" or end_kind != "end" or name != end_name:
-            return _fail(
-                f"malformed marker pair: '{begin_kind} {name}' followed by '{end_kind} {end_name}'"
-            )
+            return _fail(f"malformed marker pair: '{begin_kind} {name}' followed by '{end_kind} {end_name}'")
         artifact = os.path.normpath(artifact_root / name)
         if not artifact.startswith(str(artifact_root) + os.sep):
             return _fail(f"{name}: escapes docs/architecture/")
@@ -80,21 +87,25 @@ def splice(root: Path) -> int:
 
 
 def main(root: Path) -> int:
-    """Run the model stage over the repository at `root`; return 0 when it passes, else 1."""
+    """Run the model stage over the repository at `root`.
+
+    Args:
+        root: The repository root.
+
+    Returns:
+        0 when the model validates, the generated diagrams are spliced, and `git diff` against `HEAD` is empty;
+        else 1.
+    """
     model = root / "docs" / "architecture" / "model"
     generated = root / "docs" / "architecture" / "generated"
     if not validate(model):
         return 1
-    try:
+    with contextlib.suppress(FileNotFoundError):
         shutil.rmtree(generated)
-    except FileNotFoundError:
-        pass
     run("codegen", "mermaid", str(model), "-o", str(generated))
     if splice(root) != 0:
         return 1
-    subprocess.run(
-        ["git", "add", "--intent-to-add", "--", "docs/architecture/"], cwd=root, check=True
-    )
+    subprocess.run(["git", "add", "--intent-to-add", "--", "docs/architecture/"], cwd=root, check=True)
     diff = subprocess.run(
         ["git", "diff", "--exit-code", "HEAD", "--", "docs/architecture/", "docs/ARCHITECTURE.md"],
         cwd=root,

@@ -45,6 +45,7 @@ would change no citation verdict.
 import re
 import subprocess
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 ADR_FILE = re.compile(r"^(\d{4})-[a-z0-9-]+\.md$")
@@ -83,37 +84,67 @@ TAIL = re.compile(r"\bADRs?[ _#\-]{0,3}$", re.I)
 NEXT_LINE = re.compile(r"^[^\S\n]*>?[^\S\n]*(\d{1,4})\b(?: +rev +(\d+))?")
 
 
-def fail(problems):
+def fail(problems: list[str]):
+    """Print the problems to stderr.
+
+    Args:
+        problems: The problem lines to print.
+
+    Returns:
+        1, the failing exit status.
+    """
     print(f"{len(problems)} problem(s):", file=sys.stderr)
     for problem in problems:
         print(f"  {problem}", file=sys.stderr)
     return 1
 
 
-def tracked(root):
-    """Every tracked path, from git rather than a walk — the set CI is asked to judge."""
-    listing = subprocess.run(
-        ["git", "ls-files", "-z"], cwd=root, capture_output=True, check=True
-    ).stdout
+def tracked(root: Path):
+    """Every tracked path, from git rather than a walk — the set CI is asked to judge.
+
+    Args:
+        root: The repository root, where git runs.
+
+    Returns:
+        The tracked paths.
+    """
+    listing = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True, check=True).stdout
     return [root / name.decode() for name in listing.split(b"\0") if name]
 
 
-def untracked(root):
-    """Untracked, non-ignored paths — outside the citation scan's population, so reported rather
-    than silently unscanned."""
+def untracked(root: Path):
+    """Untracked, non-ignored paths, which lie outside the citation scan's population.
+
+    They are reported rather than silently unscanned.
+
+    Args:
+        root: The repository root, where git runs.
+
+    Returns:
+        The untracked paths, relative to the root.
+    """
     listing = subprocess.run(
         ["git", "ls-files", "--others", "--exclude-standard", "-z"],
-        cwd=root, capture_output=True, check=True,
+        cwd=root,
+        capture_output=True,
+        check=True,
     ).stdout
     return [name.decode() for name in listing.split(b"\0") if name]
 
 
-def adr_links(line):
+def adr_links(line: str) -> Iterator[tuple[str | None, range, str]]:
     """Every link on the line whose target is an ADR file, as (title, span, filename).
 
-    The title is recovered by walking back from the closing `]` to its matching `[`, counting
-    nesting, so a bracketed title is read rather than missed. A title that cannot be resolved yields
-    `None` and is reported: an unreadable link to an ADR must fail, not be passed over.
+    The title is recovered by walking back from the closing `]` to its matching `[`, counting nesting, so a
+    bracketed title is read rather than missed. A title that cannot be resolved yields `None` and is reported: an
+    unreadable link to an ADR must fail, not be passed over.
+
+    Args:
+        line: The line to read.
+
+    Yields:
+        tuple[str | None, range, str]: The link's title (None if unresolved), the span of the title in the line,
+            and the target filename.
     """
     for match in TARGET.finditer(line):
         name = match.group(1).split("#")[0].split("/")[-1]
@@ -134,8 +165,15 @@ def adr_links(line):
             yield line[start + 1 : match.start()], range(start + 1, match.start()), name
 
 
-def changelog_revs(text):
-    """The rev numbers a document's *Revisions* section declares."""
+def changelog_revs(text: str):
+    """The rev numbers a document's *Revisions* section declares.
+
+    Args:
+        text: The document's text.
+
+    Returns:
+        The declared rev numbers.
+    """
     found, inside = [], False
     for line in text.split("\n"):
         heading = SECTION.match(line)
@@ -149,9 +187,18 @@ def changelog_revs(text):
     return found
 
 
-def current_revs(decisions, problems):
+def current_revs(decisions: Path, problems: list[str]):
     """Each ADR's number and the rev its own head declares, and the numbers carried by two files.
-    A missing `decisions` is the empty ADR set (check-adrs/README.md § check_adr_revs)."""
+
+    A missing `decisions` is the empty ADR set (check-adrs/README.md § check_adr_revs).
+
+    Args:
+        decisions: The `docs/decisions` directory.
+        problems: The problem lines collected so far; findings are appended to it.
+
+    Returns:
+        Each ADR's rev keyed by number, and the numbers two files carry.
+    """
     revs, carriers, collided = {}, {}, set()
     if not decisions.exists():
         return revs, collided
@@ -173,7 +220,7 @@ def current_revs(decisions, problems):
         # title's number. Spelling that as a strip of the character itself puts an invisible one in
         # this source, where its loss would show up nowhere.
         text = path.read_text(encoding="utf-8-sig")
-        title = HEAD_TITLE.match(next((l for l in text.splitlines() if l.strip()), ""))
+        title = HEAD_TITLE.match(next((line for line in text.splitlines() if line.strip()), ""))
         if not title:
             problems.append(
                 f"docs/decisions/{path.name} opens with no `# NNNN …` line, so the document does "
@@ -186,9 +233,7 @@ def current_revs(decisions, problems):
             )
         heads = HEAD_REV.findall(text)
         if len(heads) != 1:
-            problems.append(
-                f"docs/decisions/{path.name} declares {len(heads)} `**Rev:** N` lines, expected 1"
-            )
+            problems.append(f"docs/decisions/{path.name} declares {len(heads)} `**Rev:** N` lines, expected 1")
             continue
         rev, number = int(heads[0]), match.group(1)
         # A number two files carry is dropped from the mapping rather than assigned from one of
@@ -217,39 +262,51 @@ def current_revs(decisions, problems):
     return revs, collided
 
 
-def check_index(index, revs, problems):
-    """The index table's rev column repeats the head, and is checked against it."""
+def check_index(index: Path, revs: dict[str, int], problems: list[str]):
+    """The index table's rev column repeats the head, and is checked against it.
+
+    Args:
+        index: The index file, `docs/decisions/README.md`.
+        revs: Each ADR's current rev, keyed by number.
+        problems: The problem lines collected so far; findings are appended to it.
+    """
     rows = {}
     for line in index.read_text(encoding="utf-8").split("\n"):
         row = INDEX_ROW.match(line)
         if row:
-            number = re.search(r"\[(\d{4})\]", row.group(1)).group(1)
+            found = re.search(r"\[(\d{4})\]", row.group(1))
+            assert found is not None
+            number = found.group(1)
             rows[number] = row.group(2).split("|")[0].strip()
     for number, rev in sorted(revs.items()):
         if number not in rows:
             problems.append(f"ADR {number} rev {rev} has no row in docs/decisions/README.md")
         elif not rows[number].isdigit():
-            problems.append(
-                f"docs/decisions/README.md row {number} has rev cell {rows[number]!r}, not a number"
-            )
+            problems.append(f"docs/decisions/README.md row {number} has rev cell {rows[number]!r}, not a number")
         elif int(rows[number]) != rev:
-            problems.append(
-                f"docs/decisions/README.md row {number} says rev {rows[number]}, "
-                f"its head says rev {rev}"
-            )
+            problems.append(f"docs/decisions/README.md row {number} says rev {rows[number]}, its head says rev {rev}")
 
 
-def readable(path, text, decisions, index):
+def readable(path: Path, text: str, decisions: Path, index: Path) -> Iterator[tuple[int, str, bool]]:
     """The text of each line to judge, with the two exemptions applied.
 
-    A **changelog line**, and any indented line continuing it, records what a rev did at the moment
-    it did it — so a citation there is exempt from being *current*, and from nothing else. It must
-    still be spelled canonically and still carry a rev; only the comparison against the ADR's head is
-    dropped. An ordinary sentence in a *Revisions* section is a continuation of nothing and is judged
-    like any other line, which is what stops the section being the place a stale citation is parked.
+    A **changelog line**, and any indented line continuing it, records what a rev did at the moment it did it — so a
+    citation there is exempt from being *current*, and from nothing else. It must still be spelled canonically and
+    still carry a rev; only the comparison against the ADR's head is dropped. An ordinary sentence in a *Revisions*
+    section is a continuation of nothing and is judged like any other line, which is what stops the section being
+    the place a stale citation is parked.
 
-    An **index row** names its own document in its leading self-link, whose title is a bare number by
-    construction. Only that link is dropped; the row's *Decision* cell is free prose and is judged.
+    An **index row** names its own document in its leading self-link, whose title is a bare number by construction.
+    Only that link is dropped; the row's *Decision* cell is free prose and is judged.
+
+    Args:
+        path: The file being read.
+        text: The document's text.
+        decisions: The `docs/decisions` directory.
+        index: The index file, `docs/decisions/README.md`.
+
+    Yields:
+        tuple[int, str, bool]: The line number, the text to judge, and whether the line is a changelog line.
     """
     in_revisions, in_entry = False, False
     for number, line in enumerate(text.split("\n"), start=1):
@@ -271,10 +328,18 @@ def readable(path, text, decisions, index):
         yield number, row.group(2) if row else line, False
 
 
-def wrapped_citations(where, rows):
-    """A citation whose `ADR` keyword and number are split across a line break -- reported with
-    the same template a same-line malformed spelling gets, on the line the citation opens.
-    Malformed inside a changelog entry too: form is never exempt, only currency is.
+def wrapped_citations(where: str, rows: list[tuple[int, str, bool]]):
+    """A citation whose `ADR` keyword and number are split across a line break.
+
+    It is reported with the same template a same-line malformed spelling gets, on the line the citation opens. Malformed
+    inside a changelog entry too: form is never exempt, only currency is.
+
+    Args:
+        where: The file the citation sits in, as reported.
+        rows: The `(line number, text, is_changelog)` tuples `readable()` yields for the file.
+
+    Returns:
+        One problem per wrapped citation.
     """
     problems = []
     for i in range(len(rows) - 1):
@@ -285,13 +350,27 @@ def wrapped_citations(where, rows):
             continue
         spelling = f"{tail.group(0)}\n{nxt.group(0)}".split(" rev ")[0]
         problems.append(
-            f"{where}:{number}: {spelling!r} is not a citation this can pin — "
-            f"write `ADR {nxt.group(1).zfill(4)} rev N`"
+            f"{where}:{number}: {spelling!r} is not a citation this can pin — write `ADR {nxt.group(1).zfill(4)} rev N`"
         )
     return problems
 
 
-def check_citations(root, decisions, index, revs, collided, problems):
+def check_citations(
+    root: Path, decisions: Path, index: Path, revs: dict[str, int], collided: set[str], problems: list[str]
+):
+    """Judge every citation in the tracked tree.
+
+    Args:
+        root: The repository root; tracked files are read relative to it.
+        decisions: The `docs/decisions` directory.
+        index: The index file, `docs/decisions/README.md`.
+        revs: Each ADR's current rev, keyed by number.
+        collided: The numbers carried by more than one file.
+        problems: The problem lines collected so far; findings are appended to it.
+
+    Returns:
+        The number of citations judged.
+    """
     unreadable, judged = [], {"prose": 0, "link": 0}
     for path in tracked(root):
         try:
@@ -312,6 +391,7 @@ def check_citations(root, decisions, index, revs, collided, problems):
             titles = []
             for title, span, name in adr_links(line):
                 match = ADR_FILE.match(name)
+                assert match is not None
                 titles.append(span)
                 judged["link"] += 1
                 if title is None:
@@ -323,17 +403,13 @@ def check_citations(root, decisions, index, revs, collided, problems):
                 titled = LINK_TITLE.match(title.strip())
                 if not titled:
                     problems.append(
-                        f"{where}:{number}: link to {name} is titled {title!r}, "
-                        f"expected `ADR {match.group(1)} rev N`"
+                        f"{where}:{number}: link to {name} is titled {title!r}, expected `ADR {match.group(1)} rev N`"
                     )
                 elif titled.group(1) != match.group(1):
-                    problems.append(
-                        f"{where}:{number}: link titled ADR {titled.group(1)} targets {name}"
-                    )
+                    problems.append(f"{where}:{number}: link titled ADR {titled.group(1)} targets {name}")
                 else:
                     problems.extend(
-                        judge(revs, collided, where, number, titled.group(1),
-                              titled.group(2), title, historical)
+                        judge(revs, collided, where, number, titled.group(1), titled.group(2), title, historical)
                     )
 
             for form, pattern in (("reference-style link", REF_DEF), ("raw <a href>", RAW_HREF)):
@@ -361,8 +437,7 @@ def check_citations(root, decisions, index, revs, collided, problems):
                     )
                     continue
                 problems.extend(
-                    judge(revs, collided, where, number, match.group(1), match.group(2),
-                          line.strip(), historical)
+                    judge(revs, collided, where, number, match.group(1), match.group(2), line.strip(), historical)
                 )
 
     if unreadable:
@@ -376,22 +451,41 @@ def check_citations(root, decisions, index, revs, collided, problems):
     if decisions.exists():
         for mechanism, count in judged.items():
             if not count:
-                problems.append(
-                    f"no {mechanism} citation was judged — that spelling or this parser is wrong"
-                )
+                problems.append(f"no {mechanism} citation was judged — that spelling or this parser is wrong")
     return sum(judged.values())
 
 
-def judge(revs, collided, where, number, cited, pinned, context, historical=False):
+def judge(
+    revs: dict[str, int],
+    collided: set[str],
+    where: str,
+    number: int,
+    cited: str,
+    pinned: str | None,
+    context: str,
+    historical: bool = False,
+):
     """One citation against the ADR it names.
 
-    `historical` drops the comparison against the ADR's current rev, and drops nothing else: a
-    changelog entry may name a rev that has moved on, but not an ADR that does not exist and not a
-    citation carrying no rev at all.
+    `historical` drops the comparison against the ADR's current rev, and drops nothing else: a changelog entry may
+    name a rev that has moved on, but not an ADR that does not exist and not a citation carrying no rev at all.
 
-    A citation of a colliding number is left unjudged, and the run fails on the collision itself.
-    Judging it reports a rev disagreement the tree does not have, against a correct citation, and
-    the repair that reads as obvious — move the pin — writes a wrong rev across the tree.
+    A citation of a colliding number is left unjudged, and the run fails on the collision itself. Judging it reports
+    a rev disagreement the tree does not have, against a correct citation, and the repair that reads as obvious —
+    move the pin — writes a wrong rev across the tree.
+
+    Args:
+        revs: Each ADR's current rev, keyed by number.
+        collided: The numbers carried by more than one file.
+        where: The file the citation sits in, as reported.
+        number: The line number of the citation, as reported.
+        cited: The ADR number the citation names.
+        pinned: The rev the citation pins, if any.
+        context: The text shown in the finding.
+        historical: True for a changelog line, which is exempt from currency only.
+
+    Returns:
+        The problems found; empty when the citation holds.
     """
     if cited in collided:
         return []
@@ -407,13 +501,20 @@ def judge(revs, collided, where, number, cited, pinned, context, historical=Fals
 
 
 def main(root: Path) -> int:
+    """Check that every ADR citation pins its ADR's current rev.
+
+    Args:
+        root: The repository root; unused, since the check reads the working directory.
+
+    Returns:
+        1 if any problem was found, else 0.
+    """
     cwd = Path.cwd()
     decisions = cwd / "docs" / "decisions"
     index = decisions / "README.md"
 
     problems = [
-        f"{name}: untracked, so the citation scan cannot read it — git add or gitignore it"
-        for name in untracked(cwd)
+        f"{name}: untracked, so the citation scan cannot read it — git add or gitignore it" for name in untracked(cwd)
     ]
     revs, collided = current_revs(decisions, problems)
     judged = 0

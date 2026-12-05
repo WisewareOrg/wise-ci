@@ -1,8 +1,9 @@
-"""Specifies the model stage (check-arch/README.md § The model half): `splice`, which rewrites each
-`arch-export` marker pair of docs/ARCHITECTURE.md from the generated artifact it names, and `main`,
-which validates, regenerates `generated/` from a cleared directory, splices, then fails on any
-difference from `HEAD` under docs/architecture/ and docs/ARCHITECTURE.md. Each case's id is its row
-in the case inventory.
+"""Specifies the model stage (check-arch/README.Markdown § The model half).
+
+The stage is `splice`, which rewrites each `arch-export` marker pair of docs/ARCHITECTURE.md from the generated artifact
+it names, and `main`, which validates, regenerates `generated/` from a cleared directory, splices, then fails on any
+difference from `HEAD` under docs/architecture/ and docs/ARCHITECTURE.md. Each case's id is its row in the case
+inventory.
 
 `splice` needs no node and no git. `main` runs in-process against the real LikeC4 and git, on a
 fresh copy of the clean fixture repository (conftest.arch_baseline): a failing run leaves
@@ -14,10 +15,9 @@ import re
 import shutil
 from collections.abc import Callable
 from pathlib import Path
-from typing import NamedTuple
+from typing import NamedTuple, cast
 
 import pytest
-
 from arch_repo import ARTIFACT, DOCUMENT, GENERATED, MODEL_FILE, Workspace
 from check_arch import check_arch_model, likec4
 
@@ -29,18 +29,50 @@ B = "generated/b.mmd"
 
 
 def begin(name: str) -> str:
+    """Build a begin marker.
+
+    Args:
+        name: The artifact the marker names.
+
+    Returns:
+        The marker.
+    """
     return f"<!-- arch-export:begin {name} -->"
 
 
 def end(name: str) -> str:
+    """Build an end marker.
+
+    Args:
+        name: The artifact the marker names.
+
+    Returns:
+        The marker.
+    """
     return f"<!-- arch-export:end {name} -->"
 
 
 def region(name: str) -> str:
+    """Build an empty marker pair.
+
+    Args:
+        name: The artifact the pair names.
+
+    Returns:
+        The pair, newline-terminated.
+    """
     return f"{begin(name)}\n{end(name)}\n"
 
 
 def fenced(body: str) -> str:
+    """Wrap an artifact in the fence the splice writes.
+
+    Args:
+        body: The artifact's content.
+
+    Returns:
+        The fenced block.
+    """
     return f"\n\n```mermaid\n{body}```\n\n"
 
 
@@ -99,9 +131,7 @@ SPLICE_FAILURES = [
         "generated/dir.mmd: is not a regular file",
         id="P01 artifact is a directory",
     ),
-    pytest.param(
-        None, {}, "docs/ARCHITECTURE.md not found", id="P02 document is missing"
-    ),
+    pytest.param(None, {}, "docs/ARCHITECTURE.md not found", id="P02 document is missing"),
 ]
 
 SPLICE_PASSES = [
@@ -115,23 +145,21 @@ SPLICE_PASSES = [
     pytest.param(
         f"{region(A)}between\n{region(B)}",
         {A: "graph TB\n  A\n", B: "graph LR\n  B\n"},
-        f"{begin(A)}{fenced('graph TB\n  A\n')}{end(A)}\nbetween\n"
-        f"{begin(B)}{fenced('graph LR\n  B\n')}{end(B)}\n",
+        f"{begin(A)}{fenced('graph TB\n  A\n')}{end(A)}\nbetween\n{begin(B)}{fenced('graph LR\n  B\n')}{end(B)}\n",
         2,
         id="A10 two pairs",
     ),
     pytest.param(
         region("generated/sub/deep.mmd"),
         {"generated/sub/deep.mmd": "graph TB\n  Deep\n"},
-        f"{begin('generated/sub/deep.mmd')}{fenced('graph TB\n  Deep\n')}"
-        f"{end('generated/sub/deep.mmd')}\n",
+        f"{begin('generated/sub/deep.mmd')}{fenced('graph TB\n  Deep\n')}{end('generated/sub/deep.mmd')}\n",
         1,
         id="A11 artifact in a subdirectory",
     ),
     pytest.param(
         region(A),
         {A: 'graph TB\n  A["uses ```code``` here"]\n'},
-        f"{begin(A)}{fenced('graph TB\n  A[\"uses ```code``` here\"]\n')}{end(A)}\n",
+        f"{begin(A)}{fenced('graph TB\n  A["uses ```code``` here"]\n')}{end(A)}\n",
         1,
         id="A12 backticks mid-line close no fence",
     ),
@@ -139,6 +167,14 @@ SPLICE_PASSES = [
 
 
 class Outcome(NamedTuple):
+    """What `splice` returned and printed.
+
+    Attributes:
+        code: The return value.
+        out: The captured stdout.
+        err: The captured stderr.
+    """
+
     code: int
     out: str
     err: str
@@ -149,10 +185,23 @@ class TestSplice:
 
     @pytest.fixture(autouse=True)
     def setup(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+        """Root a workspace at the test's temporary directory.
+
+        Args:
+            tmp_path: A fresh temporary directory.
+            capsys: The pytest fixture capturing stdout and stderr.
+        """
         self.workspace = Workspace(tmp_path)
         self.capsys = capsys
 
     def arrange(self, document: str | None, artifacts: dict[str, object]) -> None:
+        """Write the document and the artifacts.
+
+        Args:
+            document: The text of docs/ARCHITECTURE.md, or None for no document.
+            artifacts: The generated artifacts to write, keyed by path under docs/architecture/; SYMLINK_OUT
+                and DIRECTORY mark a symlink and a directory.
+        """
         if document is not None:
             self.workspace.document(document)
         for name, body in artifacts.items():
@@ -162,9 +211,14 @@ class TestSplice:
             elif body is DIRECTORY:
                 self.workspace.directory(f"docs/architecture/{name}")
             else:
-                self.workspace.artifact(name, body)
+                self.workspace.artifact(name, cast(str, body))
 
     def splice(self) -> Outcome:
+        """Run `splice` and capture what it printed.
+
+        Returns:
+            The code and captured output.
+        """
         code = check_arch_model.splice(self.workspace.root)
         captured = self.capsys.readouterr()
         return Outcome(code, captured.out, captured.err)
@@ -173,6 +227,14 @@ class TestSplice:
     def test_a_defective_document_fails_with_its_message_and_is_left_untouched(
         self, document: str | None, artifacts: dict[str, object], message: str
     ):
+        """A defective document fails with its message and is left untouched.
+
+        Args:
+            document: The text of docs/ARCHITECTURE.md, or None for no document.
+            artifacts: The generated artifacts to write, keyed by path under docs/architecture/; SYMLINK_OUT
+                and DIRECTORY mark a symlink and a directory.
+            message: The failure message stderr must carry.
+        """
         self.arrange(document, artifacts)
 
         result = self.splice()
@@ -189,15 +251,24 @@ class TestSplice:
     def test_a_well_formed_document_is_rewritten_from_its_artifacts(
         self, document: str, artifacts: dict[str, object], expected: str, count: int
     ):
+        """A well formed document is rewritten from its artifacts.
+
+        Args:
+            document: The text of docs/ARCHITECTURE.md, or None for no document.
+            artifacts: The generated artifacts to write, keyed by path under docs/architecture/; SYMLINK_OUT
+                and DIRECTORY mark a symlink and a directory.
+            expected: The document after the splice.
+            count: The number of diagrams the run reports splicing.
+        """
         self.arrange(document, artifacts)
 
         result = self.splice()
 
         assert result.code == 0, f"splice returned {result.code}; stderr {result.err!r}"
         assert self.workspace.read(DOCUMENT) == expected, "the document is not the expected rewrite"
-        assert result.out == (
-            f"check-arch: Spliced {count} generated diagram(s) into docs/ARCHITECTURE.md.\n"
-        ), f"stdout {result.out!r}"
+        assert result.out == (f"check-arch: Spliced {count} generated diagram(s) into docs/ARCHITECTURE.md.\n"), (
+            f"stdout {result.out!r}"
+        )
 
     def test_second_run_is_already_current(self):
         """A13: an already-spliced document is not rewritten."""
@@ -216,15 +287,32 @@ class TestSplice:
 
 
 class IndexState(NamedTuple):
+    """The index as `git` reports it.
+
+    Attributes:
+        staged: The staged entries, from `git ls-files -s`.
+        names: The names of staged changes, from `git diff --cached --name-only`.
+    """
+
     staged: str
     names: str
 
 
 def do_nothing(workspace: Workspace) -> None:
+    """Leave the repository as it is.
+
+    Args:
+        workspace: The workspace of a built fixture repository.
+    """
     pass
 
 
 def hand_edit_the_region_uncommitted(workspace: Workspace) -> None:
+    """Edit the document's region without committing.
+
+    Args:
+        workspace: The workspace of a built fixture repository.
+    """
     text = workspace.read(DOCUMENT)
     edited = text.replace("```mermaid\n", "```mermaid\n%% hand edit\n", 1)
     assert edited != text, "the document has no mermaid fence to edit"
@@ -232,14 +320,32 @@ def hand_edit_the_region_uncommitted(workspace: Workspace) -> None:
 
 
 def remove_generated_from_the_worktree(workspace: Workspace) -> None:
+    """Delete generated/ from the worktree.
+
+    Args:
+        workspace: The workspace of a built fixture repository.
+    """
     shutil.rmtree(workspace.root / GENERATED)
 
 
 def seeded(name: str) -> Callable[[Workspace], None]:
+    """Make a preparation applying a named seed.
+
+    Args:
+        name: The seed's name.
+
+    Returns:
+        The preparation.
+    """
     return lambda workspace: workspace.seed(name)
 
 
 def remove_the_markers(workspace: Workspace) -> None:
+    """Replace the document with one that has no markers.
+
+    Args:
+        workspace: The workspace of a built fixture repository.
+    """
     workspace.document("# Architecture\n\nno markers\n")
 
 
@@ -251,23 +357,32 @@ MODEL_STAGE_PASSES = [
 
 MODEL_STAGE_FAILURES = [
     pytest.param(
-        seeded("orphan"), "out", f"diff --git a/{GENERATED}/stale.mmd b/{GENERATED}/stale.mmd",
+        seeded("orphan"),
+        "out",
+        f"diff --git a/{GENERATED}/stale.mmd b/{GENERATED}/stale.mmd",
         id="A14 orphan artifact",
     ),
     pytest.param(
-        seeded("uncommitted-artifact"), "out", f"diff --git a/{ARTIFACT} b/{ARTIFACT}",
+        seeded("uncommitted-artifact"),
+        "out",
+        f"diff --git a/{ARTIFACT} b/{ARTIFACT}",
         id="A15 artifact never committed",
     ),
     pytest.param(
-        seeded("stale-artifact"), "out", f"diff --git a/{ARTIFACT} b/{ARTIFACT}",
+        seeded("stale-artifact"),
+        "out",
+        f"diff --git a/{ARTIFACT} b/{ARTIFACT}",
         id="A16 hand-edited artifact",
     ),
     pytest.param(
-        seeded("stale-doc"), "out", f"diff --git a/{DOCUMENT} b/{DOCUMENT}",
+        seeded("stale-doc"),
+        "out",
+        f"diff --git a/{DOCUMENT} b/{DOCUMENT}",
         id="P03 hand edit inside the document's region",
     ),
     pytest.param(
-        remove_the_markers, "err",
+        remove_the_markers,
+        "err",
         "check-arch: no arch-export markers found in docs/ARCHITECTURE.md\n",
         id="P04 document without markers",
     ),
@@ -279,19 +394,33 @@ class TestModelStage:
 
     @pytest.fixture(autouse=True)
     def setup(self, repo: Workspace, capfd: pytest.CaptureFixture[str]):
+        """Bind the fixture repository and the capture fixture to the test.
+
+        Args:
+            repo: A fresh copy of the clean fixture repository.
+            capfd: The pytest fixture capturing file-descriptor output.
+        """
         self.repo = repo
         self.capfd = capfd
 
     def index_state(self) -> IndexState:
+        """Read the index.
+
+        Returns:
+            The staged entries and the staged names.
+        """
         return IndexState(
             staged=self.repo.git("ls-files", "-s"),
             names=self.repo.git("diff", "--cached", "--name-only"),
         )
 
     @pytest.mark.parametrize("prepare", MODEL_STAGE_PASSES)
-    def test_a_tree_matching_head_passes_and_leaves_the_index_as_found(
-        self, prepare: Callable[[Workspace], None]
-    ):
+    def test_a_tree_matching_head_passes_and_leaves_the_index_as_found(self, prepare: Callable[[Workspace], None]):
+        """A tree matching head passes and leaves the index as found.
+
+        Args:
+            prepare: Puts the fixture repository into the state under test.
+        """
         prepare(self.repo)
         before = self.index_state()
 
@@ -307,6 +436,13 @@ class TestModelStage:
     def test_a_defect_fails_the_stage_with_its_marker(
         self, prepare: Callable[[Workspace], None], stream: str, marker: str
     ):
+        """A defect fails the stage with its marker.
+
+        Args:
+            prepare: Puts the fixture repository into the state under test.
+            stream: Which stream carries the marker, `out` or `err`.
+            marker: The text the stream must contain.
+        """
         prepare(self.repo)
 
         code = check_arch_model.main(self.repo.root)
@@ -334,8 +470,13 @@ class TestModelStage:
         assert after == before, "validate must fail before generated/ is cleared"
 
     def test_codegen_output_ends_in_a_newline(self, tmp_path: Path):
-        """G02: the splice inserts an artifact as it is, so the pinned LikeC4's Mermaid must end in
-        a newline or the generated fence is left unclosed."""
+        """G02: the splice inserts an artifact as it is.
+
+        The pinned LikeC4's Mermaid must therefore end in a newline or the generated fence is left unclosed.
+
+        Args:
+            tmp_path: A fresh temporary directory.
+        """
         out = tmp_path / "mermaid"
 
         likec4.run("codegen", "mermaid", str(self.repo.root / "docs/architecture/model"), "-o", str(out))

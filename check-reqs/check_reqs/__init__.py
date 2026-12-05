@@ -1,7 +1,8 @@
-"""Runs the requirements-tree gate: check_skip_marker, check_unreviewed, check_suspect_links,
-doorstop, then check_method_consistency, check_text_citations, check_headers, check_citations,
-and report_proposed, in that fixed order, every stage every run. A `check-reqs: <stage>` header
-precedes each stage's own output; a stage whose precondition failed prints `not judged —
+"""Runs the requirements-tree gate, every stage every run, in a fixed order.
+
+The stages are check_skip_marker, check_unreviewed, check_suspect_links, doorstop, then
+check_method_consistency, check_text_citations, check_headers, check_citations, and report_proposed. A
+`check-reqs: <stage>` header precedes each stage's own output; a stage whose precondition failed prints `not judged —
 <reason>` instead of running it. Exits 1 if any stage failed or was not judged.
 
 Three preconditions, checked in this order when more than one could apply to a stage: `doorstop`
@@ -28,8 +29,16 @@ from . import (
 
 
 def _run_doorstop(root: Path) -> int:
-    """Runs `doorstop --error-all --no-reformat` beside the running interpreter, working
-    directory unchanged, its output passed through."""
+    """Run `doorstop --error-all --no-reformat` beside the running interpreter.
+
+    The working directory is unchanged and doorstop's output is passed through.
+
+    Args:
+        root: The requirements root; unused, since doorstop runs against the working directory.
+
+    Returns:
+        Doorstop's exit status.
+    """
     doorstop = Path(sys.executable).with_name("doorstop")
     return subprocess.run([str(doorstop), "--error-all", "--no-reformat"]).returncode
 
@@ -52,6 +61,11 @@ _TREE_GATED = ("check_suspect_links", "check_text_citations", "check_headers", "
 
 
 def main() -> int:
+    """Run every stage under its header.
+
+    Returns:
+        1 if any stage failed or was not judged, else 0.
+    """
     parser = argparse.ArgumentParser(prog="check-reqs")
     parser.add_argument(
         "--root",

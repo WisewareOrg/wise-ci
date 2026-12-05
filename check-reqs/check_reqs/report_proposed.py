@@ -5,7 +5,6 @@ to the document's own `attributes.defaults.status` where an item carries none, a
 status outside `proposed` | `accepted`.
 """
 
-import sys
 from pathlib import Path
 
 import yaml
@@ -17,7 +16,14 @@ TIER_ORDER = ("SYS", "SRS", "TST")
 
 
 def _load(root: Path):
-    """Item statuses per document prefix, read from each document's own `.doorstop.yml`."""
+    """Read item statuses per document prefix from each document's own `.doorstop.yml`.
+
+    Args:
+        root: The directory holding the documents.
+
+    Returns:
+        Each prefix's item total, proposed items and items with a status outside the known two.
+    """
     tiers = {}
     for config in sorted(root.rglob(".doorstop.yml")):
         document = config.parent
@@ -41,6 +47,14 @@ def _load(root: Path):
 
 
 def main(root: Path) -> int:
+    """Print the proposed backlog.
+
+    Args:
+        root: The directory holding the documents.
+
+    Returns:
+        0, always.
+    """
     tiers = _load(root)
     ordered = [p for p in TIER_ORDER if p in tiers] + sorted(set(tiers) - set(TIER_ORDER))
 
