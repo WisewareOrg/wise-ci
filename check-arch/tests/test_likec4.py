@@ -194,9 +194,10 @@ class TestRunner:
         valid = likec4.validate(model)
 
         captured = capfd.readouterr()
-        lines = plain(captured.out + captured.err).splitlines()
+        line = "check-arch: the model does not validate (likec4 exit "
         assert valid is False, "a model with a syntax error validated"
-        assert "check-arch: the model does not validate (likec4 exit 1)" in lines, lines
+        assert line + "1)" in plain(captured.err).splitlines(), captured.err
+        assert line not in plain(captured.out), f"the line went to stdout: {captured.out!r}"
 
     def test_version_prints_exactly_the_pinned_version(self):
         result = self.sandbox.run_likec4("--version")
