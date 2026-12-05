@@ -3,6 +3,7 @@
 The README's § The model half states the steps.
 """
 
+import contextlib
 import os
 import re
 import shutil
@@ -17,6 +18,14 @@ _FENCE = re.compile(r"^\s*```", re.MULTILINE)
 
 
 def _fail(message: str) -> int:
+    """Print a `check-arch:` failure message to stderr.
+
+    Args:
+        message: The failure message.
+
+    Returns:
+        1, the failing exit status.
+    """
     print(f"check-arch: {message}", file=sys.stderr)
     return 1
 
@@ -78,15 +87,21 @@ def splice(root: Path) -> int:
 
 
 def main(root: Path) -> int:
-    """Run the model stage over the repository at `root`; return 0 when it passes, else 1."""
+    """Run the model stage over the repository at `root`.
+
+    Args:
+        root: The repository root.
+
+    Returns:
+        0 when the model validates, the generated diagrams are spliced, and `git diff` against `HEAD` is empty;
+        else 1.
+    """
     model = root / "docs" / "architecture" / "model"
     generated = root / "docs" / "architecture" / "generated"
     if not validate(model):
         return 1
-    try:
+    with contextlib.suppress(FileNotFoundError):
         shutil.rmtree(generated)
-    except FileNotFoundError:
-        pass
     run("codegen", "mermaid", str(model), "-o", str(generated))
     if splice(root) != 0:
         return 1

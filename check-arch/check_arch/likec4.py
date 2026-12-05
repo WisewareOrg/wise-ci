@@ -1,5 +1,6 @@
-"""The pinned LikeC4 CLI: installs it from the frozen lock into a per-user cache on first use, runs
-it, and exposes it as the `likec4` console script, which replaces itself with the cached CLI.
+"""The pinned LikeC4 CLI, installed from the frozen lock into a per-user cache on first use.
+
+This module runs it, and exposes it as the `likec4` console script, which replaces itself with the cached CLI.
 """
 
 import hashlib
@@ -23,7 +24,11 @@ ENV_KEYS = frozenset({"PATH", "HOME"})
 
 
 def child_env() -> dict[str, str]:
-    """Return the caller's environment restricted to `ENV_KEYS`."""
+    """Restrict the caller's environment to `ENV_KEYS`.
+
+    Returns:
+        The environment passed to `npm` and LikeC4.
+    """
     return {key: os.environ[key] for key in ENV_KEYS if key in os.environ}
 
 
@@ -32,6 +37,9 @@ def cache_key(lock: bytes) -> str:
 
     Args:
         lock: The bytes of `package-lock.json`.
+
+    Returns:
+        The directory name.
     """
     return f"{hashlib.sha256(lock).hexdigest()}-{sys.platform}-{platform.machine()}"
 
@@ -41,6 +49,9 @@ def cache_base(environ: Mapping[str, str]) -> Path:
 
     Args:
         environ: The environment; `XDG_CACHE_HOME` wins when set and non-empty, else `HOME`.
+
+    Returns:
+        The cache base directory.
     """
     xdg = environ.get("XDG_CACHE_HOME")
     root = Path(xdg) if xdg else Path(environ["HOME"]) / ".cache"
@@ -51,6 +62,9 @@ def ensure_installed() -> Path:
     """Install the pinned LikeC4 on a cache miss and return its cached binary.
 
     Exits with a message when node or npm is missing, or when `npm ci` fails.
+
+    Returns:
+        The path of the cached LikeC4 binary.
     """
     for tool in ("node", "npm"):
         if shutil.which(tool) is None:
@@ -87,6 +101,9 @@ def validate(model: Path) -> bool:
 
     Args:
         model: The model directory.
+
+    Returns:
+        True when `likec4 validate` exited 0.
     """
     result = subprocess.run([str(ensure_installed()), "validate", str(model)], env=child_env())
     if result.returncode != 0:

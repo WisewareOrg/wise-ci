@@ -1,12 +1,12 @@
-"""Specifies check_arch.likec4, the pinned LikeC4 runner, and the `likec4` passthrough console script
-(check-arch/README.md). Each case's id is its row in the case inventory.
+"""Specifies check_arch.likec4, the pinned LikeC4 runner, and the `likec4` passthrough console script.
+
+See check-arch/README.md. Each case's id is its row in the case inventory.
 
 `cache_key` and `cache_base` are pure and need no foreign tool. Every other case runs the real npm
 and the real LikeC4 under the sandbox (arch_repo.Sandbox), in-process or through the installed
 console script; LikeC4 is installed through it once per session (conftest.py).
 """
 
-import hashlib
 import json
 import platform
 import re
@@ -15,9 +15,9 @@ import subprocess
 import sys
 import zipfile
 from pathlib import Path
+from types import FunctionType
 
 import pytest
-
 from arch_repo import Sandbox, plain
 from check_arch import likec4
 
@@ -106,8 +106,17 @@ VALIDATE = [
 
 
 def is_help_page_of(subcommand: str, text: str) -> bool:
-    """True when `text` is the help page of `subcommand`: its own usage line, at column 0. The
-    top-level help lists `  likec4 start [path]` indented, which this does not match."""
+    """True when `text` is the help page of `subcommand`: its own usage line, at column 0.
+
+    The top-level help lists ` likec4 start [path]` indented, which this does not match.
+
+    Args:
+        subcommand: The `likec4` subcommand.
+        text: The file's text.
+
+    Returns:
+        True when the text opens with the subcommand's own usage line.
+    """
     usage = rf"^likec4 {re.escape(subcommand)} \[path\]"
     return re.search(usage, plain(text), re.MULTILINE) is not None
 
@@ -124,7 +133,12 @@ HELP_PAGES = [
 ]
 
 
-def drive_validate(test) -> None:
+def drive_validate(test: "TestChildEnvironment") -> None:
+    """Run `likec4.validate` in-process under the spy PATH.
+
+    Args:
+        test: The test instance whose fixtures the driver uses.
+    """
     test.monkeypatch.setenv("PATH", test.spy.path)
     model = test.tmp_path / "model"
     model.mkdir()
@@ -132,16 +146,31 @@ def drive_validate(test) -> None:
     likec4.validate(model)
 
 
-def drive_run(test) -> None:
+def drive_run(test: "TestChildEnvironment") -> None:
+    """Run `likec4.run` in-process under the spy PATH.
+
+    Args:
+        test: The test instance whose fixtures the driver uses.
+    """
     test.monkeypatch.setenv("PATH", test.spy.path)
     likec4.run("--version")
 
 
-def drive_passthrough(test) -> None:
+def drive_passthrough(test: "TestChildEnvironment") -> None:
+    """Run the `likec4` console script under the spy PATH.
+
+    Args:
+        test: The test instance whose fixtures the driver uses.
+    """
     test.sandbox.run_likec4("--version", PATH=test.spy.path)
 
 
-def drive_npm_ci(test) -> None:
+def drive_npm_ci(test: "TestChildEnvironment") -> None:
+    """Run the console script on a cold cache with an offline HOME, so `npm ci` runs and fails.
+
+    Args:
+        test: The test instance whose fixtures the driver uses.
+    """
     # The offline install fails; the npm wrapper's record is the measurement, not that result.
     test.sandbox.run_likec4(
         "--version",
@@ -160,13 +189,24 @@ CHILD_ENV = [
 
 
 class EnvSpy:
-    """Recording `node` and `npm` wrappers in `directory`, first on `path`, over the real tools
-    found on `real_path`. Each wrapper appends the names of the environment variables it was exec'd
-    with (read from `/proc/<pid>/environ`, so the shell adds none) to a log, then execs the tool."""
+    """Recording `node` and `npm` wrappers, in `directory`, first on `path`, over the real tools on `real_path`.
+
+    Each wrapper appends the names of the environment variables it was exec'd with (read from `/proc/<pid>/environ`,
+    so the shell adds none) to a log, then execs the tool.
+
+    Attributes:
+        TOOLS: The names of the wrapped tools.
+    """
 
     TOOLS = ("node", "npm")
 
     def __init__(self, directory: Path, real_path: str):
+        """Write the wrappers into `directory` and prepend it to the PATH.
+
+        Args:
+            directory: The directory to build the repository in.
+            real_path: The real PATH the wrappers run the tools from.
+        """
         bash = shutil.which("bash")
         assert bash, "bash must be on the real PATH"
         directory.mkdir(parents=True)
@@ -180,17 +220,39 @@ class EnvSpy:
             wrapper.chmod(0o755)
 
     def _log(self, tool: str) -> Path:
+        """The log file of a wrapped tool.
+
+        Args:
+            tool: The tool whose invocations are read.
+
+        Returns:
+            The log's path.
+        """
         return self.directory / f"{tool}.log"
 
     def records(self, tool: str) -> list[frozenset[str]]:
-        """One frozenset of variable names per invocation of `tool`."""
+        """One frozenset of variable names per invocation of `tool`.
+
+        Args:
+            tool: The tool whose invocations are read.
+
+        Returns:
+            The records, one per invocation.
+        """
         log = self._log(tool)
         lines = log.read_text().splitlines() if log.exists() else []
         return [frozenset(line.split()) for line in lines]
 
 
 def offline_home(tmp_path: Path) -> Path:
-    """A HOME whose `.npmrc` sets `offline=true` and an empty npm cache, so no install can succeed."""
+    """A HOME whose `.npmrc` sets `offline=true` and an empty npm cache, so no install can succeed.
+
+    Args:
+        tmp_path: A fresh temporary directory.
+
+    Returns:
+        The HOME directory.
+    """
     home = tmp_path / "offline-home"
     home.mkdir()
     (home / ".npmrc").write_text(f"offline=true\ncache={tmp_path / 'empty-npm-cache'}\n")
@@ -198,6 +260,11 @@ def offline_home(tmp_path: Path) -> Path:
 
 
 def pinned_version() -> str:
+    """Read the LikeC4 version pinned in `package.json`.
+
+    Returns:
+        The pinned version.
+    """
     manifest = json.loads((likec4.PACKAGE_DIR / "package.json").read_text())
     return manifest["dependencies"]["likec4"]
 
@@ -206,6 +273,13 @@ def pinned_version() -> str:
 def test_cache_key_is_the_sha256_of_the_lock_then_platform_and_machine(
     lock: bytes, expected: str, monkeypatch: pytest.MonkeyPatch
 ):
+    """Cache key is the sha256 of the lock then platform and machine.
+
+    Args:
+        lock: The bytes of `package-lock.json`.
+        expected: The expected result.
+        monkeypatch: The pytest monkeypatch fixture.
+    """
     monkeypatch.setattr(sys, "platform", "plan9")
     monkeypatch.setattr(platform, "machine", lambda: "zz9")
 
@@ -216,6 +290,12 @@ def test_cache_key_is_the_sha256_of_the_lock_then_platform_and_machine(
 
 @pytest.mark.parametrize(("environ", "expected"), CACHE_BASES)
 def test_cache_base_follows_xdg_cache_home_else_home(environ: dict[str, str], expected: Path):
+    """Cache base follows xdg cache home else home.
+
+    Args:
+        environ: The environment passed to `cache_base`.
+        expected: The expected result.
+    """
     base = likec4.cache_base(environ)
 
     assert base == expected, f"cache_base({environ!r}) was {base}, expected {expected}"
@@ -226,19 +306,40 @@ class TestRunner:
 
     @pytest.fixture(autouse=True)
     def setup(self, sandbox: Sandbox, tmp_path: Path):
+        """Bind the sandbox and an offline HOME to the test.
+
+        Args:
+            sandbox: The sandbox the real LikeC4 runs under.
+            tmp_path: A fresh temporary directory.
+        """
         self.sandbox = sandbox
         self.tmp_path = tmp_path
         self.offline = {"HOME": str(offline_home(tmp_path))}
 
     def write_model(self, name: str, text: str) -> Path:
-        """Write `<name>/<name>.likec4` and return its directory."""
+        """Write `<name>/<name>.likec4` and return its directory.
+
+        Args:
+            name: The artifact's name.
+            text: The file's text.
+
+        Returns:
+            The model's directory.
+        """
         directory = self.tmp_path / name
         directory.mkdir()
         (directory / f"{name}.likec4").write_text(text)
         return directory
 
     def path_with(self, tools: tuple[str, ...]) -> str:
-        """A PATH directory holding only the named real tools."""
+        """A PATH directory holding only the named real tools.
+
+        Args:
+            tools: The names of the real tools to link into the directory.
+
+        Returns:
+            The directory's path, for use as PATH.
+        """
         directory = self.tmp_path / "bin"
         directory.mkdir()
         for tool in tools:
@@ -248,6 +349,14 @@ class TestRunner:
         return str(directory)
 
     def entries(self, cache: Path) -> list[Path]:
+        """List the cached installs.
+
+        Args:
+            cache: The cache directory.
+
+        Returns:
+            The entries under the cache base, sorted.
+        """
         base = likec4.cache_base({"XDG_CACHE_HOME": str(cache)})
         return sorted(base.iterdir()) if base.exists() else []
 
@@ -255,6 +364,12 @@ class TestRunner:
     def test_a_missing_tool_on_a_cold_cache_exits_with_the_message_and_installs_nothing(
         self, present: tuple[str, ...], message: str
     ):
+        """A missing tool on a cold cache exits with the message and installs nothing.
+
+        Args:
+            present: The tools present on the PATH.
+            message: The commit message.
+        """
         cold_cache = self.tmp_path / "cache"
 
         result = self.sandbox.run_likec4("--version", PATH=self.path_with(present), XDG_CACHE_HOME=str(cold_cache))
@@ -266,11 +381,10 @@ class TestRunner:
         )
 
     def test_a_cache_hit_installs_nothing_and_prints_the_pinned_version(self):
-        """P35: under `offline=true` and an empty npm cache no install can succeed, so success is
-        the cache hit."""
+        """P35: under `offline=true` and an empty npm cache no install can succeed, so success is the cache hit."""
         before = self.entries(self.sandbox.cache)
 
-        result = self.sandbox.run_likec4("--version", XDG_CACHE_HOME=str(self.sandbox.cache), **self.offline)
+        result = self.sandbox.run_likec4("--version", XDG_CACHE_HOME=str(self.sandbox.cache), HOME=self.offline["HOME"])
 
         assert result.returncode == 0, f"exit {result.returncode}; stderr {result.stderr!r}"
         assert plain(result.stdout).strip() == pinned_version(), (
@@ -279,12 +393,12 @@ class TestRunner:
         assert self.entries(self.sandbox.cache) == before, "the run changed the cache entries"
 
     def test_a_failed_npm_ci_exits_with_the_message_and_leaves_nothing(self):
-        """P36"""
+        """P36."""
         cache = self.tmp_path / "cache"
         base = likec4.cache_base({"XDG_CACHE_HOME": str(cache)})
         final = base / likec4.cache_key((likec4.PACKAGE_DIR / "package-lock.json").read_bytes())
 
-        result = self.sandbox.run_likec4("--version", XDG_CACHE_HOME=str(cache), **self.offline)
+        result = self.sandbox.run_likec4("--version", XDG_CACHE_HOME=str(cache), HOME=self.offline["HOME"])
 
         expected = (
             r"^check-arch: npm ci failed \(exit \d+\) installing LikeC4 into "
@@ -306,6 +420,14 @@ class TestRunner:
         stderr_line: str | None,
         capfd: pytest.CaptureFixture[str],
     ):
+        """Validate reports whether the model passed.
+
+        Args:
+            model_text: The model's text.
+            expected: The expected result.
+            stderr_line: The line stderr must carry, if any.
+            capfd: The pytest fixture capturing file-descriptor output.
+        """
         model = self.write_model("model", model_text)
 
         valid = likec4.validate(model)
@@ -319,7 +441,7 @@ class TestRunner:
         assert "does not validate" not in plain(captured.out), f"the line went to stdout: {captured.out!r}"
 
     def test_export_json_writes_the_outfile_in_the_callers_working_directory(self):
-        """P39"""
+        """P39."""
         self.write_model("model", GOOD_MODEL)
 
         result = self.sandbox.run_likec4("export", "json", "model", "-o", "out.json", cwd=self.tmp_path)
@@ -329,7 +451,7 @@ class TestRunner:
         assert "a" in elements, f"elements {list(elements)} lack 'a'"
 
     def test_validate_of_a_bad_model_exits_1_and_the_diagnostic_names_the_file(self):
-        """P40"""
+        """P40."""
         self.write_model("bad", BAD_MODEL)
 
         result = self.sandbox.run_likec4("validate", "bad", cwd=self.tmp_path)
@@ -342,6 +464,13 @@ class TestRunner:
     def test_the_pinned_cli_offers_the_subcommands_consumers_run(
         self, invocation: tuple[str, ...], page_of: str, is_page: bool
     ):
+        """The pinned cli offers the subcommands consumers run.
+
+        Args:
+            invocation: The arguments passed to `likec4`.
+            page_of: The subcommand whose help page is looked for.
+            is_page: Whether the output is expected to be that help page.
+        """
         result = self.sandbox.run_likec4(*invocation)
 
         found = is_help_page_of(page_of, result.stdout + result.stderr)
@@ -351,11 +480,21 @@ class TestRunner:
 
 
 class TestChildEnvironment:
-    """The environment each child process of the runner receives, recorded by `node` and `npm`
-    wrappers first on the PATH. The caller's `GITHUB_TOKEN` and a sentinel never reach it."""
+    """The environment each child process of the runner receives.
+
+    Recorded by `node` and `npm` wrappers first on the PATH. The caller's `GITHUB_TOKEN` and a sentinel never reach
+    it.
+    """
 
     @pytest.fixture(autouse=True)
     def setup(self, sandbox: Sandbox, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+        """Bind the sandbox and an environment spy to the test.
+
+        Args:
+            sandbox: The sandbox the real LikeC4 runs under.
+            tmp_path: A fresh temporary directory.
+            monkeypatch: The pytest monkeypatch fixture.
+        """
         self.sandbox = sandbox
         self.tmp_path = tmp_path
         self.monkeypatch = monkeypatch
@@ -363,7 +502,16 @@ class TestChildEnvironment:
 
     @pytest.mark.usefixtures("in_sandbox")
     @pytest.mark.parametrize(("drive", "tool", "injected"), CHILD_ENV)
-    def test_each_child_process_gets_only_the_allowlisted_keys(self, drive, tool: str, injected: frozenset[str]):
+    def test_each_child_process_gets_only_the_allowlisted_keys(
+        self, drive: FunctionType, tool: str, injected: frozenset[str]
+    ):
+        """Each child process gets only the allowlisted keys.
+
+        Args:
+            drive: The function that runs the code under test.
+            tool: The tool whose invocations are read.
+            injected: The variable names the environment spy records beyond the allowlist.
+        """
         for key, value in SECRETS.items():
             self.monkeypatch.setenv(key, value)
 
@@ -377,8 +525,11 @@ class TestChildEnvironment:
 
 
 def test_the_wheel_carries_the_lock(tmp_path: Path):
-    """P44: the runner installs LikeC4 from `package.json` and its lock, which the wheel must
-    carry."""
+    """P44: the runner installs LikeC4 from `package.json` and its lock, which the wheel must carry.
+
+    Args:
+        tmp_path: A fresh temporary directory.
+    """
     result = subprocess.run(
         ["uv", "build", "--wheel", "--out-dir", str(tmp_path), str(CHECK_ARCH)],
         capture_output=True,
