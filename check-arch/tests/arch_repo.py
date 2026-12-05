@@ -1,10 +1,12 @@
-"""Builds the git repositories check-arch's model-half tests and workflow jobs run against.
+"""Builds the git repositories the check-arch tests and workflow jobs run against, for both stages.
 
 `GIT_ENV` shuts the machine's own git configuration out and fixes an identity (docs/TESTING.md
 "Real dependencies where possible"); `git(root, *args)` runs git with it.
 
-`MINIMAL_MODEL` is a two-element LikeC4 model with one view, `index`; `ARCHITECTURE` is a
-`docs/ARCHITECTURE.md` with one marker pair naming that view's artifact, `generated/index.mmd`.
+`MINIMAL_MODEL` is a two-element LikeC4 model with one view, `index`, and two declared tags: one
+applied to the first element and one to the relationship, each naming an item `write_tree` writes
+(a clean trace run needs both); `ARCHITECTURE` is a `docs/ARCHITECTURE.md` with one marker pair
+naming that view's artifact, `generated/index.mmd`.
 
 `make_repo(directory, seeds=())` runs `git init` at `directory`, writes the model and the document,
 commits those sources so `HEAD` exists, runs the model stage once and ignores its result (it
@@ -14,8 +16,6 @@ the pinned LikeC4 writes it, so a LikeC4 bump moves the baseline with it.
 
 `write_item(root, tier, uid, status="accepted", active=True, **extra)` writes one requirement item
 under `docs/requirements/<tier>/`; `make_repo` builds the minimal tree with it (`write_tree`).
-
-`TRACE_TAG` is the identifier the `trace` seed tags with.
 
 `SEEDS` maps each defect's name to a function over a built repository's root; each seed commits its
 defect, so the stage's own rewrite of `generated/` and the document cannot undo it, and raises when
@@ -150,22 +150,17 @@ def _stale_doc(root: Path) -> None:
     _commit(root, "stale document")
 
 
-# The identifier the `trace` seed tags with; it names no item in the requirements tree. The workflow
-# reads it from here, so no tracked YAML or JSON spells a requirement-shaped identifier.
-TRACE_TAG = "SYS999"
-
-
-# A committed tag, TRACE_TAG, declared and applied, that names no item in the requirements tree.
+# A committed tag, SYS999, declared and applied, that names no item in the requirements tree.
 def _trace(root: Path) -> None:
     model = root / MODEL_FILE
     text = model.read_text()
-    edited = text.replace("  tag SRS001\n", f"  tag SRS001\n  tag {TRACE_TAG}\n").replace(
-        "b = system 'B'\n", "b = system 'B' {\n    #" + TRACE_TAG + "\n  }\n"
+    edited = text.replace("  tag SRS001\n", "  tag SRS001\n  tag SYS999\n").replace(
+        "b = system 'B'\n", "b = system 'B' {\n    #SYS999\n  }\n"
     )
-    assert edited.count(TRACE_TAG) == 2, "trace found nowhere to put the tag"
+    assert edited.count("SYS999") == 2, "trace found nowhere to put the tag"
     model.write_text(edited)
     _commit(root, "tag naming no item")
-    assert f"#{TRACE_TAG}" in git(root, "show", f"HEAD:{MODEL_FILE}"), "trace did not land"
+    assert "#SYS999" in git(root, "show", f"HEAD:{MODEL_FILE}"), "trace did not land"
 
 
 SEEDS: dict[str, Callable[[Path], None]] = {
