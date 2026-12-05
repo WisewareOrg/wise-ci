@@ -27,9 +27,7 @@ STRUCTURED = ("*.yaml", "*.yml", "*.json")
 def in_git_working_copy() -> bool:
     """True when the working directory is inside a git working copy -- the precondition this
     stage's own `git ls-files` calls need before they can run without crashing."""
-    result = subprocess.run(
-        ["git", "rev-parse", "--is-inside-work-tree"], capture_output=True, text=True
-    )
+    result = subprocess.run(["git", "rev-parse", "--is-inside-work-tree"], capture_output=True, text=True)
     return result.returncode == 0 and result.stdout.strip() == "true"
 
 
@@ -74,10 +72,7 @@ def markdown_sources():
 
 def structured_names(excluded, untracked=False):
     """Tracked (or untracked) YAML and JSON files, less the requirements tree's own."""
-    return [
-        name for name in listed(*STRUCTURED, untracked=untracked)
-        if name not in excluded
-    ]
+    return [name for name in listed(*STRUCTURED, untracked=untracked) if name not in excluded]
 
 
 def blank_fences(text):
@@ -158,9 +153,7 @@ def check(source, text, item_headers, base=1):
         uid = match.group()
         line = base + text.count("\n", 0, match.start())
         if uid != uid.upper():
-            problems.append(
-                f"{source}:{line}  {uid}  is not uppercase — an identifier is cited as {uid.upper()}"
-            )
+            problems.append(f"{source}:{line}  {uid}  is not uppercase — an identifier is cited as {uid.upper()}")
             continue
         if uid not in item_headers:
             problems.append(f"{source}:{line}  {uid}  names no item in the requirements tree")

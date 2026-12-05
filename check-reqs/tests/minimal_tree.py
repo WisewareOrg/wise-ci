@@ -79,13 +79,9 @@ def init_repo(directory: Path) -> Path:
 
 
 def _run(directory: Path, *args: str) -> None:
-    result = subprocess.run(
-        [str(DOORSTOP), *args], cwd=directory, capture_output=True, text=True
-    )
+    result = subprocess.run([str(DOORSTOP), *args], cwd=directory, capture_output=True, text=True)
     if result.returncode != 0:
-        raise RuntimeError(
-            f"doorstop {' '.join(args)} in {directory} failed:\n{result.stdout}{result.stderr}"
-        )
+        raise RuntimeError(f"doorstop {' '.join(args)} in {directory} failed:\n{result.stdout}{result.stderr}")
 
 
 def add_document(directory: Path, relpath: str, prefix: str, *, parent: str | None = None) -> Path:
