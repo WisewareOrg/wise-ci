@@ -106,6 +106,6 @@ source.
 `pr-title/tests` run the real commitlint: `npm --prefix pr-title ci --ignore-scripts` installs it
 and must run before `just test pr-title`.
 
-`check-arch/tests` run the real LikeC4, which the runner installs on first use: they need `node`,
-`npm` and `git` on `PATH`, and the npm registry at a session's first install. The wheel-packaging test runs `uv build`, which
-fetches its build backend from the Python package index.
+`check-arch/tests` run the real LikeC4, which the runner installs on first use: they need `node` and
+`npm` on `PATH`, and the npm registry at a session's first install. The wheel-packaging test runs
+`uv build`, which fetches its build backend from the Python package index.
