@@ -88,7 +88,7 @@ def fail(problems: list[str]):
     """Print the problems to stderr.
 
     Args:
-        problems: The problem lines collected so far; findings are appended to it.
+        problems: The problem lines to print.
 
     Returns:
         1, the failing exit status.

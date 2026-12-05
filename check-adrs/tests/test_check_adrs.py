@@ -53,11 +53,11 @@ def _cite(number: str, rev: int | None = None) -> str:
     """A prose citation, built from parts so this source never spells one literally.
 
     Args:
-        number: The ADR number, or the line number for a finding.
+        number: The ADR number.
         rev: The rev.
 
     Returns:
-        The text.
+        The citation text.
     """
     return f"{ADR} {number}" if rev is None else f"{ADR} {number} rev {rev}"
 
@@ -66,7 +66,7 @@ def _link(number: str, rev: int | None, target: str) -> str:
     """A markdown link to an ADR file, titled with a citation.
 
     Args:
-        number: The ADR number, or the line number for a finding.
+        number: The ADR number.
         rev: The rev.
         target: The link target.
 
@@ -91,7 +91,7 @@ def _adr_text(
     """The text of one ADR file.
 
     Args:
-        number: The ADR number, or the line number for a finding.
+        number: The ADR number.
         rev: The rev.
         title_number: The number the title carries; the ADR's own when None.
         changelog: The revs the Revisions section declares; one per rev when None.
@@ -133,7 +133,7 @@ def _row(number: str, rev: int | str, target: str) -> str:
     """One index table row.
 
     Args:
-        number: The ADR number, or the line number for a finding.
+        number: The ADR number.
         rev: The rev.
         target: The link target.
 
@@ -280,26 +280,26 @@ def _bare_origin(tmp_path: Path, branch: str = "main") -> Path:
 
 
 def _url(path: Path) -> str:
-    """Url.
+    """Build the `file://` URL of a local repository.
 
     Args:
-        path: The file being read.
+        path: The repository's path.
 
     Returns:
-        The text.
+        The `file://` URL of that path.
     """
     return f"file://{path}"
 
 
 def _git_ok(cwd: Path, *args: str) -> str:
-    """Git ok.
+    """Run a git command in a directory, asserting that it succeeds.
 
     Args:
         cwd: The directory the command runs in.
         *args: The arguments passed to the command.
 
     Returns:
-        The text.
+        The command's stdout, stripped.
     """
     result = _git(cwd, *args)
     assert result.returncode == 0, result.stderr
@@ -422,7 +422,7 @@ def _stage_header(stage: str) -> str:
         stage: The stage's name.
 
     Returns:
-        The text.
+        The header line.
     """
     return f"check-adrs: {stage}"
 
@@ -509,7 +509,7 @@ def _with_adr(number: str, filename: str, rev: int = 1) -> dict[str, str | None]
     """BASE_FILES' two ADRs plus a third, indexed, at `rev`.
 
     Args:
-        number: The ADR number, or the line number for a finding.
+        number: The ADR number.
         filename: The ADR's filename.
         rev: The rev.
 
@@ -547,7 +547,7 @@ def _passes_reading(n: int) -> Callable:
     """
 
     def check(result: subprocess.CompletedProcess) -> None:
-        """Check.
+        """Assert the run passed and its success line counts `n` default-branch ADRs.
 
         Args:
             result: The completed check run.
@@ -589,7 +589,7 @@ def _release_fails(*problems: str) -> Callable:
     """Only the release stage fails, with exactly these indented lines under its count header.
 
     Args:
-        *problems: The problem lines collected so far; findings are appended to it.
+        *problems: The indented finding lines the release stage must print.
 
     Returns:
         The check to apply to a completed run.
@@ -599,7 +599,7 @@ def _release_fails(*problems: str) -> Callable:
     )
 
     def check(result: subprocess.CompletedProcess) -> None:
-        """Check.
+        """Assert the release stage failed alone, with the other stages' verdicts intact.
 
         Args:
             result: The completed check run.
@@ -626,7 +626,7 @@ def _revs_fails_and_release_is_silent(revs_problem: str) -> Callable:
     at_revs = _must_fail_at("check_adr_revs", has=revs_problem)
 
     def check(result: subprocess.CompletedProcess) -> None:
-        """Check.
+        """Assert the revs stage failed and the release stage did not judge that ADR.
 
         Args:
             result: The completed check run.

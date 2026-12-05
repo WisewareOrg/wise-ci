@@ -17,7 +17,7 @@ STAGES = (
 
 
 def main() -> int:
-    """Main.
+    """Run every stage under its `check-adrs: <stage>` header.
 
     Returns:
         1 if any stage failed, else 0.
