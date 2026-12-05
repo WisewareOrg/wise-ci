@@ -82,7 +82,10 @@ def validate(model: Path) -> bool:
     """
     result = subprocess.run([str(ensure_installed()), "validate", str(model)])
     if result.returncode != 0:
-        print(f"check-arch: the model does not validate (likec4 exit {result.returncode})")
+        print(
+            f"check-arch: the model does not validate (likec4 exit {result.returncode})",
+            file=sys.stderr,
+        )
         return False
     return True
 
