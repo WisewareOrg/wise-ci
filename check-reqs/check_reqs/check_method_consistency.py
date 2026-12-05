@@ -64,8 +64,9 @@ def main(root: Path) -> int:
             if tier:
                 print(f"  {prefix} ({len(tier)}): {' '.join(tier)}", file=sys.stderr)
         print(
-            "\nEvery item states what its verification settles and what it does not: below `test`,"
-            "\nwhat blocks a mechanical check; at `test`, what the check leaves unproven"
+            "\nEvery item argues why it is verified the way it is: why this method, and why that"
+            "\nmethod is sound for this item (below `test`, what blocks a mechanical check). What"
+            "\nits verification leaves unproven belongs in `rationale`, not here"
             "\n(check-reqs/README.md § check_method_consistency).",
             file=sys.stderr,
         )
