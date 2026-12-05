@@ -47,3 +47,12 @@ fail_under = 100
 # Lets each check job's save record that check's unexecuted files, including folders with no
 # __init__.py, at 0%.
 include_namespace_packages = true
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "D", "D417"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
