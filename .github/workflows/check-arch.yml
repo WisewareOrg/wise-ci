@@ -49,3 +49,95 @@ jobs:
           path: .coverage.*
           include-hidden-files: true
           if-no-files-found: error
+
+  # check-arch run over a clean fixture repository generated at job time, not over wise-ci's own
+  # tree (docs/TESTING.md § In CI; docs/CI.md § check-arch). wise-ci is checked out below the
+  # workspace root so the fixture can be the workspace root, which is where an action runs.
+  self-check:
+    name: self-check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: wise-ci
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.14.0
+          package-manager-cache: false
+
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          version: "0.13.12"
+
+      - name: Build the clean fixture
+        run: |
+          git init -q
+          echo wise-ci/ >> .git/info/exclude
+          uv run --locked --project wise-ci --package check-arch python -c "
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, 'wise-ci/check-arch/tests')
+          import arch_repo
+          arch_repo.make_repo(Path('.'))
+          "
+
+      - uses: ./wise-ci/check-arch
+
+  # docs/TESTING.md § The action: the fixture carries a stale generated artifact, so the action
+  # must fail and the artifact's diff must be in the console script's output.
+  expected-failure:
+    name: expected-failure
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: wise-ci
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.14.0
+          package-manager-cache: false
+
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          version: "0.13.12"
+
+      - name: Build the fixture with a stale generated artifact
+        run: |
+          git init -q
+          echo wise-ci/ >> .git/info/exclude
+          uv run --locked --project wise-ci --package check-arch python -c "
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, 'wise-ci/check-arch/tests')
+          import arch_repo
+          arch_repo.make_repo(Path('.'), ('stale-artifact',))
+          "
+
+      - name: check-arch (stale generated artifact; expected to fail)
+        id: check-arch
+        continue-on-error: true
+        uses: ./wise-ci/check-arch
+
+      - name: The previous step must have failed
+        if: steps.check-arch.outcome != 'failure'
+        run: exit 1
+
+      # The action step's own log cannot be read by a later step, so the console script is run
+      # again to assert the marker, as check-python does.
+      - name: The artifact's diff is in the output
+        run: |
+          set -euo pipefail
+          out="$(uv run --locked --project wise-ci --package check-arch check-arch 2>&1 || true)"
+          echo "$out"
+          if ! grep -qF -- "diff --git a/docs/architecture/generated/" <<< "$out"; then
+            echo "no stale-artifact diff in the output" >&2
+            exit 1
+          fi
