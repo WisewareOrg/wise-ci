@@ -63,8 +63,6 @@ def splice(root: Path) -> int:
         if not os.path.isfile(artifact):
             return _fail(f"{name}: is not a regular file")
         body = Path(artifact).read_text(encoding="utf-8")
-        if not body.endswith("\n"):
-            body += "\n"
         if _FENCE.search(body):
             return _fail(f"{name}: contains a ``` fence marker, which would break the generated fence")
         out += text[cursor : begin.end()] + "\n\n```mermaid\n" + body + "```\n\n"
