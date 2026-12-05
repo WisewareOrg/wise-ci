@@ -1003,6 +1003,22 @@ def test_repository_setting_shortfall_fails_the_run(monkeypatch, capsys):
     assert "repo-floor: repository meets the floor" not in captured.out, captured.out
 
 
+def test_ruleset_shortfall_and_settings_shortfall_are_both_reported_and_fail_the_run(monkeypatch, capsys):
+    """The settings comparison must not overwrite the rulesets verdict."""
+    fake = _settings_fake({"delete_branch_on_merge": True}, _repository_body(delete_branch_on_merge=False))
+    fake.floor = (200, _headers(), _contents_body(
+        _floor_yaml(_ruleset(enforcement="evaluate"), repository={"delete_branch_on_merge": True})))
+
+    code = _expect_fail(monkeypatch, fake)
+
+    assert code == 1, "a rulesets shortfall plus a settings shortfall exits 1"
+    err = capsys.readouterr().err
+    assert "repo-floor: shortfall: process-gates: enforcement: floor evaluate, repository active" in err, err
+    assert (
+        "repo-floor: shortfall: repository: delete_branch_on_merge: floor True, repository False" in err
+    ), err
+
+
 def test_repository_nested_shortfall_names_the_full_key_path(monkeypatch, capsys):
     fake = _settings_fake(
         {"security_and_analysis": {"secret_scanning": {"status": "enabled"}}},
