@@ -212,7 +212,7 @@ class TestSplice:
             f"{begin('generated/a.mmd')}\n\n```mermaid\ngraph TB\n  A\n```\n\n{end('generated/a.mmd')}"
             f"\nbetween\n"
             f"{begin('generated/b.mmd')}\n\n```mermaid\ngraph LR\n  B\n```\n\n{end('generated/b.mmd')}\n"
-                ), "both regions must be rewritten and the text between them kept"
+        ), "both regions must be rewritten and the text between them kept"
         assert result.out.splitlines()[0].startswith(
             "check-arch: Spliced 2 generated diagram(s) into docs/ARCHITECTURE.md"
         ), f"the count line was {result.out.splitlines()[0]!r}, expected 2 diagrams"
