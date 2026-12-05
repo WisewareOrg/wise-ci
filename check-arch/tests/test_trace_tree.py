@@ -99,6 +99,7 @@ class TestReadTree:
         tree = self.read_tree()
 
         assert "SYS002" in by_uid(tree), f"read ids {sorted(by_uid(tree))!r}"
+
     def test_a_dot_stem_file_is_skipped_unread(self):
         self.write_item("sys", "SYS001")
         self.write_text("sys/.doorstop.yml", "- not\n- a mapping\n")
