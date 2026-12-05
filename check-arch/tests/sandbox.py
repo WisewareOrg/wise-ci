@@ -12,6 +12,10 @@ the coverage `patch` setting still collects. An override of `None` removes the k
 `run_likec4(*args, cwd=None, **overrides)` runs the installed `likec4` console script, and
 `run_check_arch(cwd, **overrides)` runs the installed `check-arch` console script in `cwd`.
 
+`EnvSpy` puts a recording `node` and `npm` first on a `PATH`: each wrapper appends the names of the
+environment variables it was exec'd with (read from `/proc/<pid>/environ`, so the shell adds none)
+to a log, then execs the real tool. `records("node")` is one frozenset of names per invocation.
+
 `plain(text)` strips ANSI colour, which LikeC4 writes even when piped.
 """
 
@@ -60,6 +64,13 @@ def sandbox_path() -> str:
     return ":".join(str(directory) for directory in directories)
 
 
+def home_with_npmrc(directory: Path, **settings: str) -> Path:
+    """Create `directory` as a `HOME` whose `.npmrc` carries `settings`, which npm reads."""
+    directory.mkdir(parents=True)
+    (directory / ".npmrc").write_text("".join(f"{key}={value}\n" for key, value in settings.items()))
+    return directory
+
+
 @dataclass(frozen=True)
 class Sandbox:
     home: Path
@@ -99,3 +110,39 @@ class Sandbox:
             capture_output=True,
             text=True,
         )
+
+
+_WRAPPER = """#!{bash}
+names=()
+while IFS= read -r -d '' entry; do names+=("${{entry%%=*}}"); done < /proc/$$/environ
+echo "${{names[*]}}" >> {log}
+exec {real} "$@"
+"""
+
+
+class EnvSpy:
+    """Recording `node` and `npm` wrappers in `directory`, first on `path`, over the real tools
+    found on `real_path`."""
+
+    TOOLS = ("node", "npm")
+
+    def __init__(self, directory: Path, real_path: str):
+        bash = shutil.which("bash")
+        assert bash, "bash must be on the real PATH"
+        directory.mkdir(parents=True)
+        self.directory = directory
+        self.path = f"{directory}:{real_path}"
+        for tool in self.TOOLS:
+            real = shutil.which(tool, path=real_path)
+            assert real, f"{tool} must be on the sandbox PATH"
+            wrapper = directory / tool
+            wrapper.write_text(_WRAPPER.format(bash=bash, log=self._log(tool), real=real))
+            wrapper.chmod(0o755)
+
+    def _log(self, tool: str) -> Path:
+        return self.directory / f"{tool}.log"
+
+    def records(self, tool: str) -> list[frozenset[str]]:
+        log = self._log(tool)
+        lines = log.read_text().splitlines() if log.exists() else []
+        return [frozenset(line.split()) for line in lines]

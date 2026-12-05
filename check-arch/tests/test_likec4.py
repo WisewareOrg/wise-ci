@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 from check_arch import likec4
-from sandbox import Sandbox, plain
+from sandbox import EnvSpy, Sandbox, home_with_npmrc, plain
 
 NODE_MISSING = (
     "check-arch: node not found on PATH; check-arch needs Node and npm "
@@ -108,10 +108,10 @@ class TestRunner:
     def setup(self, sandbox: Sandbox, tmp_path: Path):
         self.sandbox = sandbox
         self.tmp_path = tmp_path
-        self.offline = {
-            "npm_config_offline": "true",
-            "npm_config_cache": str(tmp_path / "empty-npm-cache"),
-        }
+        self.offline_home = home_with_npmrc(
+            tmp_path / "offline-home", offline="true", cache=str(tmp_path / "empty-npm-cache")
+        )
+        self.offline = {"HOME": str(self.offline_home)}
 
     def path_without_npm(self) -> str:
         node_only = self.tmp_path / "node-only-bin"
@@ -159,7 +159,7 @@ class TestRunner:
         self.assert_exits_with_missing_message(missing, result)
 
     def test_a_cache_hit_installs_nothing_even_when_npm_could_not(self):
-        """A reinstall under `npm_config_offline` with an empty npm cache cannot succeed, so
+        """A reinstall under an `.npmrc` with `offline=true` and an empty npm cache cannot succeed, so
         success here is the cache hit."""
         result = self.sandbox.run_likec4("--version", **self.offline)
 
@@ -258,3 +258,82 @@ class TestRunner:
         assert not is_help_page_of(
             "start", result.stdout + result.stderr
         ), "the top-level help was taken for the help page of start"
+
+
+SENTINEL = "CHECK_ARCH_SENTINEL"
+CALLERS_SECRETS = {SENTINEL: "kept-out", "GITHUB_TOKEN": "ghp_kept_out"}
+
+
+def test_env_keys_are_path_and_home():
+    assert likec4.ENV_KEYS == frozenset({"PATH", "HOME"})
+
+
+def test_child_env_is_the_allowlisted_keys_the_caller_has(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("PATH", "/a/bin")
+    monkeypatch.setenv("HOME", "/h")
+    for key, value in CALLERS_SECRETS.items():
+        monkeypatch.setenv(key, value)
+
+    assert likec4.child_env() == {"PATH": "/a/bin", "HOME": "/h"}
+
+
+def test_child_env_omits_an_allowlisted_key_the_caller_lacks(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("PATH", "/a/bin")
+    monkeypatch.delenv("HOME")
+
+    assert likec4.child_env() == {"PATH": "/a/bin"}
+
+
+class TestChildEnvironment:
+    """The environment each child process of the runner receives, recorded by `node` and `npm`
+    wrappers first on the PATH. The caller's `GITHUB_TOKEN` and a sentinel never reach it."""
+
+    @pytest.fixture(autouse=True)
+    def setup(self, sandbox: Sandbox, tmp_path: Path):
+        self.sandbox = sandbox
+        self.tmp_path = tmp_path
+        self.spy = EnvSpy(tmp_path / "spy-bin", sandbox.path)
+
+    def expected(self) -> frozenset[str]:
+        """The `ENV_KEYS` the caller's environment (the sandbox's, with the spy's PATH) has."""
+        return likec4.ENV_KEYS & set(self.sandbox.env(PATH=self.spy.path))
+
+    def first_record(self, tool: str) -> frozenset[str]:
+        records = self.spy.records(tool)
+        assert records, f"the {tool} wrapper recorded no invocation"
+        return records[0]
+
+    def test_validate_runs_likec4_with_only_the_allowlisted_keys(
+        self, in_sandbox: Sandbox, monkeypatch: pytest.MonkeyPatch
+    ):
+        model = write_model(self.tmp_path / "good", GOOD_MODEL)
+        monkeypatch.setenv("PATH", self.spy.path)
+        for key, value in CALLERS_SECRETS.items():
+            monkeypatch.setenv(key, value)
+
+        likec4.validate(model)
+
+        assert self.first_record("node") == self.expected()
+
+    def test_the_passthrough_runs_likec4_with_only_the_allowlisted_keys(self):
+        result = self.sandbox.run_likec4("--version", PATH=self.spy.path, **CALLERS_SECRETS)
+
+        assert result.returncode == 0, result.stderr
+        assert self.first_record("node") == self.expected()
+
+    def test_npm_ci_runs_with_only_the_allowlisted_keys(self):
+        home = home_with_npmrc(
+            self.tmp_path / "offline-home",
+            offline="true",
+            cache=str(self.tmp_path / "empty-npm-cache"),
+        )
+
+        self.sandbox.run_likec4(
+            "--version",
+            PATH=self.spy.path,
+            HOME=str(home),
+            XDG_CACHE_HOME=str(self.tmp_path / "cold-cache"),
+            **CALLERS_SECRETS,
+        )
+
+        assert self.first_record("npm") == self.expected()
