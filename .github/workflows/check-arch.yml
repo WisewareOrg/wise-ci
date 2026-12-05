@@ -110,7 +110,7 @@ jobs:
         with:
           version: "0.13.12"
 
-      - name: Build the fixture with a stale generated artifact and a tag naming no item
+      - name: Build the fixture with a stale generated artifact, a tag naming no item and a dangling link
         run: |
           git init -q
           echo wise-ci/ >> .git/info/exclude
@@ -119,12 +119,12 @@ jobs:
           from pathlib import Path
           sys.path.insert(0, 'wise-ci/check-arch/tests')
           import arch_repo
-          arch_repo.make_repo(Path('.'), ('stale-artifact', 'trace'))
+          arch_repo.make_repo(Path('.'), ('stale-artifact', 'trace', 'link'))
           "
 
       # Every seed asserts in `make_repo` that its defect landed, so a clean fixture cannot reach
       # the step below unnoticed.
-      - name: check-arch (stale generated artifact and unresolved tag; expected to fail)
+      - name: check-arch (stale generated artifact, unresolved tag and dangling link; expected to fail)
         id: check-arch
         continue-on-error: true
         uses: ./wise-ci/check-arch
@@ -135,7 +135,7 @@ jobs:
 
       # The action step's own log cannot be read by a later step, so the console script is run
       # again to assert the marker, as check-python does.
-      - name: Both stages' markers are in the output
+      - name: Each defect's marker is in the output
         run: |
           set -euo pipefail
           out="$(uv run --locked --project wise-ci --package check-arch check-arch 2>&1 || true)"
@@ -146,5 +146,9 @@ jobs:
           fi
           if ! grep -qF -- "no such item in the requirements tree" <<< "$out"; then
             echo "no unresolved-tag line in the output" >&2
+            exit 1
+          fi
+          if ! grep -qF -- "link(s) do not resolve" <<< "$out"; then
+            echo "no dangling-link block in the output" >&2
             exit 1
           fi

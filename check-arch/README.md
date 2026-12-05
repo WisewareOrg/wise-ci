@@ -76,8 +76,8 @@ id is the file stem and its tier is the top-level directory name upper-cased. Do
 read, and a subdirectory holding its own `.doorstop.yml` (an embedded document) is not entered.
 Unlike Doorstop, a file whose stem is not a valid requirement identifier is read as an item, not
 skipped. The top-level keys read are `active`, `status` and `header`; no Doorstop is imported. A
-missing `tst/` is not an error. An unparseable file, an empty file or one that is not a mapping, and an `active`
-that is not a YAML boolean each exit 1 with `check-arch: <path>: not valid YAML`, `not a YAML
+missing `tst/` is not an error. An unparseable file, an empty file or one that is not a mapping, and
+an `active` that is not a YAML boolean each exit 1 with `check-arch: <path>: not valid YAML`, `not a YAML
 mapping` or `active is not true or false`.
 
 **Tags to tree.** A tag counts when it is applied to an element, a relationship, a deployment
@@ -97,14 +97,24 @@ so a mis-spelled status is never read as not accepted and dropped. The status is
 
 **Guards.** Five guards each print their message and exit the stage on the spot, discarding any
 tag problem collected: the export names no element; the model names no requirement (neither declares
-nor applies a tag); the tree loaded no item; no document carries an obliging tier (`sys/` and
-`srs/` both absent); no item is accepted and active. Past them, the tag problems, the items this rule
-cannot place and the unbound items are reported in full, in that order, so one failing direction does
-not hide the other.
+nor applies a tag); the tree loaded no item; no item read from `sys/` or `srs/`; no item is accepted
+and active. Past them, the tag problems, the items this rule cannot place, the unbound items and the
+dangling links are reported in full, in that order, so one failing direction does not hide the other.
 
-On success the stage prints two lines: the tag applications, the subjects they sit on and the
-identifiers they name, then the population size against the tree's, with the proposed, retired and
-verification counts outside it.
+**Links.** Each path link in the model points to a real path inside the repository. A link counts
+when LikeC4's export marks it as a path (it carries a `relative` key); a URL link such as `https://`
+is not a path and is never fetched. Links are read from elements, relationships, deployment elements,
+deployment relationships and views: view links are judged, although view tags are not. A path link
+resolves against `docs/architecture/model`, or is absolute when it leaves that directory. It fails
+when its target does not exist (`<where>: link <url> does not exist (<path>)`) or when the target's
+realpath, symlinks followed, is outside the repository (`... resolves outside the repository
+(<realpath>)`). A file and a directory both pass. The failures print under
+`check-arch: N link(s) do not resolve:`, one per line.
+
+On success the stage prints three lines: the tag applications, the subjects they sit on and the
+identifiers they name; the population size against the tree's, with the proposed, retired and
+verification counts outside it; and the number of path links that resolve. The last prints even
+when that number is 0.
 
 ## Decisions
 
@@ -138,6 +148,8 @@ uv run --locked check-arch
 
 ## Gaps
 
+- **On a case-insensitive filesystem a mis-cased link passes.** The check asks the host whether the
+  path exists; CI is Linux.
 - **The consumer's local Node runtime is not pinned.** CI sets up the Node version this repository
   pins; a local run uses whichever `node` is on `PATH`.
 - **The cache key omits libc** (see above). A cache directory shared between a glibc and a musl host
