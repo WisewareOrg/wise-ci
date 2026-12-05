@@ -1,0 +1,154 @@
+name: check-arch
+
+# docs/TESTING.md § In CI: runs only when the wiring workflow (ci.yml) calls it.
+on:
+  workflow_call:
+
+permissions: {}
+
+concurrency:
+  group: check-arch-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Every job's `name:` equals its id, for consistency across every workflow in this repository.
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.14.0
+          package-manager-cache: false
+
+      # A verdict moves only when a workflow or a pinned tool does (docs/CI.md § Workflow
+      # supply-chain and privilege audit); Renovate bumps this version natively.
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          version: "0.13.12"
+
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: "1.59.0"
+
+      # docs/TESTING.md § In CI.
+      - name: pytest (just test check-arch)
+        run: just test check-arch
+
+      # docs/TESTING.md § In CI.
+      - name: Upload coverage data
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-check-arch
+          path: .coverage.*
+          include-hidden-files: true
+          if-no-files-found: error
+
+  # check-arch run over a clean fixture repository generated at job time, not over wise-ci's own
+  # tree (docs/TESTING.md § In CI; docs/CI.md § check-arch). wise-ci is checked out below the
+  # workspace root so the fixture can be the workspace root, which is where an action runs.
+  self-check:
+    name: self-check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: wise-ci
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.14.0
+          package-manager-cache: false
+
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          version: "0.13.12"
+
+      - name: Build the clean fixture
+        run: |
+          git init -q
+          echo wise-ci/ >> .git/info/exclude
+          uv run --locked --project wise-ci --package check-arch python -c "
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, 'wise-ci/check-arch/tests')
+          import arch_repo
+          arch_repo.make_repo(Path('.'))
+          "
+
+      - uses: ./wise-ci/check-arch
+
+  # docs/TESTING.md § The action: the fixture carries a stale generated artifact and a tag naming no
+  # requirements item, so the action must fail and each defect's marker must be in the console
+  # script's output.
+  expected-failure:
+    name: expected-failure
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: wise-ci
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.14.0
+          package-manager-cache: false
+
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          version: "0.13.12"
+
+      - name: Build the fixture with a stale generated artifact, a tag naming no item and a dangling link
+        run: |
+          git init -q
+          echo wise-ci/ >> .git/info/exclude
+          uv run --locked --project wise-ci --package check-arch python -c "
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, 'wise-ci/check-arch/tests')
+          import arch_repo
+          arch_repo.make_repo(Path('.'), ('stale-artifact', 'trace', 'link'))
+          "
+
+      # Every seed asserts in `make_repo` that its defect landed, so a clean fixture cannot reach
+      # the step below unnoticed.
+      - name: check-arch (stale generated artifact, unresolved tag and dangling link; expected to fail)
+        id: check-arch
+        continue-on-error: true
+        uses: ./wise-ci/check-arch
+
+      - name: The previous step must have failed
+        if: steps.check-arch.outcome != 'failure'
+        run: exit 1
+
+      # The action step's own log cannot be read by a later step, so the console script is run
+      # again to assert the marker, as check-python does.
+      - name: Each defect's marker is in the output
+        run: |
+          set -euo pipefail
+          out="$(uv run --locked --project wise-ci --package check-arch check-arch 2>&1 || true)"
+          echo "$out"
+          if ! grep -qF -- "diff --git a/docs/architecture/generated/" <<< "$out"; then
+            echo "no stale-artifact diff in the output" >&2
+            exit 1
+          fi
+          if ! grep -qF -- "no such item in the requirements tree" <<< "$out"; then
+            echo "no unresolved-tag line in the output" >&2
+            exit 1
+          fi
+          if ! grep -qF -- "link(s) do not resolve" <<< "$out"; then
+            echo "no dangling-link block in the output" >&2
+            exit 1
+          fi

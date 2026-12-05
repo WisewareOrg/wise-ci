@@ -1,0 +1,24 @@
+name: check-arch
+description: >-
+  The architecture model at `docs/architecture/model` validates, its generated Mermaid diagrams
+  under `docs/architecture/generated` and the `arch-export` regions of `docs/ARCHITECTURE.md` are
+  current and committed, and the model's requirement tags and the requirements tree under
+  `docs/requirements` name each other completely, and each path link in the model points to a real
+  path inside the repository. The repository at the working directory must be
+  a git checkout with a commit.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 26.14.0
+        package-manager-cache: false
+
+    - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+      with:
+        version: "0.13.12"
+        enable-cache: false
+
+    - name: check-arch
+      shell: bash
+      run: uv run --locked --project "$GITHUB_ACTION_PATH/.." --package check-arch check-arch
