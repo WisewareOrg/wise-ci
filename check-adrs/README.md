@@ -122,15 +122,15 @@ rev, and the default branch's rev, or that no rev of it is readable there.
 
 ## Known rejections
 
-Legal input each check refuses. Each fails closed, so neither lets a defect through:
+Legal input each check refuses. Each fails closed, so none lets a defect through:
 
 | Check | Input | Reported as |
 |---|---|---|
 | index | a row inside a fenced code block | a real row — there is no fence blanking, so `docs/decisions/README.md` may not carry a fenced example table |
 | revs | an illustrative example spelling a live ADR number | a stale citation — write an example as `NNNN`, never a real number |
 | release | a repository with no `origin` remote, even one with no ADR in its tree | a crashed run, with git's own message |
-| release | a clone whose `origin` is a stale fork | judged against that fork's default branch |
-| release | a private repository whose checkout left no credential | a crashed run: the fetch cannot authenticate |
+| release | a clone whose `origin` is a stale fork | judged against that fork's default branch (ADR 0003 rev 1) |
+| release | a private repository whose checkout left no credential | a crashed run: the fetch cannot authenticate (ADR 0003 rev 1) |
 
 ## What this does not catch
 

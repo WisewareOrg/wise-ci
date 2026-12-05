@@ -13,7 +13,7 @@
 A rev is burned once it reaches the repository's default branch; until then a change amends that rev
 in place. Judging that needs the default branch's ADR state, which the checked-out tree does not hold:
 a pull request into an integration branch has the wrong base to compare against, and consumers check
-out at depth 1 (WiseKiosk) or full depth (meta-wisekiosk) without any being asked to change.
+out at depth 1 or at full depth, without any being asked to change.
 
 The constraints:
 
@@ -25,7 +25,7 @@ The constraints:
 ## Decision
 
 The stage runs `git fetch -q origin HEAD` itself and reads ADR heads from `FETCH_HEAD` with
-`git ls-tree` and `git show`. `HEAD` on the remote resolves to its default branch, so no branch name
+git's plumbing commands. `HEAD` on the remote resolves to its default branch, so no branch name
 is found or passed in. `origin` is fixed in the script and is not an input. The action keeps no inputs
 and no environment variables.
 
@@ -38,8 +38,8 @@ and no environment variables.
   the takes-no-inputs group of [`docs/TESTING.md`](../TESTING.md) and bring an `expected-failure` job
   with it, put a token in the check's environment, and force a mocked HTTP layer under a suite that
   runs real git.
-- **The consumer supplies a ref and a deep checkout.** Every consumer edits its workflow, and
-  WiseKiosk checks out at depth 1.
+- **The consumer supplies a ref and a deep checkout.** Every consumer edits its workflow, and some
+  check out at depth 1.
 - **Use a local `origin/<default>` if present, else fetch.** Two code paths and one population, and a
   stale local ref silently changes the verdict.
 
@@ -49,6 +49,6 @@ and no environment variables.
   passes.
 - A clone whose `origin` is a stale fork is judged against that fork's default branch; this fails
   closed, because the comparison can only reject.
-- A private consumer whose checkout left no credential cannot fetch and fails closed. wise-ci,
-  WiseKiosk and meta-wisekiosk are all public.
+- A private consumer whose checkout left no credential cannot fetch and fails closed. Every
+  consumer that runs the check is public.
 - The stage writes `FETCH_HEAD` in the consumer's clone and fetches objects into it.
