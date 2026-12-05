@@ -130,9 +130,9 @@ class TestGuards(JudgeFixture):
             ),
             pytest.param(
                 model(applied={"SYS999": [ELEMENT_A]}),
-                tree(items=(item("TST001"),)),
+                tree(items=(item("SYS001", status="proposed"), item("TST001"))),
                 G5,
-                id="G5 on an empty population in a tree with a SYS tier, discarding the tag",
+                id="G5 on an empty population with a SYS item that is not accepted, discarding the tag",
             ),
             pytest.param(
                 model(applied={"SYS999": [ELEMENT_A]}),
