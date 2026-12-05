@@ -3,7 +3,8 @@ description: >-
   The architecture model at `docs/architecture/model` validates, its generated Mermaid diagrams
   under `docs/architecture/generated` and the `arch-export` regions of `docs/ARCHITECTURE.md` are
   current and committed, and the model's requirement tags and the requirements tree under
-  `docs/requirements` name each other completely. The repository at the working directory must be
+  `docs/requirements` name each other completely, and each path link in the model points to a real
+  path inside the repository. The repository at the working directory must be
   a git checkout with a commit.
 runs:
   using: composite

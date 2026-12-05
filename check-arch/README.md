@@ -64,7 +64,8 @@ carries the prefix `check-arch:`; its failure lines go to stderr and its success
 
 ## The trace half
 
-The architecture model and the requirements tree name each other completely, in both directions. The
+The architecture model and the requirements tree name each other completely, in both directions, and
+each path link in the model points to a real path inside the repository. The
 stage runs `likec4 validate`, then `likec4 export json`, and judges the export against the files
 under `docs/requirements/{sys,srs,tst}`. It reads the export LikeC4 resolves, not the `.likec4`
 source. The `validate` runs first because `export json` also succeeds on a broken model, emitting a
