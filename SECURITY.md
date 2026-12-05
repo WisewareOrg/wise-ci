@@ -84,6 +84,6 @@ floor's `pull-request` ruleset gives an organization admin a `pull_request`-mode
 `pull_request`, `deletion` and `non_fast_forward` rules. The bypass applies only while merging a pull request: an admin can merge one that
 fails a rule's own parameters (an unresolved review thread, a merge method
 `allowed_merge_methods` excludes), but it never permits a push to `main` or a deletion outside a
-pull request. What covers it: `check-branch`, `pr-title` and `repo-floor`, under `process-gates`,
+pull request. What covers it: the `process-gates` ruleset's required contexts
 stay unbypassable, as do `code_scanning` and `required_linear_history`; wise-ci has one
 maintainer, who could already reach the same result by editing or disabling the ruleset itself.

@@ -24,20 +24,17 @@ check: the wiring workflow's final job ([`TESTING.md`](TESTING.md)). Every workf
 runs other than `process-gates.yml` is called by the wiring workflow, and that job fails if any of
 them failed — checked against the run's own job list, not only its hand-kept `needs:`
 ([`TESTING.md`](TESTING.md) § In CI) — so adding a check or a CodeQL leg to the wiring workflow
-needs no change to branch protection. `check-branch`, `pr-title` and `repo-floor` are the exception:
-each is its own required status-check context instead, gated by
+needs no change to branch protection. The exception is a bare required context: it is
 [`../.github/workflows/process-gates.yml`](../.github/workflows/process-gates.yml)'s top-level job
-of the same name, under the `process-gates` ruleset (`WisewareOrg/.github`'s
-`repository-floor.yml`, PROC-011) — adding a fourth such context would need a branch-protection
-change.
+of the same name, under the `process-gates` ruleset that `repo-floor` holds to the floor
+(`WisewareOrg/.github`'s `repository-floor.yml`, PROC-011).
 `gh api repos/WisewareOrg/wise-ci/rules/branches/main` reads the live set. The codeql leg fails only on
 an execution error — it is not where a CodeQL finding fails a merge. A finding gates through the
 ruleset's own `code_scanning` rule instead, configured for CodeQL at every alert severity. That rule
 is ruleset configuration rather than a tracked file, so no check here can assert it.
 
-`process-gates.yml`'s five jobs run `uses: ./check-branch`, `./pr-title`, `./repo-floor`,
-`./check-python` and `./check-python-floor` — each pull request's own copy of the action, not a pinned
-release — so a pull request that weakens one of these checks passes its own weakened copy of the gate
+Each of `process-gates.yml`'s jobs runs `uses: ./<check>` — each pull request's own copy of the
+action, not a pinned release — so a pull request that weakens one of these checks passes its own weakened copy of the gate
 it is meant to pass. This holds for every gate this repository defines over its own tree; it is
 accepted so that a pull request fixing a broken check can still merge.
 

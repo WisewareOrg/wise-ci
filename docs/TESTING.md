@@ -72,10 +72,9 @@ and, for check-eol, check-docs-index, check-adrs and check-reqs, also runs the c
 wise-ci itself, in that same workflow file; check-python, check-python-floor and check-arch run it in
 that file over a fixture repository generated at job time instead. That gate is the check's integration
 test. On a clean repository it only ever passes, so the failing direction is proven by the tests running the
-script. `check-branch`, `pr-title` and `repo-floor` are gated instead from `process-gates.yml`, a
-separate workflow with its own top-level job of each check's name, which the wiring workflow does
-not call. Its top-level `check-python` and `check-python-floor` jobs also run those two checks over
-wise-ci's own tree.
+script. A check gated from `process-gates.yml` instead has its own top-level job of the check's name
+in that separate workflow, which the wiring workflow does not call. That workflow's `check-python` and
+`check-python-floor` jobs also run those two checks over wise-ci's own tree.
 
 A check's workflow file runs only when the wiring workflow calls it. The wiring workflow runs on every
 pull request, every push to `main`, and weekly, never only when certain paths change, and calls every
