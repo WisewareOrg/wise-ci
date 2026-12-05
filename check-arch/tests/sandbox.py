@@ -7,7 +7,7 @@ shim fails under a redirected `HOME`).
 
 `env(**overrides)` returns a subprocess environment: `os.environ` minus `GIT_*`, `XDG_*` and
 `NO_COLOR`, overlaid with the sandbox, so the `COVERAGE_*` variables survive and
-`patch = ["subprocess"]` still collects. An override of `None` removes the key.
+the coverage `patch` setting still collects. An override of `None` removes the key.
 
 `run_likec4(*args, cwd=None, **overrides)` runs the installed `likec4` console script.
 

@@ -1,7 +1,7 @@
 """Installs LikeC4 once per pytest session into a cache shared by every xdist worker, through the
 real `likec4` console script (docs/TESTING.md "Real dependencies where possible"), so every other
 case finds the real binary on a cache hit. The install runs under an `fcntl.flock` on a file in the
-shared root so N workers do not each stage 200 MB at once.
+shared root so N workers do not each install at once.
 """
 
 import fcntl
