@@ -1,5 +1,7 @@
-"""Fails when any item's header is empty, carries a character outside the permitted set, or is a
-case-insensitive prefix of another item's header.
+"""Fails when an item's header is empty, uses a forbidden character, or prefixes another's.
+
+A header carrying a character outside the permitted set, or a case-insensitive prefix of another
+item's header, fails.
 
 Builds the Doorstop tree rooted at the current working directory, folds each header's whitespace
 to single spaces, and compares it against the allowlist
@@ -8,6 +10,7 @@ to single spaces, and compares it against the allowlist
 
 import re
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 import doorstop
@@ -15,8 +18,12 @@ import doorstop
 PERMITTED = re.compile(r"^[A-Za-z0-9 ,.'()&:;-]+$")
 
 
-def _headers():
-    """Every item's UID and its header, whitespace folded to single spaces and trimmed."""
+def _headers() -> Iterator[tuple[str, str]]:
+    """Yield every item's UID and its header, whitespace folded to single spaces and trimmed.
+
+    Yields:
+        tuple[str, str]: The item's UID and its folded header.
+    """
     cwd = str(Path.cwd())
     tree = doorstop.build(cwd=cwd, root=cwd)
     for document in tree.documents:
@@ -25,6 +32,14 @@ def _headers():
 
 
 def main(root: Path) -> int:
+    """Run the header check over the tree.
+
+    Args:
+        root: The requirements root; unused, since the tree is built from the working directory.
+
+    Returns:
+        1 if any header is malformed, else 0.
+    """
     problems = []
     known = list(_headers())
 
