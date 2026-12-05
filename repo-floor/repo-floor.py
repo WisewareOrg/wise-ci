@@ -11,8 +11,6 @@ import re
 import sys
 import urllib.error
 import urllib.request
-from email.message import Message
-from typing import NoReturn
 
 import yaml
 
@@ -26,38 +24,22 @@ LINK_NEXT_RE = re.compile(r'<([^>]+)>\s*;\s*rel="next"')
 _ABSENT = object()
 
 
-def broken(message: str) -> NoReturn:
-    """Print a `repo-floor: broken:` line to stderr and exit 1.
-
-    Args:
-        message: The text printed after the tag.
-    """
+def broken(message):
     print(f"repo-floor: broken: {message}", file=sys.stderr)
     sys.exit(1)
 
 
-def shortfall(ruleset_name: str, message: str):
-    """Print a `repo-floor: shortfall:` line to stderr.
-
-    Args:
-        ruleset_name: The floor ruleset's name.
-        message: The text printed after the tag.
-    """
+def shortfall(ruleset_name, message):
     print(f"repo-floor: shortfall: {ruleset_name}: {message}", file=sys.stderr)
 
 
-def api_get(url: str, token: str):
-    """Make a single-page GitHub REST call.
+def not_verified(name, key_path):
+    print(f"repo-floor: not verified: {name}: {key_path}", file=sys.stderr)
 
-    The body is returned unparsed; each caller decodes it and reports its own decode failure.
 
-    Args:
-        url: The request URL.
-        token: The bearer token; an empty token sends no `Authorization` header.
-
-    Returns:
-        The status, the headers and the raw body text.
-    """
+def api_get(url, token):
+    """(status, headers, raw body text) for a single-page GitHub REST call. The body is returned
+    unparsed; each caller decodes it and reports its own decode failure."""
     headers = {"Accept": "application/vnd.github+json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
@@ -71,15 +53,7 @@ def api_get(url: str, token: str):
         broken(f"cannot reach {url}: {e.reason}")
 
 
-def next_link(headers: Message):
-    """Read the `rel="next"` page URL from a `Link` header.
-
-    Args:
-        headers: The response headers.
-
-    Returns:
-        The next page's URL, or None when there is none.
-    """
+def next_link(headers):
     link = headers.get("Link")
     if not link:
         return None
@@ -87,20 +61,12 @@ def next_link(headers: Message):
     return match.group(1) if match else None
 
 
-def _canonicalize(value: object):
-    """Tags a value with its own type.
-
-    Recursively, so a scalar compares type-strict wherever it appears -- 1, True and 1.0 are each distinct, even
-    nested in a list or dict -- and a dict or list that reaches here (a shape mismatch against the other side)
-    canonicalizes to something no scalar's tag can equal. Dict key order never matters; list order never does
-    either, so a list's own elements sort by their canonical form before comparing.
-
-    Args:
-        value: The value to tag.
-
-    Returns:
-        The canonical, type-tagged form.
-    """
+def _canonicalize(value):
+    """Tags a value with its own type, recursively, so a scalar compares type-strict wherever
+    it appears -- 1, True and 1.0 are each distinct, even nested in a list or dict -- and a
+    dict or list that reaches here (a shape mismatch against the other side) canonicalizes to
+    something no scalar's tag can equal. Dict key order never matters; list order never does
+    either, so a list's own elements sort by their canonical form before comparing."""
     if isinstance(value, dict):
         return ("dict", tuple(sorted((key, _canonicalize(v)) for key, v in value.items())))
     if isinstance(value, list):
@@ -108,33 +74,20 @@ def _canonicalize(value: object):
     return (type(value).__name__, value)
 
 
-def values_equal(floor_value: object, live_value: object, key: str | None = None):
-    """Exact equality in canonical, type-tagged form, order-independent for lists.
-
-    The one exception is the required_status_checks parameter's own list, which allows extra live entries: each
-    floor entry (canonicalised whole, so an absent integration_id in the floor only matches a live entry that also
-    omits it) need only be a member of the live set, not the whole list's equal.
-
-    Args:
-        floor_value: The value the floor states.
-        live_value: The value the repository has.
-        key: The field's own key, if the value belongs to one.
-
-    Returns:
-        True when the values are equal in canonical form.
-    """
+def values_equal(floor_value, live_value, key=None):
+    """Exact equality in canonical, type-tagged form, order-independent for lists. The one
+    exception is the required_status_checks parameter's own list, which allows extra live
+    entries: each floor entry (canonicalised whole, so an absent integration_id in the floor
+    only matches a live entry that also omits it) need only be a member of the live set, not
+    the whole list's equal."""
     if key == "required_status_checks" and isinstance(floor_value, list) and isinstance(live_value, list):
         live_canonical = {_canonicalize(entry) for entry in live_value}
         return all(_canonicalize(entry) in live_canonical for entry in floor_value)
     return _canonicalize(floor_value) == _canonicalize(live_value)
 
 
-def validate_floor_shape(floor: object):
-    """A floor file that is empty or malformed is broken, never a pass and never a shortfall.
-
-    Args:
-        floor: The parsed floor file.
-    """
+def validate_floor_shape(floor):
+    """A floor file that is empty or malformed is broken, never a pass and never a shortfall."""
     if not isinstance(floor, dict):
         broken("floor is not a mapping")
     if "rulesets" not in floor:
@@ -142,6 +95,8 @@ def validate_floor_shape(floor: object):
     rulesets = floor["rulesets"]
     if not isinstance(rulesets, list) or not rulesets:
         broken("floor's rulesets is empty or not a list")
+    if "repository" in floor and not isinstance(floor["repository"], dict):
+        broken("floor's repository is not a mapping")
     seen_names = set()
     for entry in rulesets:
         if not isinstance(entry, dict) or not isinstance(entry.get("name"), str):
@@ -166,28 +121,25 @@ def validate_floor_shape(floor: object):
                 broken(f"floor ruleset {name}'s required_status_checks is malformed")
 
 
-def compare_fields(name: str, floor_dict: dict, live_dict: object, path: str = ""):
-    """Every key floor_dict lists must equal the live value; a key it does not list is never compared.
-
-    Recurses into a nested mapping both sides agree is a mapping, so a shortfall names the full key path (e.g.
-    required_status_checks.strict_required_status_checks_policy); any other value, including a list, is compared as
-    one unit by values_equal.
-
-    Args:
-        name: The ruleset's name.
-        floor_dict: The floor's fields to compare.
-        live_dict: The live fields, or whatever the live side holds at this key.
-        path: The key path leading to these fields.
-
-    Returns:
-        True when every floor key matches.
-    """
+def compare_fields(name, floor_dict, live_dict, path="", *, absent_not_verified=False):
+    """Every key floor_dict lists must equal the live value; a key it does not list is never
+    compared. Recurses into a nested mapping both sides agree is a mapping, so a shortfall names
+    the full key path (e.g. required_status_checks.strict_required_status_checks_policy); any
+    other value, including a list, is compared as one unit by values_equal. With
+    absent_not_verified, a floor key absent from the live mapping is reported by not_verified
+    instead of failing the comparison."""
     ok = True
     for key, floor_value in floor_dict.items():
         full_key = f"{path}.{key}" if path else key
-        live_value = live_dict[key] if isinstance(live_dict, dict) and key in live_dict else _ABSENT
-        if isinstance(floor_value, dict) and isinstance(live_value, dict):
-            if not compare_fields(name, floor_value, live_value, path=full_key):
+        if isinstance(live_dict, dict) and key in live_dict:
+            live_value = live_dict[key]
+        else:
+            live_value = _ABSENT
+        if live_value is _ABSENT and absent_not_verified:
+            not_verified(name, full_key)
+        elif isinstance(floor_value, dict) and isinstance(live_value, dict):
+            if not compare_fields(name, floor_value, live_value, path=full_key,
+                                  absent_not_verified=absent_not_verified):
                 ok = False
         elif not values_equal(floor_value, live_value, key=key):
             rendered_live = "missing" if live_value is _ABSENT else live_value
@@ -196,23 +148,13 @@ def compare_fields(name: str, floor_dict: dict, live_dict: object, path: str = "
     return ok
 
 
-def compare_ruleset(name: str, floor_entry: dict, live: dict):
-    """Every field/rule the floor lists for this ruleset must equal the live value.
-
-    Fields and rules the floor does not list are never compared. bypass_actors is never compared here -- it is
-    reported separately, unconditionally. A rule's own keys other than type -- parameters included, as an ordinary
-    key like any other -- compare the same way a ruleset's top-level fields do, so an unknown or misspelled key
-    (e.g. a typo'd "paramters") is never silently skipped: it is simply absent from the live rule, and fails as a
-    shortfall.
-
-    Args:
-        name: The ruleset's name.
-        floor_entry: The floor's entry for the ruleset.
-        live: The live ruleset's detail.
-
-    Returns:
-        True when nothing the floor lists is short.
-    """
+def compare_ruleset(name, floor_entry, live):
+    """Every field/rule the floor lists for this ruleset must equal the live value; fields and
+    rules the floor does not list are never compared. bypass_actors is never compared here --
+    it is reported separately, unconditionally. A rule's own keys other than type -- parameters
+    included, as an ordinary key like any other -- compare the same way a ruleset's top-level
+    fields do, so an unknown or misspelled key (e.g. a typo'd "paramters") is never silently
+    skipped: it is simply absent from the live rule, and fails as a shortfall."""
     fields = {k: v for k, v in floor_entry.items() if k not in ("name", "rules", "bypass_actors")}
     ok = compare_fields(name, fields, live)
 
@@ -233,8 +175,7 @@ def compare_ruleset(name: str, floor_entry: dict, live: dict):
     return ok
 
 
-def main() -> None:
-    """Fetch the floor and the live rulesets, compare them, and report."""
+def main():
     repo = os.environ.get("GITHUB_REPOSITORY", "")
     event_name = os.environ.get("GITHUB_EVENT_NAME", "")
     api_url = os.environ.get("GITHUB_API_URL") or "https://api.github.com"
@@ -243,7 +184,10 @@ def main() -> None:
 
     # .github's own pull requests read the floor at their head commit, so a floor change is
     # tested against itself before it merges; every other case reads main.
-    ref = pr_head_sha if event_name == "pull_request" and repo.lower() == FLOOR_OWNER_REPO.lower() else "main"
+    if event_name == "pull_request" and repo.lower() == FLOOR_OWNER_REPO.lower():
+        ref = pr_head_sha
+    else:
+        ref = "main"
 
     floor_url = f"{api_url}/repos/{FLOOR_OWNER_REPO}/contents/{FLOOR_PATH}?ref={ref}"
     status, _headers, body = api_get(floor_url, token)
@@ -300,6 +244,18 @@ def main() -> None:
         # Bypass is never verifiable with a workflow token, so every floor ruleset found live
         # is reported this way regardless of how it compared.
         print(f"repo-floor: bypass not verified: {name}", file=sys.stderr)
+
+    if floor.get("repository"):
+        settings_url = f"{api_url}/repos/{repo}"
+        status, _headers, body = api_get(settings_url, token)
+        if status != 200:
+            broken(f"repository fetch returned {status} for {settings_url}")
+        try:
+            live_settings = json.loads(body)
+        except json.JSONDecodeError as e:
+            broken(f"repository response could not be decoded: {e}")
+        if not compare_fields("repository", floor["repository"], live_settings, absent_not_verified=True):
+            any_shortfall = True
 
     if any_shortfall:
         sys.exit(1)
