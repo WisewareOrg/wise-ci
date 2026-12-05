@@ -29,8 +29,7 @@ falls short. A stricter setting belongs in a ruleset of the repository's own, wh
 compares.
 
 **Repository settings.** A floor with a `repository:` mapping also states settings of the
-repository itself — merge methods, auto-merge, `security_and_analysis` and the like — under the
-names `GET /repos/{owner}/{repo}` returns them. They compare exactly as rulesets' fields do
+repository itself, under the names `GET /repos/{owner}/{repo}` returns them. They compare exactly as rulesets' fields do
 (type-strict, a nested mapping recurses, a shortfall names the full key path, a live `null` is a
 value). A floor key the live response omits, at any depth, is reported "not verified" and never
 counts as a shortfall or a pass. A floor without `repository:`, or with an empty one, makes no
