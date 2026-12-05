@@ -62,10 +62,10 @@ def items(tree: Tree) -> list:
 
 
 def tree_files(tree: Tree, tree_items: list) -> set[str]:
-    """The requirements tree's own files.
+    """The requirements tree's own files, as working-directory-relative POSIX paths.
 
-    As working-directory-relative POSIX paths: every item file and every loaded document's `.doorstop.yml` (check-
-    reqs/README.md § check_citations).
+    These are every item file and every loaded document's `.doorstop.yml` (check-reqs/README.md §
+    check_citations).
 
     Args:
         tree: The loaded requirements tree.
@@ -81,10 +81,10 @@ def tree_files(tree: Tree, tree_items: list) -> set[str]:
 
 
 def listed(*pathspecs: str, untracked: bool = False) -> list[str]:
-    """Tracked files matching the pathspecs.
+    """Tracked files matching the pathspecs, or the untracked, not-ignored ones.
 
-    Or the untracked, not-ignored ones, less `.claude/` -- agent instructions cite the tree to describe how to work
-    on it, and are not part of the documentation set. `-z` keeps a path with a space or non-ASCII bytes one name.
+    `.claude/` is left out: agent instructions cite the tree to describe how to work on it, and are not part of the
+    documentation set. `-z` keeps a path with a space or non-ASCII bytes one name.
 
     Args:
         *pathspecs: The git pathspecs to list.
@@ -130,7 +130,7 @@ def blank_fences(text: str) -> tuple[str, bool]:
     """Fenced code blocks replaced by spaces of equal length, so offsets still name the right line.
 
     Args:
-        text: The text to read.
+        text: A tracked Markdown file's text.
 
     Returns:
         The text with fenced blocks blanked, and whether a fence never closed.
@@ -183,7 +183,7 @@ def normalise(text: str) -> str:
     header contain a character the surrounding markup also uses.
 
     Args:
-        text: The text to read.
+        text: A citation's header text, or the header of the item it names.
 
     Returns:
         The text with whitespace runs and blockquote markers folded to single spaces, case-folded.
@@ -198,7 +198,7 @@ def annotation(text: str) -> tuple[str, str]:
     space there outlives the comment into the rendered page as a gap before the following punctuation.
 
     Args:
-        text: The text to read.
+        text: The text that follows a cited identifier.
 
     Returns:
         The form (`comment`, `unterminated`, `loose` or `missing`) and the comment's text.
@@ -217,7 +217,7 @@ def interrupting_comments(source: str, text: str) -> list:
 
     Args:
         source: The name reported in each problem.
-        text: The text to read.
+        text: A tracked Markdown file's text, with fenced blocks blanked.
 
     Returns:
         One problem line per interrupting comment.
@@ -238,7 +238,7 @@ def check(source: str, text: str, item_headers: dict[str, str], base: int = 1) -
 
     Args:
         source: The name reported in each problem.
-        text: The text to read.
+        text: The text to scan for citations: a Markdown file, a YAML or JSON file, or an item field.
         item_headers: Each item's header, keyed by identifier.
         base: The line number of the text's first line.
 

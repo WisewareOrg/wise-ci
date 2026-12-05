@@ -240,8 +240,8 @@ def _build(
 ) -> Path:
     """BASE_FILES overlaid with `overrides` (a None value drops that base file).
 
-    Committed into a fresh git repository. `extra` runs after writing the overlay but before `git add`, for a
-    fixture Path operations (a directory, a symlink, raw bytes) can't express as text content. `untracked` is
+    The result is committed into a fresh git repository. `extra` runs after writing the overlay but before `git add`,
+    for a fixture Path operations (a directory, a symlink, raw bytes) can't express as text content. `untracked` is
     written after the commit, so it stays untracked.
 
     Args:
@@ -952,7 +952,7 @@ def test_case(case: _Case, tmp_path: Path) -> None:
 def test_an_untracked_adr_file_with_no_row_is_still_judged(tmp_path: Path) -> None:
     """check_adr_index's population is the directory.
 
-    Os.listdir reports it like any other entry -- unlike check-docs- index, no untracked guard is needed for the
+    os.listdir reports it like any other entry -- unlike check-docs-index, no untracked guard is needed for the
     index check itself (check-adrs/README.md). check_adr_revs independently guards on untracked files, so this
     fixture fails overall for two reasons; only check_adr_index's own report is pinned here.
 
@@ -994,10 +994,10 @@ def test_an_uppercase_extension_is_invisible_to_check_adr_index_but_rejected_by_
 ) -> None:
     """Known gap (check-adrs/README.md).
 
-    Check_adr_index's `name.endswith(".md")` is case-sensitive, so an ADR named with an uppercase extension is
+    check_adr_index's `name.endswith(".md")` is case-sensitive, so an ADR named with an uppercase extension is
     skipped rather than caught, and check_adr_index still reports no problem (its pass message appears below).
     check_adr_revs's own ADR-naming pattern is equally case-sensitive but carries no such exemption -- it reports
-    any docs/decisions/ entry that is not README.md, TEMPLATE.md, or NNNN-<lowercase- slug>.md -- so the script
+    any docs/decisions/ entry that is not README.md, TEMPLATE.md, or NNNN-<lowercase-slug>.md -- so the script
     exits 1 overall for a reason check_adr_index does not share. Both facts hold at once: this is not a case a
     shared fixture can make exit 0, since the two checks disagree by design on what docs/decisions/ may hold.
 
@@ -1023,7 +1023,7 @@ def test_a_stray_non_adr_entry_is_invisible_to_check_adr_index_but_rejected_by_c
 ) -> None:
     """check_adr_index's directory scan only looks at `.md`-named entries at all.
 
-    So a non-.md file and a subdirectory in docs/decisions/ are both silently skipped and check_adr_index still
+    A non-.md file and a subdirectory in docs/decisions/ are therefore both silently skipped and check_adr_index still
     reports no problem (its pass message appears below). check_adr_revs reports every docs/decisions/ entry that is
     not an ADR, the index, or the template as a problem, so the merged script exits 1 overall for a reason
     check_adr_index does not share -- the mirror of the uppercase-extension case above, and not fixable without
@@ -1113,7 +1113,7 @@ def test_a_tracked_binary_file_is_reported_as_not_scanned_but_does_not_fail_alon
 def test_a_citation_of_a_colliding_number_is_left_unjudged(tmp_path: Path) -> None:
     """A citation of a colliding number is left unjudged.
 
-    And the run fails on the collision itself, not a manufactured rev disagreement.
+    The run fails on the collision itself, not a manufactured rev disagreement.
 
     Args:
         tmp_path: A fresh temporary directory.
@@ -1169,7 +1169,7 @@ def test_index_rev_cell_not_a_number(tmp_path: Path) -> None:
 def test_outside_a_repository_fails(tmp_path: Path) -> None:
     """The dispatcher isolates no stage from a crash.
 
-    Check_adr_index needs no git repository at all and still passes (its pass message and header appear below), but
+    check_adr_index needs no git repository at all and still passes (its pass message and header appear below), but
     check_adr_revs's own `git ls-files` call then fails outright with no repository to search, and that
     CalledProcessError propagates straight out of the console script -- the same uncaught-exception traceback Python
     prints for any script left to crash on its own.
@@ -1206,7 +1206,7 @@ def test_outside_a_repository_fails(tmp_path: Path) -> None:
 def test_missing_decisions_folder_with_a_citation_fails_as_not_an_adr(tmp_path: Path) -> None:
     """docs/decisions/ absent is the empty ADR set.
 
-    Check_adr_index prints its existing 0-ADR success line, and the citation is still judged -- against zero ADRs --
+    check_adr_index prints its existing 0-ADR success line, and the citation is still judged -- against zero ADRs --
     rather than left unjudged the way a present-but-empty decisions/ leaves it (see the README-only case below).
 
     Args:
@@ -1236,7 +1236,7 @@ def test_missing_decisions_folder_with_a_citation_fails_as_not_an_adr(tmp_path: 
 def test_missing_decisions_folder_with_no_citation_passes(tmp_path: Path) -> None:
     """Zero ADRs and zero citations is not the parser-fault zero-count guard firing.
 
-    And not the 'no ADR declared a rev' guard either -- it is the expected state of a repository that declares no
+    Nor is it the 'no ADR declared a rev' guard -- it is the expected state of a repository that declares no
     ADRs at all.
 
     Args:

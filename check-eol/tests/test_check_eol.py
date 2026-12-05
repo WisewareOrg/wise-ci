@@ -453,7 +453,7 @@ def test_outside_a_repository_fails_with_gits_status(tmp_path: Path) -> None:
 def test_multiple_tracked_crlf_files_are_all_reported(tmp_path: Path) -> None:
     """`git grep -l` lists every matching file.
 
-    Not just the first -- a search that stopped at one match would still pass every other case here but would fail
+    A search that stopped at one match would still pass every other case here but would fail
     this one.
 
     Args:

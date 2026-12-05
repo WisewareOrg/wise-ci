@@ -388,7 +388,7 @@ def _check_unstamped_link_outside_root_passes_stage_two_then_fails_at_doorstop(
 def _raw_unreviewed_item(document: Path, stem: str, header: str, text: str, suffix: str = ".yml") -> Path:
     """Write an item file directly, bypassing the `doorstop` CLI, carrying no review fingerprint.
 
-    Safe only for check_unreviewed rows, whose stage runs before Doorstop itself ever reads the tree.
+    It is safe only for check_unreviewed rows, whose stage runs before Doorstop itself ever reads the tree.
 
     Args:
         document: The document's directory.
@@ -1768,7 +1768,7 @@ def test_worktree_nested_under_claude_does_not_crash_the_run(repo: Path) -> None
 def test_worktree_outside_claude_still_fails_multiple_root_documents(repo: Path) -> None:
     """A worktree outside `.claude/` still fails with `multiple root documents`.
 
-    Shows the case detects a worktree Doorstop walks into: the marker covers `.claude/` only, so a worktree
+    It shows the case detects a worktree Doorstop walks into: the marker covers `.claude/` only, so a worktree
     elsewhere fails with `multiple root documents`.
 
     Args:

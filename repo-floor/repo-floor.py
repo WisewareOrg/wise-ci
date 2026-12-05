@@ -98,9 +98,9 @@ def next_link(headers: Message):
 
 
 def _canonicalize(value: object):
-    """Tags a value with its own type.
+    """Tag a value with its own type, recursively.
 
-    Recursively, so a scalar compares type-strict wherever it appears -- 1, True and 1.0 are each distinct, even
+    A scalar then compares type-strict wherever it appears -- 1, True and 1.0 are each distinct, even
     nested in a list or dict -- and a dict or list that reaches here (a shape mismatch against the other side)
     canonicalizes to something no scalar's tag can equal. Dict key order never matters; list order never does
     either, so a list's own elements sort by their canonical form before comparing.

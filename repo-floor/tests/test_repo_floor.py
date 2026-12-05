@@ -88,7 +88,7 @@ def _env(
 def _headers(link: str | None = None):
     """The same object type urllib hands `api_get` for a real response.
 
-    Case-insensitively keyed, so a test double built on this does not pin which case repo-floor.py queries "Link"
+    It is case-insensitively keyed, so a test double built on this does not pin which case repo-floor.py queries "Link"
     by.
 
     Args:
@@ -279,7 +279,7 @@ def _detail_body(
 ):
     """The non-admin/workflow-token ruleset-detail shape (anon.json).
 
-    No `bypass_actors`, no `current_user_can_bypass` key at all -- never an empty bypass list.
+    It has no `bypass_actors` and no `current_user_can_bypass` key at all -- never an empty bypass list.
 
     Args:
         ruleset_id: The ruleset's id.
@@ -419,7 +419,7 @@ def _expect_pass(monkeypatch: pytest.MonkeyPatch, fake: Callable[..., Any], **en
 def test_values_equal_is_type_strict(floor_value: object, live_value: object, expected: bool):
     """0 != False, [1] != [True].
 
-    And a float integration_id never equals the int GitHub sends -- type-strict at every level, not only at the top.
+    A float integration_id never equals the int GitHub sends -- type-strict at every level, not only at the top.
 
     Args:
         floor_value: The value the floor states.
@@ -493,7 +493,7 @@ def test_required_status_checks_integration_id_mismatch_fails():
 def test_required_status_checks_integration_id_required_but_absent_live_fails():
     """The floor's context carries no integration_id key.
 
-    So live must carry none either -- a present integration_id of any value fails it, not only a differing one.
+    Live must therefore carry none either -- a present integration_id of any value fails it, not only a differing one.
     """
     floor = [{"context": "check-branch"}]
     live = [{"context": "check-branch", "integration_id": 15368}]
@@ -510,7 +510,7 @@ def test_required_status_checks_integration_id_both_absent_passes():
 def test_compare_fields_shortfall_names_the_full_key_path(capsys: pytest.CaptureFixture[str]):
     """A nested mismatch is reported by its full key path.
 
-    Not only the leaf key -- this is what lets strict_required_status_checks_policy be told apart from any other
+    It is not only the leaf key -- this is what lets strict_required_status_checks_policy be told apart from any other
     field that mismatches the same way.
 
     Args:
@@ -636,7 +636,7 @@ def test_compare_ruleset_unknown_parameter_key_never_matches(capsys: pytest.Capt
 def test_compare_ruleset_plumbs_a_rule_parameter_list_of_mappings(capsys: pytest.CaptureFixture[str]):
     """Wiring: compare_ruleset reaches a rule's own parameters.
 
-    Which have their own list-of-mappings set-comparison (values_equal's own contract, proven above).
+    These have their own list-of-mappings set-comparison (values_equal's own contract, proven above).
 
     Args:
         capsys: The pytest fixture capturing stdout and stderr.
@@ -724,7 +724,7 @@ def test_compare_ruleset_correctly_spelled_parameters_with_matching_value_passes
 def test_compare_ruleset_plumbs_a_ruleset_level_list_of_mappings(capsys: pytest.CaptureFixture[str]):
     """Wiring: compare_ruleset reaches a ruleset's own top-level fields (conditions).
 
-    Which carry the same list-of- mappings set-comparison a rule's parameters do.
+    These carry the same list-of-mappings set-comparison a rule's parameters do.
 
     Args:
         capsys: The pytest fixture capturing stdout and stderr.

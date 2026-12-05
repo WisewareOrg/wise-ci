@@ -86,7 +86,7 @@ def init_repo(directory: Path) -> Path:
         directory: The directory holding the tree.
 
     Returns:
-        The directory, now a git working copy.
+        The directory, as a git working copy.
     """
     result = subprocess.run(
         ["git", "init", "-q", "-b", "main", str(directory)], env=env(), capture_output=True, text=True

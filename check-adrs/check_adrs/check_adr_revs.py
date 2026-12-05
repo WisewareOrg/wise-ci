@@ -113,9 +113,9 @@ def tracked(root: Path):
 
 
 def untracked(root: Path):
-    """Untracked, non-ignored paths.
+    """Untracked, non-ignored paths, which lie outside the citation scan's population.
 
-    Outside the citation scan's population, so reported rather than silently unscanned.
+    They are reported rather than silently unscanned.
 
     Args:
         root: The repository root, where git runs.
@@ -331,7 +331,7 @@ def readable(path: Path, text: str, decisions: Path, index: Path) -> Iterator[tu
 def wrapped_citations(where: str, rows: list[tuple[int, str, bool]]):
     """A citation whose `ADR` keyword and number are split across a line break.
 
-    Reported with the same template a same-line malformed spelling gets, on the line the citation opens. Malformed
+    It is reported with the same template a same-line malformed spelling gets, on the line the citation opens. Malformed
     inside a changelog entry too: form is never exempt, only currency is.
 
     Args:

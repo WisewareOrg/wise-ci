@@ -440,7 +440,7 @@ def test_issue_lookup_other_non_200_fails(monkeypatch: pytest.MonkeyPatch, capsy
 def test_issue_number_names_a_pull_request_fails(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
     """PROC-003: issues and pull requests share one counter.
 
-    So the branch's number can resolve to a real object of the wrong kind.
+    The branch's number can therefore resolve to a real object of the wrong kind.
 
     Args:
         monkeypatch: The pytest monkeypatch fixture.

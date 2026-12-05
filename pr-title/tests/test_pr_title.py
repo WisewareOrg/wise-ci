@@ -75,8 +75,8 @@ pt = _load_module()
 def _non_git_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """Run every case from a temporary directory that is not a git repository.
 
-    Per docs/TESTING.md's "a test gives the same result on any machine": the machine's own git configuration is shut
-    out for every case, not only the title-matrix ones.
+    This follows docs/TESTING.md's "a test gives the same result on any machine": the machine's own git
+    configuration is shut out for every case, not only the title-matrix ones.
 
     Args:
         tmp_path: A fresh temporary directory.
@@ -120,7 +120,7 @@ def _env(
 class FakeAPI:
     """Stands in for pr-title.py's `api_request`.
 
-    Dispatches on the URL's own shape -- a `.../pulls/<n>` REST endpoint -- rather than a literal URL, so this fake
+    It dispatches on the URL's own shape -- a `.../pulls/<n>` REST endpoint -- rather than a literal URL, so this fake
     does not also pin how the script builds that URL out of GITHUB_REPOSITORY; that construction is an
     implementation choice, not a boundary this suite pins. A call this fixture was not given a canned reply for
     raises, so a main() that calls the API in a way a test did not expect fails loudly rather than silently
@@ -732,7 +732,7 @@ def test_api_request_never_prints_the_token(monkeypatch: pytest.MonkeyPatch, cap
 def test_dunder_main_guard_runs_main_and_exits(monkeypatch: pytest.MonkeyPatch):
     """The `__main__` guard runs `main()` and exits.
 
-    Runs the script the way the action does (`python3 pr-title.py`), to cover the `if __name__ == "__main__":` line
+    It runs the script the way the action does (`python3 pr-title.py`), to cover the `if __name__ == "__main__":` line
     itself. Uses a scenario that fails before any API call or commitlint invocation (no TITLE, no PR_NUMBER),
     needing no `api_request` patch of its own module-fresh run.
 
