@@ -123,17 +123,9 @@ jobs:
           "
 
       # A seed that silently missed would leave a clean fixture, and the failure below would then
-      # come from something else.
-      - name: The seeds landed in the committed artifact and the committed model
-        run: |
-          git show HEAD:docs/architecture/generated/index.mmd | grep -qF -- "%% hand edit"
-          tag="$(uv run --locked --project wise-ci --package check-arch python -c "
-          import sys
-          sys.path.insert(0, 'wise-ci/check-arch/tests')
-          import arch_repo
-          print(arch_repo.TRACE_TAG)
-          ")"
-          git show HEAD:docs/architecture/model/model.likec4 | grep -qF -- "#${tag}"
+      # come from something else. The trace seed raises in `make_repo` when its tag did not land.
+      - name: The stale-artifact seed landed in the committed artifact
+        run: git show HEAD:docs/architecture/generated/index.mmd | grep -qF -- "%% hand edit"
 
       - name: check-arch (stale generated artifact and unresolved tag; expected to fail)
         id: check-arch
