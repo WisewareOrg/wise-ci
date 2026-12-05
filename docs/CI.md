@@ -35,7 +35,8 @@ an execution error — it is not where a CodeQL finding fails a merge. A finding
 ruleset's own `code_scanning` rule instead, configured for CodeQL at every alert severity. That rule
 is ruleset configuration rather than a tracked file, so no check here can assert it.
 
-`process-gates.yml`'s three jobs run `uses: ./check-branch`, `./pr-title` and `./repo-floor` — each
+`process-gates.yml`'s five jobs run `uses: ./check-branch`, `./pr-title`, `./repo-floor`,
+`./check-python` and `./check-python-floor` — each
 pull request's own copy of the action, not a pinned release — so a pull request that weakens one of
 these checks passes its own weakened copy of the gate it is meant to pass. This holds for every
 gate this repository defines over its own tree; it is accepted so that a pull request fixing a
@@ -185,7 +186,9 @@ catch, is [`../check-python/README.md`](../check-python/README.md)'s to state, a
 this way is [ADR 0002 rev 1](decisions/0002-org-python-standards-in-wise-ci.md)'s. The
 check runs as a gate over a clean fixture repository generated at job time, in
 [`../.github/workflows/check-python.yml`](../.github/workflows/check-python.yml)'s `self-check` job,
-called by the wiring workflow like every other check ([`TESTING.md`](TESTING.md)). The same
+called by the wiring workflow like every other check ([`TESTING.md`](TESTING.md)). It also runs over
+wise-ci's own tree, from [`../.github/workflows/process-gates.yml`](../.github/workflows/process-gates.yml)'s
+`check-python` job. The same
 workflow's `expected-failure` job runs a fixture carrying one defect per tool and asserts the
 action's own step outcome is `failure`, and that each tool's failure marker is in the output. A consuming
 repository runs `check-python` in its own CI; it is not a required status-check context.
@@ -196,7 +199,9 @@ Holds a repository's `pyproject.toml` to the org Python floor (ADR 0002 rev 1) �
 what it does not catch, is [`../check-python-floor/README.md`](../check-python-floor/README.md)'s to
 state. wise-ci runs it over a conformant fixture repository generated at job time, in
 [`../.github/workflows/check-python-floor.yml`](../.github/workflows/check-python-floor.yml)'s
-`self-check` job, which also asserts the run did not take the "no Python" pass. Its
+`self-check` job, which also asserts the run did not take the "no Python" pass. It also runs over
+wise-ci's own tree, from [`../.github/workflows/process-gates.yml`](../.github/workflows/process-gates.yml)'s
+`check-python-floor` job. Its
 `expected-failure` job runs a fixture below the floor and asserts the action's own step outcome is
 `failure`.
 

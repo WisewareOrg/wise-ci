@@ -1,5 +1,6 @@
-"""Tests repo-floor.py: compares a repository's live GitHub rulesets against the floor stated
-once in WisewareOrg/.github's repository-floor.yml (PROCESS.md PROC-011).
+"""Tests repo-floor.py, which compares a repository's live GitHub rulesets against the floor.
+
+The floor is stated once in WisewareOrg/.github's repository-floor.yml (PROCESS.md PROC-011).
 
 The pure comparison helpers (`values_equal`, `compare_fields`, `compare_ruleset`,
 `validate_floor_shape`) are exercised directly with plain dicts/lists -- no YAML, no API double,
@@ -16,8 +17,10 @@ import re
 import runpy
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from email.message import Message
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -33,6 +36,11 @@ FLOOR_PATH = "repository-floor.yml"
 
 
 def _load_module():
+    """Load repo-floor.py as a module.
+
+    Returns:
+        The loaded module.
+    """
     spec = importlib.util.spec_from_file_location("repo_floor", SCRIPT)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -43,8 +51,25 @@ def _load_module():
 rf = _load_module()
 
 
-def _env(monkeypatch, *, repository=REPO, event_name="push", api_url=API_URL, token=TOKEN,
-          pr_head_sha=None):
+def _env(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    repository: str | None = REPO,
+    event_name: str | None = "push",
+    api_url: str | None = API_URL,
+    token: str | None = TOKEN,
+    pr_head_sha: str | None = None,
+):
+    """Set the environment `main()` reads, unsetting any variable given as None.
+
+    Args:
+        monkeypatch: The pytest monkeypatch fixture.
+        repository: The `GITHUB_REPOSITORY` value.
+        event_name: The `GITHUB_EVENT_NAME` value.
+        api_url: The `GITHUB_API_URL` value.
+        token: The bearer token; an empty token sends no `Authorization` header.
+        pr_head_sha: The `PR_HEAD_SHA` value.
+    """
     for name, value in (
         ("GITHUB_REPOSITORY", repository),
         ("GITHUB_EVENT_NAME", event_name),
@@ -58,40 +83,81 @@ def _env(monkeypatch, *, repository=REPO, event_name="push", api_url=API_URL, to
             monkeypatch.setenv(name, value)
 
 
-def _headers(link=None):
-    """The same object type urllib hands `api_get` for a real response: case-insensitively keyed,
-    so a test double built on this does not pin which case repo-floor.py queries "Link" by."""
+def _headers(link: str | None = None):
+    """Build the headers object urllib hands `api_get` for a real response.
+
+    The same object type urllib hands `api_get` for a real response: case-insensitively keyed, so a test double
+    built on this does not pin which case repo-floor.py queries "Link" by.
+
+    Args:
+        link: The `Link` header value, if any.
+
+    Returns:
+        A `Message` carrying the `Link` header if one is given.
+    """
     message = Message()
     if link:
         message["Link"] = link
     return message
 
 
-def _ruleset(name="process-gates", target="branch", enforcement="active", conditions=None,
-             bypass_actors=None, rules=None):
-    """One floor ruleset entry, as a plain dict -- the builder `_floor_yaml` dumps to YAML."""
+def _ruleset(
+    name: str = "process-gates",
+    target: str = "branch",
+    enforcement: str = "active",
+    conditions: dict | None = None,
+    bypass_actors: list | None = None,
+    rules: list | None = None,
+):
+    """One floor ruleset entry, as a plain dict -- the builder `_floor_yaml` dumps to YAML.
+
+    Args:
+        name: The ruleset's name.
+        target: The ruleset's target.
+        enforcement: The ruleset's enforcement.
+        conditions: The ruleset's conditions; the default branch when None.
+        bypass_actors: The ruleset's bypass actors.
+        rules: The ruleset's rules.
+
+    Returns:
+        The ruleset entry.
+    """
     return {
         "name": name,
         "target": target,
         "enforcement": enforcement,
-        "conditions": conditions if conditions is not None else {
-            "ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}
-        },
+        "conditions": conditions
+        if conditions is not None
+        else {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}},
         "bypass_actors": bypass_actors or [],
         "rules": rules or [],
     }
 
 
-def _floor_yaml(*rulesets):
+def _floor_yaml(*rulesets: dict):
+    """Dump floor rulesets to the floor file's YAML text.
+
+    Args:
+        *rulesets: The floor ruleset entries.
+
+    Returns:
+        The YAML text.
+    """
     return yaml.safe_dump({"rulesets": list(rulesets)}, sort_keys=False)
 
 
 # A single-ruleset floor used by most main()-level fixtures below that do not need a second
 # ruleset or the real floor's own shape.
-_ONE_CONTEXT_FLOOR = _floor_yaml(_ruleset(rules=[{
-    "type": "required_status_checks",
-    "parameters": {"required_status_checks": [{"context": "check-branch", "integration_id": 15368}]},
-}]))
+_ONE_CONTEXT_FLOOR = _floor_yaml(
+    _ruleset(
+        rules=[
+            {
+                "type": "required_status_checks",
+                "parameters": {"required_status_checks": [{"context": "check-branch", "integration_id": 15368}]},
+            }
+        ]
+    )
+)
 
 # The real floor (PR 7's repository-floor.yml, captured in discovery): two rulesets, used for the
 # "fully matches" / collect-all / pagination / extras-pass scenario below.
@@ -138,8 +204,16 @@ rulesets:
 """
 
 
-def _contents_body(yaml_text, sha="deadbeef"):
-    """GitHub's documented default (non-raw) shape for GET /repos/{o}/{r}/contents/{path}."""
+def _contents_body(yaml_text: str, sha: str = "deadbeef"):
+    """GitHub's documented default (non-raw) shape for GET /repos/{o}/{r}/contents/{path}.
+
+    Args:
+        yaml_text: The floor file's YAML text.
+        sha: The file's blob sha.
+
+    Returns:
+        The JSON response body.
+    """
     return json.dumps(
         {
             "name": FLOOR_PATH,
@@ -151,8 +225,27 @@ def _contents_body(yaml_text, sha="deadbeef"):
     )
 
 
-def _list_entry(ruleset_id, name, target="branch", enforcement="active", source_type="Repository",
-                 source=REPO):
+def _list_entry(
+    ruleset_id: int,
+    name: str,
+    target: str = "branch",
+    enforcement: str = "active",
+    source_type: str = "Repository",
+    source: str = REPO,
+):
+    """One entry of a rulesets-list response.
+
+    Args:
+        ruleset_id: The ruleset's id.
+        name: The ruleset's name.
+        target: The ruleset's target.
+        enforcement: The ruleset's enforcement.
+        source_type: The ruleset's source type.
+        source: The ruleset's source.
+
+    Returns:
+        The list entry.
+    """
     return {
         "id": ruleset_id,
         "name": name,
@@ -167,10 +260,35 @@ def _list_entry(ruleset_id, name, target="branch", enforcement="active", source_
     }
 
 
-def _detail_body(ruleset_id, name, *, target="branch", enforcement="active", conditions=None,
-                  rules=None, source_type="Repository", source=REPO):
-    """The non-admin/workflow-token ruleset-detail shape (anon.json): no `bypass_actors`, no
-    `current_user_can_bypass` key at all -- never an empty bypass list."""
+def _detail_body(
+    ruleset_id: int,
+    name: str,
+    *,
+    target: str = "branch",
+    enforcement: str = "active",
+    conditions: dict | None = None,
+    rules: list | None = None,
+    source_type: str = "Repository",
+    source: str = REPO,
+):
+    """Build the JSON body of a ruleset-detail response.
+
+    The non-admin/workflow-token ruleset-detail shape (anon.json): no `bypass_actors`, no `current_user_can_bypass`
+    key at all -- never an empty bypass list.
+
+    Args:
+        ruleset_id: The ruleset's id.
+        name: The ruleset's name.
+        target: The ruleset's target.
+        enforcement: The ruleset's enforcement.
+        conditions: The ruleset's conditions; the default branch when None.
+        rules: The ruleset's rules.
+        source_type: The ruleset's source type.
+        source: The ruleset's source.
+
+    Returns:
+        The JSON response body.
+    """
     if conditions is None:
         conditions = {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}}
     body = {
@@ -191,21 +309,28 @@ def _detail_body(ruleset_id, name, *, target="branch", enforcement="active", con
 
 
 class FakeAPI:
-    """Stands in for repo-floor.py's `api_get`. Dispatches on the URL's own shape, so these tests
-    do not also pin how repo-floor.py builds a URL out of
-    GITHUB_API_URL/GITHUB_REPOSITORY/FLOOR_OWNER_REPO -- that construction is code-monkey's to
-    choose. A call this fixture was not given a canned reply for raises, so a main() that calls
-    the API in an order or combination a test did not expect fails loudly rather than silently
-    returning something plausible.
-    """
+    """Stands in for repo-floor.py's `api_get`."""
 
     def __init__(self):
+        """Start with no canned replies and no recorded calls."""
         self.floor = None  # (status, headers, body_text) for the contents call
         self.list_pages = []  # consumed in call order by any call matching the list shape
         self.details = {}  # ruleset id -> (status, headers, body_text)
         self.calls = []
 
-    def __call__(self, url, token):
+    def __call__(self, url: str, token: str):
+        """Record the call and return the canned reply for its URL shape.
+
+        Args:
+            url: The request URL.
+            token: The bearer token; an empty token sends no `Authorization` header.
+
+        Returns:
+            The canned status, headers and body text.
+
+        Raises:
+            AssertionError: When the call is one the test does not expect.
+        """
         self.calls.append(url)
         if re.search(r"/contents/repository-floor\.yml", url):
             if self.floor is None:
@@ -225,19 +350,43 @@ class FakeAPI:
         raise AssertionError(f"unexpected API call: {url}")
 
 
-def _run(monkeypatch, fake, **env_kwargs):
+def _run(monkeypatch: pytest.MonkeyPatch, fake: Callable[..., Any], **env_kwargs: str | None):
+    """Install the `api_get` stand-in and the environment.
+
+    Args:
+        monkeypatch: The pytest monkeypatch fixture.
+        fake: The stand-in for the script's `api_get`.
+        **env_kwargs: Environment settings, by variable name, passed on to the environment helper.
+    """
     monkeypatch.setattr(rf, "api_get", fake)
     _env(monkeypatch, **env_kwargs)
 
 
-def _expect_fail(monkeypatch, fake, **env_kwargs):
+def _expect_fail(monkeypatch: pytest.MonkeyPatch, fake: Callable[..., Any], **env_kwargs: str | None):
+    """Run `main()` and expect it to exit.
+
+    Args:
+        monkeypatch: The pytest monkeypatch fixture.
+        fake: The stand-in for the script's `api_get`.
+        **env_kwargs: Environment settings, by variable name, passed on to the environment helper.
+
+    Returns:
+        The exit code.
+    """
     _run(monkeypatch, fake, **env_kwargs)
     with pytest.raises(SystemExit) as exc_info:
         rf.main()
     return exc_info.value.code
 
 
-def _expect_pass(monkeypatch, fake, **env_kwargs):
+def _expect_pass(monkeypatch: pytest.MonkeyPatch, fake: Callable[..., Any], **env_kwargs: str | None):
+    """Run `main()` and expect it to return.
+
+    Args:
+        monkeypatch: The pytest monkeypatch fixture.
+        fake: The stand-in for the script's `api_get`.
+        **env_kwargs: Environment settings, by variable name, passed on to the environment helper.
+    """
     _run(monkeypatch, fake, **env_kwargs)
     rf.main()  # must return, not raise
 
@@ -257,13 +406,22 @@ def _expect_pass(monkeypatch, fake, **env_kwargs):
     ],
     ids=["int-vs-bool", "int-vs-int", "list-int-vs-bool", "list-int-vs-int", "float-vs-int", "int-vs-int-2"],
 )
-def test_values_equal_is_type_strict(floor_value, live_value, expected):
-    """0 != False, [1] != [True], and a float integration_id never equals the int GitHub sends --
-    type-strict at every level, not only at the top."""
+def test_values_equal_is_type_strict(floor_value: object, live_value: object, expected: bool):
+    """values_equal is type-strict at every level.
+
+    0 != False, [1] != [True], and a float integration_id never equals the int GitHub sends -- type-strict at every
+    level, not only at the top.
+
+    Args:
+        floor_value: The value the floor states.
+        live_value: The value the repository has.
+        expected: Whether the values are expected to be equal.
+    """
     assert rf.values_equal(floor_value, live_value) == expected
 
 
 def test_compare_fields_null_floor_value_matches_a_live_key_present_and_null():
+    """Compare fields null floor value matches a live key present and null."""
     assert rf.compare_fields("x", {"actor_id": None}, {"actor_id": None})
 
 
@@ -273,24 +431,28 @@ def test_compare_fields_null_floor_value_fails_against_an_absent_live_key():
 
 
 def test_values_equal_generic_list_with_one_extra_live_element_fails():
-    """Unlike required_status_checks's own subset match, every other list must be equal as a
-    set -- one extra live element fails it."""
+    """A generic list with one extra live element fails.
+
+    Unlike required_status_checks's own subset match, every other list must be equal as a set -- one extra live
+    element fails it.
+    """
     assert not rf.values_equal(["a", "b"], ["a", "b", "c"])
 
 
 def test_values_equal_generic_list_is_order_independent():
+    """Values equal generic list is order independent."""
     assert rf.values_equal(["a", "b"], ["b", "a"])
 
 
 def test_values_equal_list_of_mappings_compares_as_a_set():
-    """Order carries no meaning at either nesting level: the list's own order, and each mapping's
-    own key order."""
+    """Order carries no meaning at either nesting level: the list's own order, and each mapping's own key order."""
     floor = [{"tool": "CodeQL", "alerts_threshold": "errors"}, {"tool": "Snyk Code", "alerts_threshold": "all"}]
     live = [{"alerts_threshold": "all", "tool": "Snyk Code"}, {"tool": "CodeQL", "alerts_threshold": "errors"}]
     assert rf.values_equal(floor, live)
 
 
 def test_values_equal_list_of_mappings_mismatch_fails():
+    """Values equal list of mappings mismatch fails."""
     floor = [{"tool": "CodeQL", "alerts_threshold": "errors"}]
     live = [{"tool": "CodeQL", "alerts_threshold": "all"}]
     assert not rf.values_equal(floor, live)
@@ -304,37 +466,50 @@ def test_required_status_checks_floor_entry_matches_among_extra_live_entries():
 
 
 def test_required_status_checks_unknown_key_on_floor_entry_never_matches():
-    """An unknown key on a floor entry can never be satisfied -- it is compared exactly like
-    every other field on the entry, not ignored."""
+    """An unknown key on a floor entry never matches.
+
+    An unknown key on a floor entry can never be satisfied -- it is compared exactly like every other field on the
+    entry, not ignored.
+    """
     floor = [{"context": "check-branch", "bogus": 1}]
     live = [{"context": "check-branch"}]
     assert not rf.values_equal(floor, live, key="required_status_checks")
 
 
 def test_required_status_checks_integration_id_mismatch_fails():
+    """Required status checks integration id mismatch fails."""
     floor = [{"context": "check-branch", "integration_id": 15368}]
     live = [{"context": "check-branch", "integration_id": 1}]
     assert not rf.values_equal(floor, live, key="required_status_checks")
 
 
 def test_required_status_checks_integration_id_required_but_absent_live_fails():
-    """The floor's context carries no integration_id key, so live must carry none either -- a
-    present integration_id of any value fails it, not only a differing one."""
+    """A live integration_id the floor does not carry fails.
+
+    The floor's context carries no integration_id key, so live must carry none either -- a present integration_id of
+    any value fails it, not only a differing one.
+    """
     floor = [{"context": "check-branch"}]
     live = [{"context": "check-branch", "integration_id": 15368}]
     assert not rf.values_equal(floor, live, key="required_status_checks")
 
 
 def test_required_status_checks_integration_id_both_absent_passes():
+    """Required status checks integration id both absent passes."""
     floor = [{"context": "check-branch"}]
     live = [{"context": "check-branch"}]
     assert rf.values_equal(floor, live, key="required_status_checks")
 
 
-def test_compare_fields_shortfall_names_the_full_key_path(capsys):
-    """A nested mismatch is reported by its full key path, not only the leaf key -- this is what
-    lets strict_required_status_checks_policy be told apart from any other field that mismatches
-    the same way."""
+def test_compare_fields_shortfall_names_the_full_key_path(capsys: pytest.CaptureFixture[str]):
+    """A nested shortfall names its full key path.
+
+    A nested mismatch is reported by its full key path, not only the leaf key -- this is what lets
+    strict_required_status_checks_policy be told apart from any other field that mismatches the same way.
+
+    Args:
+        capsys: The pytest fixture capturing stdout and stderr.
+    """
     ok = rf.compare_fields(
         "process-gates",
         {"required_status_checks": {"strict_required_status_checks_policy": True}},
@@ -345,12 +520,12 @@ def test_compare_fields_shortfall_names_the_full_key_path(capsys):
     err = capsys.readouterr().err
     assert (
         "repo-floor: shortfall: process-gates: "
-        "required_status_checks.strict_required_status_checks_policy: floor True, repository False"
-        in err
+        "required_status_checks.strict_required_status_checks_policy: floor True, repository False" in err
     )
 
 
 def test_compare_fields_matching_nested_value_passes():
+    """Compare fields matching nested value passes."""
     assert rf.compare_fields(
         "process-gates",
         {"required_status_checks": {"strict_required_status_checks_policy": True}},
@@ -361,7 +536,12 @@ def test_compare_fields_matching_nested_value_passes():
 # compare_ruleset: wiring from a ruleset entry down into its own fields and its rules' parameters.
 
 
-def test_compare_ruleset_target_mismatch_is_a_shortfall(capsys):
+def test_compare_ruleset_target_mismatch_is_a_shortfall(capsys: pytest.CaptureFixture[str]):
+    """Compare ruleset target mismatch is a shortfall.
+
+    Args:
+        capsys: The pytest fixture capturing stdout and stderr.
+    """
     floor_entry = _ruleset(target="branch")
     live = {"target": "tag", "enforcement": "active", "conditions": floor_entry["conditions"], "rules": []}
 
@@ -372,15 +552,22 @@ def test_compare_ruleset_target_mismatch_is_a_shortfall(capsys):
 
 
 def test_compare_ruleset_matching_target_passes():
+    """Compare ruleset matching target passes."""
     floor_entry = _ruleset(target="branch")
     live = {"target": "branch", "enforcement": "active", "conditions": floor_entry["conditions"], "rules": []}
 
     assert rf.compare_ruleset("process-gates", floor_entry, live)
 
 
-def test_compare_ruleset_enforcement_mismatch_is_a_shortfall(capsys):
-    """A seeded typo ("actve") is not a real enforcement value; no live value can ever satisfy
-    it -- fail-closed, no vocabulary list needed."""
+def test_compare_ruleset_enforcement_mismatch_is_a_shortfall(capsys: pytest.CaptureFixture[str]):
+    """A mistyped enforcement value is a shortfall.
+
+    A seeded typo ("actve") is not a real enforcement value; no live value can ever satisfy it -- fail-closed, no
+    vocabulary list needed.
+
+    Args:
+        capsys: The pytest fixture capturing stdout and stderr.
+    """
     floor_entry = _ruleset(enforcement="actve")
     live = {"target": "branch", "enforcement": "active", "conditions": floor_entry["conditions"], "rules": []}
 
@@ -390,12 +577,22 @@ def test_compare_ruleset_enforcement_mismatch_is_a_shortfall(capsys):
     assert "repo-floor: shortfall: pull-request: enforcement: floor actve, repository active" in capsys.readouterr().err
 
 
-def test_compare_ruleset_rule_type_with_no_live_match_is_a_shortfall(capsys):
-    """A floor rule type no live rule carries -- "non_fast_forwards" (plural) is not a real rule
-    type -- is reported as missing, never satisfied by coincidence."""
+def test_compare_ruleset_rule_type_with_no_live_match_is_a_shortfall(capsys: pytest.CaptureFixture[str]):
+    """A floor rule type no live rule carries is a shortfall.
+
+    A floor rule type no live rule carries -- "non_fast_forwards" (plural) is not a real rule type -- is reported as
+    missing, never satisfied by coincidence.
+
+    Args:
+        capsys: The pytest fixture capturing stdout and stderr.
+    """
     floor_entry = _ruleset(rules=[{"type": "non_fast_forwards"}])
-    live = {"target": "branch", "enforcement": "active", "conditions": floor_entry["conditions"],
-            "rules": [{"type": "non_fast_forward"}]}
+    live = {
+        "target": "branch",
+        "enforcement": "active",
+        "conditions": floor_entry["conditions"],
+        "rules": [{"type": "non_fast_forward"}],
+    }
 
     ok = rf.compare_ruleset("pull-request", floor_entry, live)
 
@@ -405,14 +602,26 @@ def test_compare_ruleset_rule_type_with_no_live_match_is_a_shortfall(capsys):
     assert "non_fast_forwards: missing" in err
 
 
-def test_compare_ruleset_unknown_parameter_key_never_matches(capsys):
-    """A bogus parameter key the live rule's parameters do not carry can never be satisfied."""
-    floor_entry = _ruleset(rules=[{
-        "type": "pull_request",
-        "parameters": {"required_approving_review_count": 0, "bogus_key": 1},
-    }])
-    live = {"target": "branch", "enforcement": "active", "conditions": floor_entry["conditions"],
-            "rules": [{"type": "pull_request", "parameters": {"required_approving_review_count": 0}}]}
+def test_compare_ruleset_unknown_parameter_key_never_matches(capsys: pytest.CaptureFixture[str]):
+    """A bogus parameter key the live rule's parameters do not carry can never be satisfied.
+
+    Args:
+        capsys: The pytest fixture capturing stdout and stderr.
+    """
+    floor_entry = _ruleset(
+        rules=[
+            {
+                "type": "pull_request",
+                "parameters": {"required_approving_review_count": 0, "bogus_key": 1},
+            }
+        ]
+    )
+    live = {
+        "target": "branch",
+        "enforcement": "active",
+        "conditions": floor_entry["conditions"],
+        "rules": [{"type": "pull_request", "parameters": {"required_approving_review_count": 0}}],
+    }
 
     ok = rf.compare_ruleset("pull-request", floor_entry, live)
 
@@ -420,16 +629,34 @@ def test_compare_ruleset_unknown_parameter_key_never_matches(capsys):
     assert "pull_request.parameters.bogus_key: floor 1, repository missing" in capsys.readouterr().err
 
 
-def test_compare_ruleset_plumbs_a_rule_parameter_list_of_mappings(capsys):
-    """Wiring: compare_ruleset reaches a rule's own parameters, which have their own
-    list-of-mappings set-comparison (values_equal's own contract, proven above)."""
-    floor_entry = _ruleset(rules=[{
-        "type": "code_scanning",
-        "parameters": {"code_scanning_tools": [{"tool": "CodeQL", "alerts_threshold": "errors"}]},
-    }])
-    live = {"target": "branch", "enforcement": "active", "conditions": floor_entry["conditions"],
-            "rules": [{"type": "code_scanning",
-                       "parameters": {"code_scanning_tools": [{"tool": "CodeQL", "alerts_threshold": "all"}]}}]}
+def test_compare_ruleset_plumbs_a_rule_parameter_list_of_mappings(capsys: pytest.CaptureFixture[str]):
+    """compare_ruleset reaches a rule's own parameter lists.
+
+    Wiring: compare_ruleset reaches a rule's own parameters, which have their own list-of-mappings set-comparison
+    (values_equal's own contract, proven above).
+
+    Args:
+        capsys: The pytest fixture capturing stdout and stderr.
+    """
+    floor_entry = _ruleset(
+        rules=[
+            {
+                "type": "code_scanning",
+                "parameters": {"code_scanning_tools": [{"tool": "CodeQL", "alerts_threshold": "errors"}]},
+            }
+        ]
+    )
+    live = {
+        "target": "branch",
+        "enforcement": "active",
+        "conditions": floor_entry["conditions"],
+        "rules": [
+            {
+                "type": "code_scanning",
+                "parameters": {"code_scanning_tools": [{"tool": "CodeQL", "alerts_threshold": "all"}]},
+            }
+        ],
+    }
 
     ok = rf.compare_ruleset("process-gates", floor_entry, live)
 
@@ -437,17 +664,30 @@ def test_compare_ruleset_plumbs_a_rule_parameter_list_of_mappings(capsys):
     assert "code_scanning.parameters.code_scanning_tools" in capsys.readouterr().err
 
 
-def test_compare_ruleset_misspelled_parameters_key_is_a_shortfall(capsys):
-    """"paramters" (typo for "parameters") is a rule key like any other -- the live rule carries
-    no such key, so it is reported missing. It is never confused with "parameters" and never
-    silently skipped, even though the live rule's own (correctly spelled) parameters would fail
-    the floor's intended value too."""
-    floor_entry = _ruleset(rules=[{
-        "type": "pull_request",
-        "paramters": {"required_approving_review_count": 2},
-    }])
-    live = {"target": "branch", "enforcement": "active", "conditions": floor_entry["conditions"],
-            "rules": [{"type": "pull_request", "parameters": {"required_approving_review_count": 0}}]}
+def test_compare_ruleset_misspelled_parameters_key_is_a_shortfall(capsys: pytest.CaptureFixture[str]):
+    """A misspelled `parameters` key is a shortfall.
+
+    "paramters" (typo for "parameters") is a rule key like any other -- the live rule carries no such key, so it is
+    reported missing. It is never confused with "parameters" and never silently skipped, even though the live rule's
+    own (correctly spelled) parameters would fail the floor's intended value too.
+
+    Args:
+        capsys: The pytest fixture capturing stdout and stderr.
+    """
+    floor_entry = _ruleset(
+        rules=[
+            {
+                "type": "pull_request",
+                "paramters": {"required_approving_review_count": 2},
+            }
+        ]
+    )
+    live = {
+        "target": "branch",
+        "enforcement": "active",
+        "conditions": floor_entry["conditions"],
+        "rules": [{"type": "pull_request", "parameters": {"required_approving_review_count": 0}}],
+    }
 
     ok = rf.compare_ruleset("pull-request", floor_entry, live)
 
@@ -459,26 +699,47 @@ def test_compare_ruleset_misspelled_parameters_key_is_a_shortfall(capsys):
 
 
 def test_compare_ruleset_correctly_spelled_parameters_with_matching_value_passes():
-    floor_entry = _ruleset(rules=[{
-        "type": "pull_request",
-        "parameters": {"required_approving_review_count": 2},
-    }])
-    live = {"target": "branch", "enforcement": "active", "conditions": floor_entry["conditions"],
-            "rules": [{"type": "pull_request", "parameters": {"required_approving_review_count": 2}}]}
+    """Compare ruleset correctly spelled parameters with matching value passes."""
+    floor_entry = _ruleset(
+        rules=[
+            {
+                "type": "pull_request",
+                "parameters": {"required_approving_review_count": 2},
+            }
+        ]
+    )
+    live = {
+        "target": "branch",
+        "enforcement": "active",
+        "conditions": floor_entry["conditions"],
+        "rules": [{"type": "pull_request", "parameters": {"required_approving_review_count": 2}}],
+    }
 
     assert rf.compare_ruleset("pull-request", floor_entry, live)
 
 
-def test_compare_ruleset_plumbs_a_ruleset_level_list_of_mappings(capsys):
-    """Wiring: compare_ruleset reaches a ruleset's own top-level fields (conditions), which carry
-    the same list-of-mappings set-comparison a rule's parameters do."""
-    floor_entry = _ruleset(conditions={
-        "repository_property": {"include": [{"name": "team", "property_values": ["platform"]}], "exclude": []}
-    })
-    live = {"target": "branch", "enforcement": "active",
-            "conditions": {"repository_property": {
-                "include": [{"name": "team", "property_values": ["other"]}], "exclude": []}},
-            "rules": []}
+def test_compare_ruleset_plumbs_a_ruleset_level_list_of_mappings(capsys: pytest.CaptureFixture[str]):
+    """compare_ruleset reaches a ruleset's own top-level lists.
+
+    Wiring: compare_ruleset reaches a ruleset's own top-level fields (conditions), which carry the same list-of-
+    mappings set-comparison a rule's parameters do.
+
+    Args:
+        capsys: The pytest fixture capturing stdout and stderr.
+    """
+    floor_entry = _ruleset(
+        conditions={
+            "repository_property": {"include": [{"name": "team", "property_values": ["platform"]}], "exclude": []}
+        }
+    )
+    live = {
+        "target": "branch",
+        "enforcement": "active",
+        "conditions": {
+            "repository_property": {"include": [{"name": "team", "property_values": ["other"]}], "exclude": []}
+        },
+        "rules": [],
+    }
 
     ok = rf.compare_ruleset("process-gates", floor_entry, live)
 
@@ -491,7 +752,15 @@ def test_compare_ruleset_plumbs_a_ruleset_level_list_of_mappings(capsys):
 # property otherwise has its own direct-helper test above or its own main()-level test below.
 
 
-def test_full_floor_matches_passes_with_pagination_extras_and_org_source(monkeypatch, capsys):
+def test_full_floor_matches_passes_with_pagination_extras_and_org_source(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    """Full floor matches passes with pagination extras and org source.
+
+    Args:
+        monkeypatch: The pytest monkeypatch fixture.
+        capsys: The pytest fixture capturing stdout and stderr.
+    """
     fake = FakeAPI()
     fake.floor = (200, _headers(), _contents_body(REAL_FLOOR_YAML))
 
@@ -510,12 +779,18 @@ def test_full_floor_matches_passes_with_pagination_extras_and_org_source(monkeyp
         ),
         # Page 2 (no Link header -- pagination stops here): "pull-request", sourced from the
         # organization rather than the repository (counts by name regardless of source).
-        (200, _headers(), json.dumps([_list_entry(1002, "pull-request", source_type="Organization",
-                                                    source="WisewareOrg")])),
+        (
+            200,
+            _headers(),
+            json.dumps([_list_entry(1002, "pull-request", source_type="Organization", source="WisewareOrg")]),
+        ),
     ]
     fake.details = {
-        24094525: (200, _headers(), _detail_body(24094525, "tag immutability", target="tag",
-                                                   rules=[{"type": "update"}, {"type": "deletion"}])),
+        24094525: (
+            200,
+            _headers(),
+            _detail_body(24094525, "tag immutability", target="tag", rules=[{"type": "update"}, {"type": "deletion"}]),
+        ),
         1001: (
             200,
             _headers(),
@@ -575,7 +850,15 @@ def test_full_floor_matches_passes_with_pagination_extras_and_org_source(monkeyp
 # main() does this, by walking live_entries, so it cannot be tested at compare_ruleset's level.
 
 
-def test_floor_named_ruleset_entirely_absent_live_is_a_shortfall_not_broken(monkeypatch, capsys):
+def test_floor_named_ruleset_entirely_absent_live_is_a_shortfall_not_broken(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    """Floor named ruleset entirely absent live is a shortfall not broken.
+
+    Args:
+        monkeypatch: The pytest monkeypatch fixture.
+        capsys: The pytest fixture capturing stdout and stderr.
+    """
     fake = FakeAPI()
     fake.floor = (200, _headers(), _contents_body(_ONE_CONTEXT_FLOOR))
     fake.list_pages = [(200, _headers(), json.dumps([_list_entry(9999, "something-else")]))]
@@ -591,9 +874,18 @@ def test_floor_named_ruleset_entirely_absent_live_is_a_shortfall_not_broken(monk
     assert "repo-floor: broken:" not in captured
 
 
-def test_ruleset_name_differing_only_by_case_is_a_shortfall(monkeypatch, capsys):
-    """Matching is exact and case-sensitive -- a live ruleset named with different case is not the
-    same ruleset and is reported the same way a wholly absent one is."""
+def test_ruleset_name_differing_only_by_case_is_a_shortfall(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    """A ruleset name differing only by case is a shortfall.
+
+    Matching is exact and case-sensitive -- a live ruleset named with different case is not the same ruleset and is
+    reported the same way a wholly absent one is.
+
+    Args:
+        monkeypatch: The pytest monkeypatch fixture.
+        capsys: The pytest fixture capturing stdout and stderr.
+    """
     fake = FakeAPI()
     fake.floor = (200, _headers(), _contents_body(_ONE_CONTEXT_FLOOR))
     fake.list_pages = [(200, _headers(), json.dumps([_list_entry(1001, "Process-Gates")]))]
@@ -608,12 +900,25 @@ def test_ruleset_name_differing_only_by_case_is_a_shortfall(monkeypatch, capsys)
     assert "repository missing" in captured
 
 
-def test_duplicate_live_ruleset_names_are_an_ambiguous_shortfall(monkeypatch, capsys):
-    """Both duplicates are built to otherwise fully satisfy the floor, so this can only be caught
-    by an implementation that actually detects two live rulesets sharing the floor name -- an
-    implementation that just takes the first match would wrongly pass."""
-    live_rules = [{"type": "required_status_checks",
-                   "parameters": {"required_status_checks": [{"context": "check-branch", "integration_id": 15368}]}}]
+def test_duplicate_live_ruleset_names_are_an_ambiguous_shortfall(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    """Duplicate live ruleset names are an ambiguous shortfall.
+
+    Both duplicates are built to otherwise fully satisfy the floor, so this can only be caught by an implementation
+    that actually detects two live rulesets sharing the floor name -- an implementation that just takes the first
+    match would wrongly pass.
+
+    Args:
+        monkeypatch: The pytest monkeypatch fixture.
+        capsys: The pytest fixture capturing stdout and stderr.
+    """
+    live_rules = [
+        {
+            "type": "required_status_checks",
+            "parameters": {"required_status_checks": [{"context": "check-branch", "integration_id": 15368}]},
+        }
+    ]
     fake = FakeAPI()
     fake.floor = (200, _headers(), _contents_body(_ONE_CONTEXT_FLOOR))
     fake.list_pages = [
@@ -637,11 +942,25 @@ def test_duplicate_live_ruleset_names_are_an_ambiguous_shortfall(monkeypatch, ca
 # collect-all: every shortfall is printed, not only the first.
 
 
-def test_multiple_shortfalls_across_rulesets_are_all_reported(monkeypatch, capsys):
+def test_multiple_shortfalls_across_rulesets_are_all_reported(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    """Multiple shortfalls across rulesets are all reported.
+
+    Args:
+        monkeypatch: The pytest monkeypatch fixture.
+        capsys: The pytest fixture capturing stdout and stderr.
+    """
     # process-gates: missing the required context entirely. pull-request: enforcement mismatch.
     floor = _floor_yaml(
-        _ruleset(rules=[{"type": "required_status_checks",
-                          "parameters": {"required_status_checks": [{"context": "check-branch"}]}}]),
+        _ruleset(
+            rules=[
+                {
+                    "type": "required_status_checks",
+                    "parameters": {"required_status_checks": [{"context": "check-branch"}]},
+                }
+            ]
+        ),
         _ruleset(name="pull-request", rules=[{"type": "deletion"}]),
     )
     fake = FakeAPI()
@@ -650,11 +969,20 @@ def test_multiple_shortfalls_across_rulesets_are_all_reported(monkeypatch, capsy
         (200, _headers(), json.dumps([_list_entry(1001, "process-gates"), _list_entry(1002, "pull-request")]))
     ]
     fake.details = {
-        1001: (200, _headers(), _detail_body(1001, "process-gates", rules=[
-            {"type": "required_status_checks", "parameters": {"required_status_checks": []}}
-        ])),
-        1002: (200, _headers(), _detail_body(1002, "pull-request", enforcement="disabled",
-                                              rules=[{"type": "deletion"}])),
+        1001: (
+            200,
+            _headers(),
+            _detail_body(
+                1001,
+                "process-gates",
+                rules=[{"type": "required_status_checks", "parameters": {"required_status_checks": []}}],
+            ),
+        ),
+        1002: (
+            200,
+            _headers(),
+            _detail_body(1002, "pull-request", enforcement="disabled", rules=[{"type": "deletion"}]),
+        ),
     }
 
     code = _expect_fail(monkeypatch, fake)
@@ -670,7 +998,16 @@ def test_multiple_shortfalls_across_rulesets_are_all_reported(monkeypatch, capsy
 
 
 @pytest.mark.parametrize("status", [404, 403, 429, 500])
-def test_floor_fetch_http_error_is_broken(monkeypatch, capsys, status):
+def test_floor_fetch_http_error_is_broken(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], status: int
+):
+    """Floor fetch http error is broken.
+
+    Args:
+        monkeypatch: The pytest monkeypatch fixture.
+        capsys: The pytest fixture capturing stdout and stderr.
+        status: The HTTP status code.
+    """
     fake = FakeAPI()
     fake.floor = (status, _headers(), "")
 
@@ -683,7 +1020,13 @@ def test_floor_fetch_http_error_is_broken(monkeypatch, capsys, status):
     assert "repo-floor: repository meets the floor" not in captured.out
 
 
-def test_floor_unparseable_yaml_is_broken(monkeypatch, capsys):
+def test_floor_unparseable_yaml_is_broken(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
+    """Floor unparseable yaml is broken.
+
+    Args:
+        monkeypatch: The pytest monkeypatch fixture.
+        capsys: The pytest fixture capturing stdout and stderr.
+    """
     fake = FakeAPI()
     fake.floor = (200, _headers(), _contents_body("rulesets: [this is not: valid: yaml"))
 
@@ -695,7 +1038,13 @@ def test_floor_unparseable_yaml_is_broken(monkeypatch, capsys):
     assert "repo-floor: shortfall:" not in captured.err
 
 
-def test_floor_contents_non_json_body_is_broken(monkeypatch, capsys):
+def test_floor_contents_non_json_body_is_broken(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
+    """Floor contents non json body is broken.
+
+    Args:
+        monkeypatch: The pytest monkeypatch fixture.
+        capsys: The pytest fixture capturing stdout and stderr.
+    """
     fake = FakeAPI()
     fake.floor = (200, _headers(), "not json at all")
 
@@ -707,9 +1056,13 @@ def test_floor_contents_non_json_body_is_broken(monkeypatch, capsys):
     assert "repo-floor: shortfall:" not in captured.err
 
 
-def test_floor_contents_json_list_body_is_broken(monkeypatch, capsys):
-    """A JSON list where the contents envelope's own mapping (with its `content` field) is
-    expected."""
+def test_floor_contents_json_list_body_is_broken(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
+    """A JSON list where the contents envelope's own mapping (with its `content` field) is expected.
+
+    Args:
+        monkeypatch: The pytest monkeypatch fixture.
+        capsys: The pytest fixture capturing stdout and stderr.
+    """
     fake = FakeAPI()
     fake.floor = (200, _headers(), json.dumps([1, 2, 3]))
 
@@ -719,7 +1072,13 @@ def test_floor_contents_json_list_body_is_broken(monkeypatch, capsys):
     assert "repo-floor: broken:" in capsys.readouterr().err
 
 
-def test_rulesets_list_fetch_failure_is_broken(monkeypatch, capsys):
+def test_rulesets_list_fetch_failure_is_broken(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
+    """Rulesets list fetch failure is broken.
+
+    Args:
+        monkeypatch: The pytest monkeypatch fixture.
+        capsys: The pytest fixture capturing stdout and stderr.
+    """
     fake = FakeAPI()
     fake.floor = (200, _headers(), _contents_body(_ONE_CONTEXT_FLOOR))
     fake.list_pages = [(404, _headers(), "")]
@@ -732,7 +1091,13 @@ def test_rulesets_list_fetch_failure_is_broken(monkeypatch, capsys):
     assert "repo-floor: shortfall:" not in captured
 
 
-def test_rulesets_list_non_json_body_is_broken(monkeypatch, capsys):
+def test_rulesets_list_non_json_body_is_broken(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
+    """Rulesets list non json body is broken.
+
+    Args:
+        monkeypatch: The pytest monkeypatch fixture.
+        capsys: The pytest fixture capturing stdout and stderr.
+    """
     fake = FakeAPI()
     fake.floor = (200, _headers(), _contents_body(_ONE_CONTEXT_FLOOR))
     fake.list_pages = [(200, _headers(), "not json at all")]
@@ -743,7 +1108,13 @@ def test_rulesets_list_non_json_body_is_broken(monkeypatch, capsys):
     assert "repo-floor: broken:" in capsys.readouterr().err
 
 
-def test_ruleset_detail_fetch_failure_is_broken(monkeypatch, capsys):
+def test_ruleset_detail_fetch_failure_is_broken(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
+    """Ruleset detail fetch failure is broken.
+
+    Args:
+        monkeypatch: The pytest monkeypatch fixture.
+        capsys: The pytest fixture capturing stdout and stderr.
+    """
     fake = FakeAPI()
     fake.floor = (200, _headers(), _contents_body(_ONE_CONTEXT_FLOOR))
     fake.list_pages = [(200, _headers(), json.dumps([_list_entry(1001, "process-gates")]))]
@@ -757,7 +1128,13 @@ def test_ruleset_detail_fetch_failure_is_broken(monkeypatch, capsys):
     assert "repo-floor: shortfall:" not in captured
 
 
-def test_ruleset_detail_non_json_body_is_broken(monkeypatch, capsys):
+def test_ruleset_detail_non_json_body_is_broken(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
+    """Ruleset detail non json body is broken.
+
+    Args:
+        monkeypatch: The pytest monkeypatch fixture.
+        capsys: The pytest fixture capturing stdout and stderr.
+    """
     fake = FakeAPI()
     fake.floor = (200, _headers(), _contents_body(_ONE_CONTEXT_FLOOR))
     fake.list_pages = [(200, _headers(), json.dumps([_list_entry(1001, "process-gates")]))]
@@ -782,12 +1159,10 @@ _SHAPE_FAULTS = {
         "rulesets:\n  - name: 123\n    target: branch\n    enforcement: active\n    rules: []\n"
     ),
     "rule_without_type": (
-        "rulesets:\n  - name: x\n    target: branch\n    enforcement: active\n"
-        "    rules:\n      - parameters: {}\n"
+        "rulesets:\n  - name: x\n    target: branch\n    enforcement: active\n    rules:\n      - parameters: {}\n"
     ),
     "rule_type_not_a_string": (
-        "rulesets:\n  - name: x\n    target: branch\n    enforcement: active\n"
-        "    rules:\n      - type: 123\n"
+        "rulesets:\n  - name: x\n    target: branch\n    enforcement: active\n    rules:\n      - type: 123\n"
     ),
     "required_status_checks_entry_not_a_mapping": (
         "rulesets:\n  - name: x\n    target: branch\n    enforcement: active\n"
@@ -811,7 +1186,12 @@ _SHAPE_FAULTS = {
 
 
 @pytest.mark.parametrize("fault", list(_SHAPE_FAULTS), ids=list(_SHAPE_FAULTS))
-def test_floor_shape_fault_is_broken(fault):
+def test_floor_shape_fault_is_broken(fault: str):
+    """Floor shape fault is broken.
+
+    Args:
+        fault: The name of the malformed floor.
+    """
     with pytest.raises(SystemExit) as exc_info:
         rf.validate_floor_shape(yaml.safe_load(_SHAPE_FAULTS[fault]))
 
@@ -819,11 +1199,24 @@ def test_floor_shape_fault_is_broken(fault):
 
 
 @pytest.mark.parametrize("rules", ["", "    rules: []\n"], ids=["rules_absent", "rules_empty"])
-def test_floor_ruleset_without_rules_is_a_legal_shape(rules):
+def test_floor_ruleset_without_rules_is_a_legal_shape(rules: str):
+    """Floor ruleset without rules is a legal shape.
+
+    Args:
+        rules: The ruleset's rules.
+    """
     rf.validate_floor_shape(yaml.safe_load(f"rulesets:\n  - name: x\n    enforcement: active\n{rules}"))
 
 
-def test_floor_shape_fault_is_broken_through_the_full_pipeline(monkeypatch, capsys):
+def test_floor_shape_fault_is_broken_through_the_full_pipeline(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    """Floor shape fault is broken through the full pipeline.
+
+    Args:
+        monkeypatch: The pytest monkeypatch fixture.
+        capsys: The pytest fixture capturing stdout and stderr.
+    """
     fake = FakeAPI()
     fake.floor = (200, _headers(), _contents_body(_SHAPE_FAULTS["not_a_mapping"]))
 
@@ -850,7 +1243,18 @@ def test_floor_shape_fault_is_broken_through_the_full_pipeline(monkeypatch, caps
         ("WISEWAREORG/.GITHUB", "pull_request", "abc123sha", "abc123sha"),
     ],
 )
-def test_floor_ref_selection(monkeypatch, repository, event_name, pr_head_sha, expected_ref):
+def test_floor_ref_selection(
+    monkeypatch: pytest.MonkeyPatch, repository: str, event_name: str, pr_head_sha: str | None, expected_ref: str
+):
+    """Floor ref selection.
+
+    Args:
+        monkeypatch: The pytest monkeypatch fixture.
+        repository: The `GITHUB_REPOSITORY` value.
+        event_name: The `GITHUB_EVENT_NAME` value.
+        pr_head_sha: The `PR_HEAD_SHA` value.
+        expected_ref: The ref the floor fetch must request.
+    """
     fake = FakeAPI()
     fake.floor = (404, _headers(), "")
 
@@ -865,23 +1269,64 @@ def test_floor_ref_selection(monkeypatch, repository, event_name, pr_head_sha, e
 
 
 class _FakeHTTPResponse:
-    def __init__(self, status, body_text, headers=None):
+    """A canned `urlopen` response."""
+
+    def __init__(self, status: int, body_text: str, headers: Message | None = None):
+        """Hold the status, the encoded body and the headers.
+
+        Args:
+            status: The HTTP status code.
+            body_text: The response body.
+            headers: The response headers.
+        """
         self.status = status
         self.headers = headers if headers is not None else Message()
         self._body = body_text.encode()
 
     def read(self):
+        """Read the body.
+
+        Returns:
+            The encoded body.
+        """
         return self._body
 
     def __enter__(self):
+        """Enter the response context.
+
+        Returns:
+            The response itself.
+        """
         return self
 
-    def __exit__(self, *exc_info):
+    def __exit__(self, *exc_info: object):
+        """Leave the response context without suppressing exceptions.
+
+        Args:
+            *exc_info: The exception details, as passed to `__exit__`.
+
+        Returns:
+            False, so no exception is suppressed.
+        """
         return False
 
 
-def test_api_get_200_returns_status_headers_and_the_raw_unparsed_body(monkeypatch):
-    def fake_urlopen(_request):
+def test_api_get_200_returns_status_headers_and_the_raw_unparsed_body(monkeypatch: pytest.MonkeyPatch):
+    """`api_get` 200 returns status headers and the raw unparsed body.
+
+    Args:
+        monkeypatch: The pytest monkeypatch fixture.
+    """
+
+    def fake_urlopen(_request: urllib.request.Request):
+        """Return a canned 200 response.
+
+        Args:
+            _request: The request, ignored.
+
+        Returns:
+            The canned response.
+        """
         return _FakeHTTPResponse(200, '{"not": "parsed"}', headers=_headers(link='<x>; rel="next"'))
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
@@ -893,9 +1338,23 @@ def test_api_get_200_returns_status_headers_and_the_raw_unparsed_body(monkeypatc
     assert headers.get("link") == '<x>; rel="next"'  # case-insensitive, like the real headers object
 
 
-def test_api_get_http_error_returns_its_status_code(monkeypatch):
-    def fake_urlopen(request):
-        raise urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, None)
+def test_api_get_http_error_returns_its_status_code(monkeypatch: pytest.MonkeyPatch):
+    """`api_get` http error returns its status code.
+
+    Args:
+        monkeypatch: The pytest monkeypatch fixture.
+    """
+
+    def fake_urlopen(request: urllib.request.Request):
+        """Raise an HTTP 404 error.
+
+        Args:
+            request: The request passed to `urlopen`.
+
+        Raises:
+            urllib.error.HTTPError: Always, to simulate an HTTP error status.
+        """
+        raise urllib.error.HTTPError(request.full_url, 404, "Not Found", Message(), None)
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
 
@@ -904,8 +1363,25 @@ def test_api_get_http_error_returns_its_status_code(monkeypatch):
     assert status == 404
 
 
-def test_api_get_url_error_exits_broken_without_a_shortfall_tag(monkeypatch, capsys):
-    def fake_urlopen(_request):
+def test_api_get_url_error_exits_broken_without_a_shortfall_tag(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    """`api_get` url error exits broken without a shortfall tag.
+
+    Args:
+        monkeypatch: The pytest monkeypatch fixture.
+        capsys: The pytest fixture capturing stdout and stderr.
+    """
+
+    def fake_urlopen(_request: urllib.request.Request):
+        """Raise a URL error.
+
+        Args:
+            _request: The request, ignored.
+
+        Raises:
+            urllib.error.URLError: Always, to simulate an unreachable host.
+        """
         raise urllib.error.URLError("boom")
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
@@ -920,10 +1396,23 @@ def test_api_get_url_error_exits_broken_without_a_shortfall_tag(monkeypatch, cap
     assert "shortfall" not in captured
 
 
-def test_api_get_sends_authorization_only_with_a_token(monkeypatch):
+def test_api_get_sends_authorization_only_with_a_token(monkeypatch: pytest.MonkeyPatch):
+    """`api_get` sends authorization only with a token.
+
+    Args:
+        monkeypatch: The pytest monkeypatch fixture.
+    """
     requests_seen = []
 
-    def fake_urlopen(request):
+    def fake_urlopen(request: urllib.request.Request):
+        """Record the request and return a canned 200 response.
+
+        Args:
+            request: The request passed to `urlopen`.
+
+        Returns:
+            The canned response.
+        """
         requests_seen.append(request)
         return _FakeHTTPResponse(200, "{}")
 
@@ -939,12 +1428,26 @@ def test_api_get_sends_authorization_only_with_a_token(monkeypatch):
 # __main__ guard -- coverage for `sys.exit(main())`, without a pragma.
 
 
-def test_dunder_main_guard_runs_main_and_exits(monkeypatch):
-    """Runs the script the way the action does. Every call fails at the transport level (URLError),
-    so this needs no per-module `api_get` patch of its own freshly executed module instance."""
+def test_dunder_main_guard_runs_main_and_exits(monkeypatch: pytest.MonkeyPatch):
+    """Runs the script the way the action does.
+
+    Every call fails at the transport level (URLError), so this needs no per-module `api_get` patch of its own
+    freshly executed module instance.
+
+    Args:
+        monkeypatch: The pytest monkeypatch fixture.
+    """
     _env(monkeypatch)
 
-    def fake_urlopen(_request):
+    def fake_urlopen(_request: urllib.request.Request):
+        """Raise a URL error.
+
+        Args:
+            _request: The request, ignored.
+
+        Raises:
+            urllib.error.URLError: Always, to simulate an unreachable host.
+        """
         raise urllib.error.URLError("boom")
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)

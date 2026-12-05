@@ -16,7 +16,11 @@ UID = re.compile(r"\b(?:SYS|SRS|TST)\d{3}\b", re.IGNORECASE)
 
 
 def _cited():
-    """Every item whose `text` names another item, with the identifiers it names."""
+    """Find every item whose `text` names another item.
+
+    Returns:
+        Each such item's UID with the identifiers it names, sorted by UID.
+    """
     cwd = str(Path.cwd())
     tree = doorstop.build(cwd=cwd, root=cwd)
 
@@ -30,6 +34,14 @@ def _cited():
 
 
 def main(root: Path) -> int:
+    """Run the text-citation check over the tree.
+
+    Args:
+        root: The requirements root; unused, since the tree is built from the working directory.
+
+    Returns:
+        1 if any item's `text` cites another item, else 0.
+    """
     found = _cited()
 
     if found:

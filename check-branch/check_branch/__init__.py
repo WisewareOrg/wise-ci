@@ -10,29 +10,62 @@ import re
 import sys
 import urllib.error
 import urllib.request
+from typing import NoReturn
 
 TYPES = ("task", "bug", "design", "process")
 TYPES_LABEL = "|".join(TYPES)
 BRANCH_PATTERN = re.compile(rf"^({TYPES_LABEL})_[1-9][0-9]*-[a-z0-9]+(_[a-z0-9]+)*$")
 
 
-def fail(message, proc=None):
+def fail(message: str, proc: str | None = None) -> NoReturn:
+    """Print a `check-branch:` line to stderr and exit 1.
+
+    Args:
+        message: The text printed after the `check-branch:` prefix.
+        proc: The PROC id tagged on the line, if any.
+    """
     tag = f"{proc}: " if proc else ""
     print(f"check-branch: {tag}{message}", file=sys.stderr)
     sys.exit(1)
 
 
-def matches_shape(name):
+def matches_shape(name: str):
+    """Report whether a branch name has the work-branch shape.
+
+    Args:
+        name: The branch name.
+
+    Returns:
+        True when the name matches the shape.
+    """
     return bool(BRANCH_PATTERN.match(name))
 
 
-def is_number(value):
+def is_number(value: object):
+    """Report whether a value is a number other than a bool.
+
+    Args:
+        value: The value to test.
+
+    Returns:
+        True for an int or float that is not a bool.
+    """
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
-def api_request(url, token, payload=None):
-    """(status, parsed body) for a GitHub REST or GraphQL call; the body parses only
-    on 200, which is the only status any caller reads past."""
+def api_request(url: str, token: str, payload: bytes | None = None):
+    """Make a GitHub REST or GraphQL call.
+
+    The body parses only on 200, which is the only status any caller reads past.
+
+    Args:
+        url: The request URL.
+        token: The bearer token; an empty token sends no `Authorization` header.
+        payload: The request body, if any.
+
+    Returns:
+        The status and the parsed body (None unless the status is 200).
+    """
     headers = {"Accept": "application/vnd.github+json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
@@ -46,13 +79,16 @@ def api_request(url, token, payload=None):
         fail(f"cannot reach {url}: {e.reason}")
 
 
-def main():
+def main() -> None:
+    """Enforce the branch process against the pull request's branch."""
     branch = os.environ.get("HEAD_REF") or ""
     default_branch = os.environ.get("DEFAULT_BRANCH", "")
 
     if branch and (branch == default_branch or branch.startswith(("renovate/", "dependabot/"))):
-        print(f"Branch '{branch}' is exempt: the default branch and the dependency updaters' own "
-              "branches are not work branches.")
+        print(
+            f"Branch '{branch}' is exempt: the default branch and the dependency updaters' own "
+            "branches are not work branches."
+        )
         return
 
     if not matches_shape(branch):
@@ -114,10 +150,7 @@ def main():
     if milestone.get("state") != "open":
         fail(f"issue #{number}'s milestone is {milestone.get('state')}, not open", proc="PROC-005")
 
-    print(
-        f"Branch '{branch}' links open issue #{number} "
-        f"('{issue.get('title')}', labeled '{branch_type}')."
-    )
+    print(f"Branch '{branch}' links open issue #{number} ('{issue.get('title')}', labeled '{branch_type}').")
 
     status, pr = api_request(f"{api_base}/pulls/{pr_number}", token)
     if status != 200:
@@ -149,8 +182,7 @@ def main():
         fail(f"GitHub GraphQL returned {status}", proc="PROC-006")
     if "errors" in reply:
         fail(
-            "GitHub GraphQL errors: "
-            + "; ".join(error["message"] for error in reply["errors"]),
+            "GitHub GraphQL errors: " + "; ".join(error["message"] for error in reply["errors"]),
             proc="PROC-006",
         )
 
@@ -158,8 +190,7 @@ def main():
     pull_request_data = repository_data.get("pullRequest") or {}
     closing = (pull_request_data.get("closingIssuesReferences") or {}).get("nodes") or []
     if not any(
-        node.get("number") == number
-        and (node.get("repository") or {}).get("nameWithOwner", "").lower() == repo.lower()
+        node.get("number") == number and (node.get("repository") or {}).get("nameWithOwner", "").lower() == repo.lower()
         for node in closing
     ):
         fail(

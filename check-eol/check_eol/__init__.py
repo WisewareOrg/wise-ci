@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Every file git treats as text is LF-only, over the whole tracked tree.
+r"""Every file git treats as text is LF-only, over the whole tracked tree.
 
 `.gitattributes` decides which files git treats as text.
 
@@ -21,7 +21,12 @@ from pathlib import Path
 ROOT = Path.cwd()
 
 
-def main():
+def main() -> int:
+    """Fail on any tracked CRLF or untracked file.
+
+    Returns:
+        1 if any stage failed, else 0.
+    """
     problems = False
 
     untracked = subprocess.run(

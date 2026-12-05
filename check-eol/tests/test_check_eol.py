@@ -1,7 +1,8 @@
-"""Specifies check-eol/check_eol/__init__.py: tracked CRLF in various shapes, the untracked-file
-guard, both git-failure branches, the GITHUB_ACTIONS annotation pair, a CRLF blob forced past
-git's own add-time normalisation, and the binary-attribute gap and its `-text` boundary
-(check-eol/README.md).
+"""Specifies check-eol/check_eol/__init__.py against CRLF in its several shapes.
+
+The cases are tracked CRLF in various shapes, the untracked-file guard, both git-failure branches, the
+GITHUB_ACTIONS annotation pair, a CRLF blob forced past git's own add-time normalisation, and the
+binary-attribute gap and its `-text` boundary (check-eol/README.md).
 
 Each case builds a real, isolated git repository in a temporary directory and runs the installed
 `check-eol` console script against it as a subprocess (docs/TESTING.md "Real dependencies where
@@ -12,9 +13,9 @@ the fly.
 import os
 import subprocess
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
 
 import pytest
 
@@ -41,6 +42,14 @@ _IDENTITY = {
 
 
 def _env(**overrides: str) -> dict[str, str]:
+    """Build a subprocess environment isolated from the machine's git configuration.
+
+    Args:
+        **overrides: Environment variables set over the isolated environment.
+
+    Returns:
+        The subprocess environment.
+    """
     # Every GIT_* variable is stripped first: GIT_DIR, GIT_WORK_TREE, GIT_CONFIG_COUNT/KEY_n/VALUE_n
     # and GIT_CONFIG_PARAMETERS all reach a fixture's git calls and the script otherwise, silently
     # redirecting commands onto an unrelated repository or injecting configuration no case set.
@@ -53,26 +62,55 @@ def _env(**overrides: str) -> dict[str, str]:
 
 
 def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess:
+    """Run a git command in a directory.
+
+    Args:
+        cwd: The directory the command runs in.
+        *args: The arguments passed to the command.
+
+    Returns:
+        The completed run.
+    """
     return subprocess.run(["git", "-C", str(cwd), *args], env=_env(), capture_output=True, text=True)
 
 
 def _show_bytes(repo: Path, relpath: str) -> bytes:
-    result = subprocess.run(
-        ["git", "-C", str(repo), "show", f"HEAD:{relpath}"], env=_env(), capture_output=True
-    )
+    """Read a file's committed bytes.
+
+    Args:
+        repo: The repository directory.
+        relpath: The file's path relative to the repository.
+
+    Returns:
+        The file's committed bytes.
+    """
+    result = subprocess.run(["git", "-C", str(repo), "show", f"HEAD:{relpath}"], env=_env(), capture_output=True)
     assert result.returncode == 0, result.stderr
     return result.stdout
 
 
 def _init_repo(repo: Path) -> Path:
-    result = subprocess.run(
-        ["git", "init", "-q", "-b", "main", str(repo)], env=_env(), capture_output=True, text=True
-    )
+    """Run `git init` at a directory.
+
+    Args:
+        repo: The repository directory.
+
+    Returns:
+        The repository directory.
+    """
+    result = subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], env=_env(), capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     return repo
 
 
 def _commit(repo: Path, files: dict[str, bytes], *, attributes: str | None = None) -> None:
+    """Write files into the repository and commit them.
+
+    Args:
+        repo: The repository directory.
+        files: The file contents, keyed by path relative to the repository.
+        attributes: The `.gitattributes` content, if any.
+    """
     if attributes is not None:
         (repo / ".gitattributes").write_bytes(attributes.encode())
     for relpath, content in files.items():
@@ -90,6 +128,12 @@ def _commit(repo: Path, files: dict[str, bytes], *, attributes: str | None = Non
 
 
 def _write_untracked(repo: Path, files: dict[str, bytes]) -> None:
+    """Write files into the repository and leave them untracked.
+
+    Args:
+        repo: The repository directory.
+        files: The file contents, keyed by path relative to the repository.
+    """
     for relpath, content in files.items():
         target = repo / relpath
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -101,6 +145,15 @@ def _write_untracked(repo: Path, files: dict[str, bytes]) -> None:
 
 
 def _run_check(repo: Path, *, github_actions: bool = False) -> subprocess.CompletedProcess:
+    """Run the check-eol console script in a repository.
+
+    Args:
+        repo: The repository directory.
+        github_actions: Whether to set `GITHUB_ACTIONS` for the run.
+
+    Returns:
+        The completed run.
+    """
     overrides = {"GITHUB_ACTIONS": "true"} if github_actions else {}
     return subprocess.run(
         [str(SCRIPT)],
@@ -112,12 +165,25 @@ def _run_check(repo: Path, *, github_actions: bool = False) -> subprocess.Comple
 
 
 def _no_traceback(result: subprocess.CompletedProcess) -> None:
+    """Assert a run printed no traceback.
+
+    Args:
+        result: The completed check run.
+    """
     assert "Traceback" not in result.stdout
     assert "Traceback" not in result.stderr
 
 
 @dataclass(frozen=True)
 class _Case:
+    """One case of the table: a repository builder, and the check its run must satisfy.
+
+    Attributes:
+        id: The case's pytest id.
+        build: Builds the case's repository in a directory and returns it.
+        check: Asserts the completed run matches the case's expectation.
+    """
+
     id: str
     build: Callable[[Path], Path]
     check: Callable[[subprocess.CompletedProcess], None]
@@ -126,7 +192,23 @@ class _Case:
 def _must_fail(
     *, stderr_has: str, stdout_has: str = "", stderr_path: str = ""
 ) -> Callable[[subprocess.CompletedProcess], None]:
+    """Build the check a run must satisfy to count as failing.
+
+    Args:
+        stderr_has: Text stderr must contain.
+        stdout_has: Text stdout must contain.
+        stderr_path: A path stderr must name.
+
+    Returns:
+        The check to apply to a completed run.
+    """
+
     def check(result: subprocess.CompletedProcess) -> None:
+        """Assert the run failed as expected.
+
+        Args:
+            result: The completed check run.
+        """
         assert result.returncode == 1
         if stdout_has:
             assert stdout_has in result.stdout
@@ -142,13 +224,36 @@ def _must_fail(
 
 
 def _must_pass(result: subprocess.CompletedProcess) -> None:
+    """Assert a run passed.
+
+    Args:
+        result: The completed check run.
+    """
     assert result.returncode == 0
     assert CLEAN_MSG in result.stdout
     _no_traceback(result)
 
 
 def _tracked(files: dict[str, bytes], *, attributes: str | None = None) -> Callable[[Path], Path]:
+    """Make a builder for a repository with tracked files.
+
+    Args:
+        files: The file contents, keyed by path relative to the repository.
+        attributes: The `.gitattributes` content, if any.
+
+    Returns:
+        A function building the repository in a directory and returning it.
+    """
+
     def build(tmp_path: Path) -> Path:
+        """Build the repository in a directory.
+
+        Args:
+            tmp_path: A fresh temporary directory.
+
+        Returns:
+            The repository directory.
+        """
         repo = _init_repo(tmp_path / "repo")
         _commit(repo, files, attributes=attributes)
         return repo
@@ -157,7 +262,25 @@ def _tracked(files: dict[str, bytes], *, attributes: str | None = None) -> Calla
 
 
 def _untracked(tracked: dict[str, bytes], untracked: dict[str, bytes]) -> Callable[[Path], Path]:
+    """Make a builder for a repository with tracked and untracked files.
+
+    Args:
+        tracked: The files committed, keyed by path.
+        untracked: Files written after the commit and left untracked.
+
+    Returns:
+        A function building the repository in a directory and returning it.
+    """
+
     def build(tmp_path: Path) -> Path:
+        """Build the repository in a directory.
+
+        Args:
+            tmp_path: A fresh temporary directory.
+
+        Returns:
+            The repository directory.
+        """
         repo = _init_repo(tmp_path / "repo")
         if tracked:
             _commit(repo, tracked)
@@ -168,11 +291,37 @@ def _untracked(tracked: dict[str, bytes], untracked: dict[str, bytes]) -> Callab
 
 
 def _empty_repo(tmp_path: Path) -> Path:
+    """Build a repository with no file.
+
+    Args:
+        tmp_path: A fresh temporary directory.
+
+    Returns:
+        The repository directory.
+    """
     return _init_repo(tmp_path / "repo")
 
 
 def _gitignored_untracked(gitignore: str, ignored: dict[str, bytes]) -> Callable[[Path], Path]:
+    """Make a builder for a repository with gitignored untracked files.
+
+    Args:
+        gitignore: The `.gitignore` content.
+        ignored: The files ignored by `.gitignore`, keyed by path.
+
+    Returns:
+        A function building the repository in a directory and returning it.
+    """
+
     def build(tmp_path: Path) -> Path:
+        """Build the repository in a directory.
+
+        Args:
+            tmp_path: A fresh temporary directory.
+
+        Returns:
+            The repository directory.
+        """
         repo = _init_repo(tmp_path / "repo")
         _commit(repo, {".gitignore": gitignore.encode()})
         for relpath, content in ignored.items():
@@ -262,12 +411,23 @@ CASES: list[_Case] = [
 
 @pytest.mark.parametrize("case", CASES, ids=lambda c: c.id)
 def test_case(case: _Case, tmp_path: Path) -> None:
+    """Every case of the table behaves as expected.
+
+    Args:
+        case: The case under test.
+        tmp_path: A fresh temporary directory.
+    """
     repo = case.build(tmp_path)
     result = _run_check(repo)
     case.check(result)
 
 
 def test_outside_a_repository_fails_with_gits_status(tmp_path: Path) -> None:
+    """Outside a repository fails with gits status.
+
+    Args:
+        tmp_path: A fresh temporary directory.
+    """
     plain = tmp_path / "not-a-repo"
     plain.mkdir()
     # GIT_CEILING_DIRECTORIES stops git's upward discovery at tmp_path: without it, a pytest
@@ -291,8 +451,14 @@ def test_outside_a_repository_fails_with_gits_status(tmp_path: Path) -> None:
 
 
 def test_multiple_tracked_crlf_files_are_all_reported(tmp_path: Path) -> None:
-    """`git grep -l` lists every matching file, not just the first -- a search that stopped at one
-    match would still pass every other case here but would fail this one."""
+    """Every tracked CRLF file is reported.
+
+    `git grep -l` lists every matching file, not just the first -- a search that stopped at one match would still
+    pass every other case here but would fail this one.
+
+    Args:
+        tmp_path: A fresh temporary directory.
+    """
     repo = _init_repo(tmp_path / "repo")
     _commit(repo, {"first.txt": b"a\r\n", "second.txt": b"b\r\n"})
 
@@ -306,6 +472,11 @@ def test_multiple_tracked_crlf_files_are_all_reported(tmp_path: Path) -> None:
 
 
 def test_git_grep_itself_failing_is_distinct_from_outside_a_repository(tmp_path: Path) -> None:
+    """Git grep itself failing is distinct from outside a repository.
+
+    Args:
+        tmp_path: A fresh temporary directory.
+    """
     repo = _init_repo(tmp_path / "repo")
     _commit(repo, {"a.txt": b"hello\n"})
     bad_config = _git(repo, "config", "grep.patternType", "bogus")
@@ -338,6 +509,14 @@ def test_github_actions_toggles_the_annotation(
     must_be_in: tuple[str, str],
     must_be_absent_from: tuple[str, str],
 ) -> None:
+    """`GITHUB_ACTIONS` toggles the annotation.
+
+    Args:
+        tmp_path: A fresh temporary directory.
+        github_actions: Whether to set `GITHUB_ACTIONS` for the run.
+        must_be_in: The stream and text that must be present with `GITHUB_ACTIONS` set.
+        must_be_absent_from: The stream and text that must be absent when `GITHUB_ACTIONS` is unset.
+    """
     repo = _init_repo(tmp_path / "repo")
     _commit(repo, {"file.txt": b"line one\r\nline two\r\n"})
 
@@ -352,6 +531,11 @@ def test_github_actions_toggles_the_annotation(
 
 
 def test_forced_crlf_blob_survives_a_fresh_checkout(tmp_path: Path) -> None:
+    """Forced crlf blob survives a fresh checkout.
+
+    Args:
+        tmp_path: A fresh temporary directory.
+    """
     payload = b"line one\r\nline two\r\n"
     source = _init_repo(tmp_path / "source")
     # `* text=auto eol=lf` is what a forced blob bypasses: it is the normalisation a plain `git add`
@@ -390,10 +574,16 @@ def test_forced_crlf_blob_survives_a_fresh_checkout(tmp_path: Path) -> None:
 
 
 def test_binary_attribute_gap_is_pinned_as_passing(tmp_path: Path) -> None:
-    """check-eol/README.md's documented gap: a file whose .gitattributes sets the `binary` macro is
-    exempt both from CRLF normalisation on add and from the grep search itself, so a genuinely
-    CRLF-terminated file passes. Pinned here as the expected (if regrettable) outcome of that gap,
-    not as a guard against it -- check-eol/README.md documents this as accepted, not gated."""
+    """The binary-attribute gap is pinned as passing.
+
+    check-eol/README.md's documented gap: a file whose .gitattributes sets the `binary` macro is exempt both from
+    CRLF normalisation on add and from the grep search itself, so a genuinely CRLF-terminated file passes. Pinned
+    here as the expected (if regrettable) outcome of that gap, not as a guard against it -- check-eol/README.md
+    documents this as accepted, not gated.
+
+    Args:
+        tmp_path: A fresh temporary directory.
+    """
     payload = b"line one\r\nline two\r\n"
     repo = _init_repo(tmp_path / "repo")
     _commit(repo, {"secret.txt": payload}, attributes="secret.txt binary\n")
@@ -404,9 +594,15 @@ def test_binary_attribute_gap_is_pinned_as_passing(tmp_path: Path) -> None:
 
 
 def test_bare_text_attribute_does_not_open_the_gap(tmp_path: Path) -> None:
-    """A boundary on the gap above: `-text` alone disables add-time normalisation but does not set
-    `-diff`, so the grep search still treats the file as text and still catches the CRLF -- only
-    the full `binary` macro (tested above) opens the gap."""
+    """A bare `-text` attribute does not open the gap.
+
+    A boundary on the gap above: `-text` alone disables add-time normalisation but does not set `-diff`, so the grep
+    search still treats the file as text and still catches the CRLF -- only the full `binary` macro (tested above)
+    opens the gap.
+
+    Args:
+        tmp_path: A fresh temporary directory.
+    """
     payload = b"line one\r\nline two\r\n"
     repo = _init_repo(tmp_path / "repo")
     _commit(repo, {"secret.txt": payload}, attributes="secret.txt -text\n")
