@@ -138,8 +138,9 @@ def compare_fields(name, floor_dict, live_dict, path="", *, absent_not_verified=
         if live_value is _ABSENT and absent_not_verified:
             not_verified(name, full_key)
         elif isinstance(floor_value, dict) and isinstance(live_value, dict):
-            if not compare_fields(name, floor_value, live_value, path=full_key,
-                                  absent_not_verified=absent_not_verified):
+            if not compare_fields(
+                name, floor_value, live_value, path=full_key, absent_not_verified=absent_not_verified
+            ):
                 ok = False
         elif not values_equal(floor_value, live_value, key=key):
             rendered_live = "missing" if live_value is _ABSENT else live_value
