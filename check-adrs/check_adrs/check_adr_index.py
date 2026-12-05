@@ -1,6 +1,7 @@
-"""The docs/decisions/ directory and its index table agree -- every ADR file has a row, every row
-resolves to a real file, and numbering is contiguous from 0001 with no duplicates. A missing
-docs/decisions/ is the empty ADR set.
+"""Fails when the docs/decisions/ directory and its index table disagree.
+
+Every ADR file has a row, every row resolves to a real file, and numbering is contiguous from 0001
+with no duplicates. A missing docs/decisions/ is the empty ADR set.
 
 See check-adrs/README.md.
 """
@@ -11,9 +12,18 @@ import sys
 from pathlib import Path
 
 
-def destination(value):
-    """A destination may be angle-bracketed, carry a title, lead with ./ or end in an anchor; none
-    of that is part of the filename the row is claiming."""
+def destination(value: str):
+    """Reduce a row's link destination to the filename it claims.
+
+    A destination may be angle-bracketed, carry a title, lead with ./ or end in an anchor; none of that is part of
+    the filename the row is claiming.
+
+    Args:
+        value: The row's link destination.
+
+    Returns:
+        The destination without brackets, title, `./` prefix or anchor.
+    """
     raw = value.strip()
     titled = re.match(r"(\S+)\s+[\"'(]", raw)
     if titled:
@@ -25,6 +35,14 @@ def destination(value):
 
 
 def main(root: Path) -> int:
+    """Check that the decisions directory and its index agree.
+
+    Args:
+        root: The repository root; unused, since the check reads the working directory.
+
+    Returns:
+        1 if the directory and its index disagree, else 0.
+    """
     decisions_dir = Path.cwd() / "docs" / "decisions"
 
     problems = []
