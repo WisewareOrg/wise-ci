@@ -44,9 +44,7 @@ def items(tree):
 
 def tree_files(tree, tree_items):
     """The requirements tree's own files, as working-directory-relative POSIX paths: every item
-    file and every loaded document's `.doorstop.yml`. Their `links:` hold bare identifiers by
-    design, and an item's `rationale` and `verification-justification` are judged by `item_sources`
-    -- reading the files as raw text would judge them twice."""
+    file and every loaded document's `.doorstop.yml` (check-reqs/README.md § check_citations)."""
     cwd = Path.cwd()
     paths = [Path(item.path) for item in tree_items]
     paths += [Path(document.config) for document in tree.documents]

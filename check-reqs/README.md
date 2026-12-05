@@ -133,8 +133,8 @@ headers that begin alike are told apart only by reading to the end of both.
 ### `check_citations`
 
 Every `SYS`/`SRS`/`TST` identifier cited anywhere in tracked Markdown, YAML (`*.yaml`, `*.yml`) or
-JSON, outside `.claude/`, or in an item's `rationale` or `verification-justification`, must name a real item and carry that item's
-header verbatim, in an HTML comment closed up to it:
+JSON, outside `.claude/`, or in an item's `rationale` or `verification-justification`, must name a
+real item and carry that item's header verbatim, in an HTML comment closed up to it:
 
 ```
 SRS015<!-- One schema, all boundary value classes -->
@@ -164,8 +164,8 @@ files are not read this way: every item file and every loaded document's `.doors
 `links:` hold bare identifiers by design, and an item's `rationale` and
 `verification-justification` are judged once, as item fields.
 
-Untracked Markdown, YAML or JSON, outside `.claude/`, fails the run — it is outside what `git ls-files` can read,
-not silently excused. `.claude/` itself is exempt throughout: agent instructions cite the tree to
+Untracked Markdown, YAML or JSON, outside `.claude/`, fails the run — it is outside what
+`git ls-files` can read, not silently excused. `.claude/` itself is exempt throughout: agent instructions cite the tree to
 describe how to work on it, and are not part of the documentation set.
 
 ### `report_proposed`
@@ -193,7 +193,8 @@ Together these stages assert that, under `root`:
 And, over the whole repository, not only `root`:
 
 - every `SYS`/`SRS`/`TST` identifier cited in tracked Markdown, YAML or JSON, outside `.claude/`, or
-  in an item's `rationale` or `verification-justification`, names a real item and carries its header.
+  in an item's `rationale` or `verification-justification`, names a real item and carries its
+  header.
 
 It does not prove that a referenced check itself passes — only that a `TST` item points at a real
 file. A consumer's own gate runs the checks the tree references.
