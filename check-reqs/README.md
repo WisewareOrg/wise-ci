@@ -165,8 +165,9 @@ files are not read this way: every item file and every loaded document's `.doors
 `verification-justification` are judged once, as item fields.
 
 Untracked Markdown, YAML or JSON, outside `.claude/`, fails the run — it is outside what
-`git ls-files` can read, not silently excused. `.claude/` itself is exempt throughout: agent instructions cite the tree to
-describe how to work on it, and are not part of the documentation set.
+`git ls-files` can read, not silently excused. `.claude/` itself is exempt throughout: agent
+instructions cite the tree to describe how to work on it, and are not part of the documentation
+set.
 
 ### `report_proposed`
 

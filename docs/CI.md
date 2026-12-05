@@ -174,8 +174,8 @@ runs from the wise-ci root, so `check_skip_marker` reads wise-ci's own committed
 `check_citations`' Markdown-, YAML- and JSON-citation paths are the exception: they read wise-ci's
 own tracked Markdown, YAML and JSON for real, and pass while every citation in them resolves and
 carries its item's header (Markdown fenced blocks excepted). The same workflow's `expected-failure`
-job seeds a defect onto that tree and asserts the action's own step outcome is `failure` ([`TESTING.md`](TESTING.md) § The
-action).
+job seeds a defect onto that tree and asserts the action's own step outcome is `failure`
+([`TESTING.md`](TESTING.md) § The action).
 
 ## check-python
 
