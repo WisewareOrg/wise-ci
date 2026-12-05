@@ -6,6 +6,9 @@ obliging tier (`SYS`, `SRS`) is tagged somewhere in the model; `TST` is outside 
 
 A tag counts on four subject kinds: the logical model's elements and relationships, and the
 deployment model's, which the export keeps separate. A tag on a view is not read.
+
+Only the three built-in tier directories are read, so there is no arm for a tier that is neither
+obliging nor verification.
 """
 
 import json
@@ -28,7 +31,7 @@ _UID_ANY_CASE = re.compile(_UID.pattern, re.IGNORECASE)
 _OBLIGING_TIERS = ("SYS", "SRS")
 _VERIFICATION_TIERS = ("TST",)
 _STATUSES = ("accepted", "proposed")
-_TIERS = ("sys", "srs", "tst")
+_TIERS = _OBLIGING_TIERS + _VERIFICATION_TIERS
 
 
 class Item(NamedTuple):
@@ -77,11 +80,10 @@ def read_tree(requirements: Path) -> Tree:
     """
     tiers = set()
     items = []
-    for directory in _TIERS:
-        folder = requirements / directory
+    for tier in _TIERS:
+        folder = requirements / tier.lower()
         if not folder.is_dir():
             continue
-        tier = directory.upper()
         tiers.add(tier)
         for path in sorted(p for p in folder.iterdir() if p.suffix in (".yml", ".yaml")):
             if path.stem.startswith("."):
@@ -218,20 +220,22 @@ def judge(model: Model, tree: Tree) -> int:
         return _fail("no item is accepted and active, so nothing here judged allocation")
 
     if problems:
-        _fail(f"{len(problems)} tag(s) do not resolve:")
+        print(f"check-arch: {len(problems)} tag(s) do not resolve:", file=sys.stderr)
         for problem in problems:
             print("  " + problem, file=sys.stderr)
     if unplaceable:
-        _fail(
-            f"{len(unplaceable)} item(s) this rule cannot place, leaving {len(population)} in "
-            "the population it judged:"
+        print(
+            f"check-arch: {len(unplaceable)} item(s) this rule cannot place, leaving "
+            f"{len(population)} in the population it judged:",
+            file=sys.stderr,
         )
         for problem in unplaceable:
             print("  " + problem, file=sys.stderr)
     if unbound:
-        _fail(
-            f"{len(unbound)} of {len(population)} accepted, active item(s) are tagged nowhere in "
-            "the model:"
+        print(
+            f"check-arch: {len(unbound)} of {len(population)} accepted, active item(s) are "
+            "tagged nowhere in the model:",
+            file=sys.stderr,
         )
         for item in sorted(unbound, key=lambda item: item.uid):
             print(f"  {item.uid}: {item.header}", file=sys.stderr)
