@@ -1358,7 +1358,9 @@ def test_the_default_branch_is_the_remotes_head_not_main_and_not_the_branchs_ups
     _git_ok(repo, "checkout", "-q", "-b", "feature")
     _git_ok(repo, "branch", "-q", "-u", "origin/integration")
     _commit(repo, {k: v for k, v in _adr_0002_at(3).items() if v is not None})
-    assert _git_ok(repo, "rev-parse", "--abbrev-ref", "@{upstream}") == "origin/integration"
+    assert (
+        _git_ok(repo, "rev-parse", "--abbrev-ref", "@{upstream}") == "origin/integration"
+    ), "the fixture's upstream must be a branch other than the default branch"
 
     result = _run_check(repo)
 
@@ -1384,7 +1386,7 @@ def test_no_origin_remote_fails_the_run(tmp_path: Path) -> None:
     result = _run_check(repo)
 
     _assert_fails_closed_before_the_release_verdict(result)
-    assert "'origin' does not appear to be a git repository" in result.stderr
+    assert "'origin' does not appear to be a git repository" in result.stderr, f"git's own reason must reach stderr; stderr:\n{result.stderr}"
 
 
 def test_an_origin_that_cannot_be_fetched_fails_the_run(tmp_path: Path) -> None:
@@ -1393,8 +1395,8 @@ def test_an_origin_that_cannot_be_fetched_fails_the_run(tmp_path: Path) -> None:
     result = _run_check(repo)
 
     _assert_fails_closed_before_the_release_verdict(result)
-    assert "does not appear to be a git repository" in result.stderr
-    assert "no-such.git" in result.stderr
+    assert "does not appear to be a git repository" in result.stderr, f"git's own reason must reach stderr; stderr:\n{result.stderr}"
+    assert "no-such.git" in result.stderr, f"the unreachable URL must be named in stderr; stderr:\n{result.stderr}"
 
 
 def _commits_on_origin(repo: Path, count: int) -> None:
@@ -1409,29 +1411,29 @@ def test_a_full_clone_keeps_its_history(tmp_path: Path) -> None:
     clone = tmp_path / "clone"
     _git_ok(tmp_path, "clone", "-q", _url(tmp_path / "origin.git"), str(clone))
     before = _git_ok(clone, "rev-list", "--count", "HEAD")
-    assert before == "3"
-    assert _git_ok(clone, "rev-parse", "--is-shallow-repository") == "false"
+    assert before == "3", f"the fixture clone should hold 3 commits, got {before}"
+    assert _git_ok(clone, "rev-parse", "--is-shallow-repository") == "false", "the fixture clone must start full"
 
     result = _run_check(clone)
 
     _passes_reading(2)(result)
-    assert _git_ok(clone, "rev-parse", "--is-shallow-repository") == "false"
-    assert _git_ok(clone, "rev-list", "--count", "HEAD") == before
-    assert _git_ok(clone, "rev-list", "--count", "FETCH_HEAD") == before
+    assert _git_ok(clone, "rev-parse", "--is-shallow-repository") == "false", "the check must not shallow a full clone"
+    assert _git_ok(clone, "rev-list", "--count", "HEAD") == before, "the check must not change the clone's history"
+    assert _git_ok(clone, "rev-list", "--count", "FETCH_HEAD") == before, "a full clone's fetch must keep full history"
 
 
 def test_a_shallow_clone_stays_shallow_at_depth_one(tmp_path: Path) -> None:
     source = _build(tmp_path)
     clone = tmp_path / "clone"
     _git_ok(tmp_path, "clone", "-q", "--depth", "1", _url(tmp_path / "origin.git"), str(clone))
-    assert _git_ok(clone, "rev-parse", "--is-shallow-repository") == "true"
+    assert _git_ok(clone, "rev-parse", "--is-shallow-repository") == "true", "the fixture clone must start shallow"
     _commits_on_origin(source, 2)
 
     result = _run_check(clone)
 
     _passes_reading(2)(result)
-    assert _git_ok(clone, "rev-parse", "--is-shallow-repository") == "true"
-    assert _git_ok(clone, "rev-list", "--count", "FETCH_HEAD") == "1"
+    assert _git_ok(clone, "rev-parse", "--is-shallow-repository") == "true", "the check must not deepen a shallow clone"
+    assert _git_ok(clone, "rev-list", "--count", "FETCH_HEAD") == "1", "a shallow clone's fetch must stay at depth 1"
 
 
 def test_the_success_line_counts_the_default_branchs_adrs_not_the_trees(tmp_path: Path) -> None:
