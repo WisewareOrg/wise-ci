@@ -10,6 +10,7 @@ import os
 import shutil
 from pathlib import Path
 
+import arch_repo
 import pytest
 
 import sandbox as sandbox_module
@@ -49,8 +50,6 @@ def in_sandbox(sandbox: Sandbox, monkeypatch: pytest.MonkeyPatch) -> Sandbox:
 def arch_baseline(sandbox: Sandbox, tmp_path_factory: pytest.TempPathFactory) -> Path:
     """The clean fixture repository (arch_repo.make_repo), built once per worker; each case copies
     it with `shutil.copytree(..., symlinks=True)`."""
-    import arch_repo  # imported here so a missing check_arch_model fails only the cases that use it
-
     baseline = tmp_path_factory.mktemp("arch-baseline")
     with pytest.MonkeyPatch.context() as monkeypatch:
         apply_env(monkeypatch, sandbox.env(**arch_repo.GIT_ENV))

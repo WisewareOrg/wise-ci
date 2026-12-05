@@ -50,8 +50,12 @@ def sandbox_path() -> str:
     """The real `node` directory, the real `git` directory, then the directory of `bash` when
     found: npm may be a `#!/usr/bin/env bash` script (a mise-installed npm on NixOS is)."""
     directories = [real_node_dir()]
-    for directory in (real_git_dir(), Path(shutil.which("bash") or "/nonexistent").parent):
-        if directory not in directories and directory.is_dir():
+    candidates = [real_git_dir()]
+    bash = shutil.which("bash")
+    if bash:
+        candidates.append(Path(bash).parent)
+    for directory in candidates:
+        if directory not in directories:
             directories.append(directory)
     return ":".join(str(directory) for directory in directories)
 

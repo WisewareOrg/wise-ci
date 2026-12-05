@@ -9,12 +9,18 @@ run leaves `--intent-to-add` entries in the index, so a copy is never reused.
 import re
 import shutil
 from pathlib import Path
+from typing import NamedTuple
 
 import arch_repo
 import pytest
 
 from check_arch import check_arch_model
 from sandbox import Sandbox
+
+
+class IndexState(NamedTuple):
+    staged: str
+    names: str
 
 
 class TestModelStage:
@@ -35,10 +41,10 @@ class TestModelStage:
         shutil.copytree(arch_baseline, self.root, symlinks=True)
         self.capfd = capfd
 
-    def index_state(self) -> tuple[str, str]:
-        return (
-            arch_repo.git(self.root, "ls-files", "-s"),
-            arch_repo.git(self.root, "diff", "--cached", "--name-only"),
+    def index_state(self) -> IndexState:
+        return IndexState(
+            staged=arch_repo.git(self.root, "ls-files", "-s"),
+            names=arch_repo.git(self.root, "diff", "--cached", "--name-only"),
         )
 
     def generated_snapshot(self) -> dict[str, bytes]:
@@ -67,7 +73,9 @@ class TestModelStage:
         check_arch_model.main(self.root)
 
         out = self.capfd.readouterr().out
-        assert "diff --git a/docs/architecture/generated/" in out
+        assert "diff --git a/docs/architecture/generated/" in out, (
+            f"stdout carried no diff of the generated file: {out!r}"
+        )
 
     def test_a_model_that_does_not_validate_fails_before_generated_is_touched(self):
         model = self.root / arch_repo.MODEL_FILE
@@ -79,7 +87,9 @@ class TestModelStage:
 
         assert code == 1, f"the stage returned {code} on a model with an undefined target"
         err = self.capfd.readouterr().err
-        assert re.search(r"^check-arch: the model does not validate \(likec4 exit \d+\)$", err, re.M)
+        assert re.search(r"^check-arch: the model does not validate \(likec4 exit \d+\)$", err, re.M), (
+            f"stderr carried no validate failure line: {err!r}"
+        )
         assert self.generated_snapshot() == before, "validate must fail before generated/ is cleared"
 
     def test_a_document_without_markers_fails_at_the_splice(self):
@@ -89,4 +99,6 @@ class TestModelStage:
 
         assert code == 1, f"the stage returned {code} on a document with no markers"
         err = self.capfd.readouterr().err
-        assert "check-arch: no arch-export markers found in docs/ARCHITECTURE.md\n" in err
+        assert "check-arch: no arch-export markers found in docs/ARCHITECTURE.md\n" in err, (
+            f"stderr carried no splice failure line: {err!r}"
+        )

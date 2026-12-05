@@ -72,9 +72,11 @@ class TestSplice:
     def test_a_missing_document_fails_naming_it(self):
         result = self.run_splice()
 
-        assert result.code == 1
-        assert result.err == "check-arch: docs/ARCHITECTURE.md not found\n"
-        assert result.out == ""
+        assert result.code == 1, f"splice returned {result.code}, expected 1 for a missing document"
+        assert result.err == "check-arch: docs/ARCHITECTURE.md not found\n", (
+            f"stderr was {result.err!r}, expected the not-found line"
+        )
+        assert result.out == "", f"stdout was {result.out!r}, expected nothing on a failure"
 
     def test_f1_a_document_with_no_markers_fails(self):
         before = self.write_document("# Architecture\n\nno markers here\n")
@@ -163,8 +165,9 @@ class TestSplice:
 
         self.assert_fails_with(result, "generated/dir.mmd: is not a regular file", before)
 
-    def test_f8_an_artifact_holding_a_fence_marker_fails(self):
-        self.write_artifact("generated/fenced.mmd", "graph TB\n```\nnot a diagram\n")
+    @pytest.mark.parametrize("fence", ["```", "  ```"], ids=["column-0", "indented"])
+    def test_f8_an_artifact_holding_a_fence_marker_fails(self, fence: str):
+        self.write_artifact("generated/fenced.mmd", f"graph TB\n{fence}\nnot a diagram\n")
         before = self.write_document(region("generated/fenced.mmd", "\n"))
 
         result = self.run_splice()
@@ -190,7 +193,9 @@ class TestSplice:
             f"{end('generated/a.mmd')}\n\ntail\n"
         ), "the region between the markers must hold the artifact in a mermaid fence"
         line = result.out.splitlines()[0]
-        assert line.startswith("check-arch: Spliced 1 generated diagram(s) into docs/ARCHITECTURE.md")
+        assert line.startswith(
+            "check-arch: Spliced 1 generated diagram(s) into docs/ARCHITECTURE.md"
+        ), f"the count line was {line!r}, expected 1 diagram"
         assert "already current" not in line, "a splice that changed the document is not current"
 
     def test_two_pairs_are_both_rewritten_and_counted(self):
@@ -207,10 +212,10 @@ class TestSplice:
             f"{begin('generated/a.mmd')}\n\n```mermaid\ngraph TB\n  A\n```\n\n{end('generated/a.mmd')}"
             f"\nbetween\n"
             f"{begin('generated/b.mmd')}\n\n```mermaid\ngraph LR\n  B\n```\n\n{end('generated/b.mmd')}\n"
-        )
+                ), "both regions must be rewritten and the text between them kept"
         assert result.out.splitlines()[0].startswith(
             "check-arch: Spliced 2 generated diagram(s) into docs/ARCHITECTURE.md"
-        )
+        ), f"the count line was {result.out.splitlines()[0]!r}, expected 2 diagrams"
 
     def test_an_artifact_in_a_subdirectory_is_spliced(self):
         self.write_artifact("generated/sub/deep.mmd", "graph TB\n  Deep\n")
@@ -219,7 +224,9 @@ class TestSplice:
         result = self.run_splice()
 
         assert result.code == 0, f"splice returned {result.code}; stderr: {result.err!r}"
-        assert "graph TB\n  Deep\n" in self.document.read_text(encoding="utf-8")
+        assert "graph TB\n  Deep\n" in self.document.read_text(encoding="utf-8"), (
+            "the subdirectory artifact must appear in the document"
+        )
 
     def test_a_second_run_reports_already_current_and_does_not_write(self):
         self.write_artifact("generated/a.mmd", "graph TB\n  A\n")
@@ -231,8 +238,10 @@ class TestSplice:
         result = self.run_splice()
 
         assert result.code == 0, f"splice returned {result.code}; stderr: {result.err!r}"
-        assert "already current" in result.out.splitlines()[0]
-        assert self.document.read_bytes() == spliced
+        assert "already current" in result.out.splitlines()[0], (
+            f"the second run's line was {result.out.splitlines()[0]!r}, expected already current"
+        )
+        assert self.document.read_bytes() == spliced, "the second run must not change the document"
         assert self.document.stat().st_mtime_ns == 1, "an unchanged document must not be rewritten"
 
     def test_backticks_in_the_middle_of_a_line_are_not_a_fence_marker(self):
@@ -242,4 +251,6 @@ class TestSplice:
         result = self.run_splice()
 
         assert result.code == 0, f"splice returned {result.code}; stderr: {result.err!r}"
-        assert 'A["uses ```code``` here"]' in self.document.read_text(encoding="utf-8")
+        assert 'A["uses ```code``` here"]' in self.document.read_text(encoding="utf-8"), (
+            "mid-line backticks must reach the document"
+        )

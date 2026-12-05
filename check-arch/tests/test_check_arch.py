@@ -25,8 +25,12 @@ class TestCheckArchScript:
         result = self.sandbox.run_check_arch(self.root, **arch_repo.GIT_ENV)
 
         assert result.returncode == 0, f"exit {result.returncode}; stderr: {result.stderr}"
-        assert "check-arch: check_arch_model" in result.stdout.splitlines()
-        assert "already current" in result.stdout
+        assert "check-arch: check_arch_model" in result.stdout.splitlines(), (
+            f"stdout carried no stage header line: {result.stdout!r}"
+        )
+        assert "already current" in result.stdout, (
+            f"stdout did not report the splice as already current: {result.stdout!r}"
+        )
 
     def test_a_stale_artifact_exits_one(self):
         arch_repo.SEEDS["stale-artifact"](self.root)

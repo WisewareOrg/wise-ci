@@ -12,13 +12,9 @@ regenerates `generated/` and the document's region, and its diff fails against t
 neither), commits what it wrote, then applies each named seed. No Mermaid text is written by hand:
 the pinned LikeC4 writes it, so a LikeC4 bump moves the baseline with it.
 
-`SEEDS` maps each defect's name to a function over a built repository's root. Each seed commits
-its defect, so the stage's own rewrite of `generated/` and the document cannot undo it, and
-each raises when its defect did not land:
-  - `stale-artifact`: a committed `generated/index.mmd` edited away from what the model generates.
-  - `uncommitted-artifact`: `generated/index.mmd` left in the worktree and removed from `HEAD`.
-  - `orphan`: a committed `generated/stale.mmd` that no view generates.
-  - `stale-doc`: a committed hand edit inside the document's marker region.
+`SEEDS` maps each defect's name to a function over a built repository's root; each seed commits its
+defect, so the stage's own rewrite of `generated/` and the document cannot undo it, and raises when
+its defect did not land.
 """
 
 import os
@@ -84,6 +80,7 @@ def _commit(root: Path, message: str) -> None:
     git(root, "commit", "-q", "-m", message)
 
 
+# A committed generated/index.mmd edited away from what the model generates.
 def _stale_artifact(root: Path) -> None:
     artifact = root / ARTIFACT
     artifact.write_text(artifact.read_text() + "%% hand edit\n")
@@ -91,6 +88,7 @@ def _stale_artifact(root: Path) -> None:
     assert "hand edit" in git(root, "show", f"HEAD:{ARTIFACT}"), "stale-artifact did not land"
 
 
+# generated/index.mmd left in the worktree and removed from HEAD.
 def _uncommitted_artifact(root: Path) -> None:
     git(root, "rm", "-q", "--cached", ARTIFACT)
     git(root, "commit", "-q", "-m", "artifact never committed")
@@ -98,6 +96,7 @@ def _uncommitted_artifact(root: Path) -> None:
     assert ARTIFACT not in git(root, "ls-files").splitlines(), "uncommitted-artifact did not land"
 
 
+# A committed generated/stale.mmd that no view generates.
 def _orphan(root: Path) -> None:
     (root / "docs/architecture/generated/stale.mmd").write_text("graph TB\n")
     _commit(root, "orphan artifact")
@@ -106,6 +105,7 @@ def _orphan(root: Path) -> None:
     )
 
 
+# A committed hand edit inside the document's marker region.
 def _stale_doc(root: Path) -> None:
     document = root / DOCUMENT
     text = document.read_text()
