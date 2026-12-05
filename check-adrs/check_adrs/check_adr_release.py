@@ -57,19 +57,19 @@ def main(root: Path) -> int:
     released, files_read = default_branch_revs(cwd)
     revs, _ = current_revs(decisions, [])
 
-    names = {}
+    carriers = {}
     if decisions.exists():
         for path in sorted(decisions.iterdir()):
             match = ADR_FILE.match(path.name)
             if match:
-                names.setdefault(match.group(1), path.name)
+                carriers.setdefault(match.group(1), []).append(path.name)
 
     problems = []
     for number, rev in sorted(revs.items()):
         default_rev = released.get(number, 0)
-        if rev <= default_rev + 1:
+        if rev <= default_rev + 1 or len(carriers[number]) > 1:
             continue
-        path = f"{DECISIONS}{names[number]}"
+        path = f"{DECISIONS}{carriers[number][0]}"
         if default_rev:
             problems.append(f"{path} is at rev {rev}, but the default branch is at rev {default_rev}")
         else:
