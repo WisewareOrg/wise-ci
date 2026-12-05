@@ -82,8 +82,9 @@ context satisfies it, whether or not it is the job the floor intends.
 
 **A caller's job not named for its context.** A required-status-check context is satisfied by a
 top-level job literally named that in the calling repository's workflow — not by whatever a
-composite-action step inside it is called. A caller whose job wraps this action under a different top-level name produces a different context than the floor
-names, and the live repository then falls short of the floor repo-floor is itself checking.
+composite-action step inside it is called. A caller whose job wraps this action under a different
+top-level name produces a different context than the floor names, and the live repository then falls
+short of the floor repo-floor is itself checking.
 
 **A GitHub response of the wrong shape.** A REST response that is valid JSON but the wrong shape
 for its endpoint — an object where a list is expected, or the reverse — crashes repo-floor rather
