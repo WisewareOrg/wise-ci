@@ -101,8 +101,13 @@ is [`../docs/decisions/README.md`](../docs/decisions/README.md)'s: a rev is burn
 the default branch, so an ADR's head rev may be at most one past the head rev of the same number on
 the default branch, and 0 when that number has none there. It is judged against the default branch
 whatever the pull request's base is, so a pull request into an integration branch is held to what has
-been released rather than to what its base holds. How the default branch is read is
-[ADR 0003 rev 1](../docs/decisions/0003-adr-release-check-fetches-default-branch.md)'s decision.
+been released rather than to what its base holds.
+
+**Ruling: the stage fetches the default branch from `origin` itself.** It runs
+`git fetch -q origin HEAD`, which the remote resolves to its default branch, with no `--depth`, so
+the clone's own history is untouched and a shallow clone downloads the default-branch history it
+lacks. The action keeps no inputs and no environment variables. Rejected: the GitHub API, which
+needs a token input and makes the local run token-gated.
 
 - The stage fetches `origin`'s `HEAD`, which the remote resolves to its default branch, and reads
   `docs/decisions/` from `FETCH_HEAD`. The fetch passes no `--depth`, so a shallow clone is
@@ -130,8 +135,8 @@ Legal input each check refuses. Each fails closed, so none lets a defect through
 | index | a row inside a fenced code block | a real row — there is no fence blanking, so `docs/decisions/README.md` may not carry a fenced example table |
 | revs | an illustrative example spelling a live ADR number | a stale citation — write an example as `NNNN`, never a real number |
 | release | a repository with no `origin` remote, even one with no ADR in its tree | a crashed run, with git's own message |
-| release | a clone whose `origin` is a stale fork | judged against that fork's default branch (ADR 0003 rev 1) |
-| release | a private repository whose checkout left no credential | a crashed run: the fetch cannot authenticate (ADR 0003 rev 1) |
+| release | a clone whose `origin` is a stale fork | judged against that fork's default branch |
+| release | a private repository whose checkout left no credential | a crashed run: the fetch cannot authenticate |
 
 ## What this does not catch
 

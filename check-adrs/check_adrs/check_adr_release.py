@@ -1,6 +1,6 @@
 """No ADR is more than one rev past the rev its number has on the repository's default branch.
 
-See check-adrs/README.md; the rule is `docs/decisions/README.md`'s, the transport ADR 0003 rev 1's.
+See check-adrs/README.md; the rule is `docs/decisions/README.md`'s.
 """
 
 import subprocess
