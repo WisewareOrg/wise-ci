@@ -44,8 +44,8 @@ to the repository or its secrets, and the workflows themselves are audited
 **A caller's job fetches a package at run time.** repo-floor's `action.yml` runs `setup-uv` and
 `uv run --frozen` to install PyYAML from PyPI inside the consumer's own job. Every check with
 a local form runs a pinned `setup-uv` step too, then `uv run --locked` against wise-ci's own
-lockfile to run their own package — check-reqs additionally installing Doorstop and PyYAML and check-arch PyYAML, the
-others stdlib-only. What covers it: every package every one of these actions installs is
+lockfile to run their own package — check-reqs additionally installing Doorstop and PyYAML,
+check-arch PyYAML, the others stdlib-only. What covers it: every package every one of these actions installs is
 pinned to an exact version in `uv.lock` (repo-floor's PyYAML in the root `pyproject.toml` and
 check-reqs's Doorstop in `check-reqs/pyproject.toml` are also `==`-pinned),
 Renovate-managed like every other pin in this repository, and `--locked`/`--frozen` each refuse to

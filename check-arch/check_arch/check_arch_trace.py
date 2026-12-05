@@ -23,7 +23,7 @@ from .likec4 import run, validate
 
 _UID = re.compile(r"^(?:SYS|SRS|TST)\d{3}$")
 # Matched case-insensitively so a mis-cased identifier is reported rather than skipped.
-_UID_ANY_CASE = re.compile(r"^(?:SYS|SRS|TST)\d{3}$", re.IGNORECASE)
+_UID_ANY_CASE = re.compile(_UID.pattern, re.IGNORECASE)
 
 _OBLIGING_TIERS = ("SYS", "SRS")
 _VERIFICATION_TIERS = ("TST",)

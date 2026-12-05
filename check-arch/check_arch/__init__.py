@@ -1,5 +1,6 @@
-"""Runs the architecture gate: check_arch_model, then check_arch_trace, every stage every run. Exits 1 if a stage failed;
-a `check-arch: <stage>` header precedes each stage's own output.
+"""Runs the architecture gate: check_arch_model, then check_arch_trace, every stage every run.
+
+Exits 1 if a stage failed; a `check-arch: <stage>` header precedes each stage's own output.
 
 The repository is the working directory: an action's script runs from the consumer's checkout.
 """

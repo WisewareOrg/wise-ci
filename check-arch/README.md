@@ -104,16 +104,6 @@ On success the stage prints two lines: the tag applications, the subjects they s
 identifiers they name, then the population size against the tree's, with the proposed, retired and
 verification counts outside it.
 
-## Decided by default and by ruling: the trace half
-
-- **An item with no `status` key fails.** It reads as `unset`, which is outside the vocabulary, where
-  Doorstop applied `attributes.defaults` and read it as `proposed`. A non-bool `active` fails at
-  load, where Doorstop coerced it. An absent `active` means active (Doorstop's format default) and an
-  absent `header` reads as empty. `.doorstop.yml` is not read.
-- **The "tier neither obliging nor verification" arm is removed.** With `sys`, `srs` and `tst`
-  built in, no fourth tier is read, so no input reaches the arm.
-- **The recorded gaps move unchanged** (see Gaps), and are not fixed here.
-
 ## Decided by default
 
 - **One check, not two.** The model half and the trace half are stages of one command,
@@ -133,6 +123,13 @@ verification counts outside it.
   `splice-arch-diagrams:` WiseKiosk's `scripts/splice-arch-diagrams.py` printed.
 - **The `arch-install` arm is dropped.** WiseKiosk's script told the caller to run `just arch-install` when
   LikeC4 was absent; the runner's first-use install replaces it.
+- **An item with no `status` key fails.** It reads as `unset`, which is outside the vocabulary, where
+  Doorstop applied `attributes.defaults` and read it as `proposed`. A non-bool `active` fails at
+  load, where Doorstop coerced it. An absent `active` means active (Doorstop's format default) and an
+  absent `header` reads as empty. `.doorstop.yml` is not read.
+- **The "tier neither obliging nor verification" arm is removed.** With `sys`, `srs` and `tst`
+  built in, no fourth tier is read, so no input reaches the arm.
+- **The recorded gaps move unchanged** (see Gaps), and are not fixed here.
 
 ## Run locally
 
@@ -155,8 +152,8 @@ uv run --locked check-arch
   the worktree with `HEAD`, so staged content that differs from the worktree is not seen. In CI the
   index equals the commit, so the gap is local only.
 - **A tag on a view is not read.** A view is a projection of the model, not a subject in it, and a
-  requirement binds to an element or a relationship. A tag applied only to a view fails as applied to
-  nothing, which is the right verdict reached by a message that does not say so.
+  requirement binds to an element or a relationship. A tag applied only to a view is reported as
+  declared and applied to nothing.
 - **Whether a tagged element is the one its requirement obliges is left to review.** So is whether
   the item's tier suits the level of the element. The stage checks resolution and completeness only.
 - **Only `elements` is asserted non-empty.** Relationships and the deployment groups may be empty.
