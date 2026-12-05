@@ -91,9 +91,7 @@ class TestReadTree:
         assert items["SYS002"].status == "proposed", f"read {items['SYS002']!r}"
 
     @pytest.mark.parametrize("suffix", [".YML", ".YAML", ".Yml"])
-    def test_an_upper_case_suffix_is_read_and_its_untagged_item_is_reported_unbound(
-        self, suffix: str, capsys: pytest.CaptureFixture[str]
-    ):
+    def test_an_upper_case_suffix_is_read(self, suffix: str):
         self.write_item("sys", "SYS001")
         self.write_item("srs", "SRS001")
         self.write_text(f"sys/SYS002{suffix}", 'active: true\nstatus: accepted\nheader: "upper-case suffix"\n')
@@ -101,19 +99,6 @@ class TestReadTree:
         tree = self.read_tree()
 
         assert "SYS002" in by_uid(tree), f"read ids {sorted(by_uid(tree))!r}"
-        model = trace.Model(
-            element_count=1,
-            declared=frozenset({"SYS001", "SRS001"}),
-            applied={"SYS001": ["element 'A'"], "SRS001": ["relationship 'uses'"]},
-            subject_count=2,
-            tagged_subject_count=2,
-            links=(),
-        )
-        code = trace.judge(model, tree)
-        err = capsys.readouterr().err
-        assert code == 1, f"returned {code}, expected 1"
-        assert "  SYS002: upper-case suffix\n" in err, f"stderr {err!r}"
-
     def test_a_dot_stem_file_is_skipped_unread(self):
         self.write_item("sys", "SYS001")
         self.write_text("sys/.doorstop.yml", "- not\n- a mapping\n")

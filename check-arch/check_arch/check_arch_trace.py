@@ -1,4 +1,5 @@
-"""The trace stage: the architecture model and the requirements tree name each other completely.
+"""The trace stage: the architecture model and the requirements tree name each other completely,
+and each path link in the model points to a real path inside the repository.
 
 The README's § The trace half states the rules.
 """
@@ -203,7 +204,7 @@ def resolve_links(links: Sequence[Link], model_dir: Path, root: Path) -> list[st
     return problems
 
 
-def judge(model: Model, tree: Tree, link_problems: Sequence[str] = ()) -> int:
+def judge(model: Model, tree: Tree, link_problems: Sequence[str]) -> int:
     """Judge the model against the tree; print the verdict.
 
     Five guards each print their message to stderr and return 1 on the spot. Otherwise the tag
@@ -216,7 +217,7 @@ def judge(model: Model, tree: Tree, link_problems: Sequence[str] = ()) -> int:
         link_problems: One string per dangling link, from `resolve_links`.
 
     Returns:
-        0 when both directions hold, else 1.
+        0 when both directions hold and every path link resolves, else 1.
     """
     if model.element_count == 0:
         return _fail("the export names no element, so nothing here judged the model")

@@ -156,7 +156,8 @@ The architecture model validates, its generated diagrams and the spliced `docs/A
 regions are current and committed, the model and the requirements tree name each other
 completely, and each path link in the model points to a real path inside the repository, with
 LikeC4 pinned centrally — what it checks, and what it does not catch, is
-[`../check-arch/README.md`](../check-arch/README.md)'s to state. The check runs as a gate over a clean fixture repository generated at job time, in
+[`../check-arch/README.md`](../check-arch/README.md)'s to state. The check runs as a gate over a
+clean fixture repository generated at job time, in
 [`../.github/workflows/check-arch.yml`](../.github/workflows/check-arch.yml)'s `self-check` job,
 called by the wiring workflow like every other check ([`TESTING.md`](TESTING.md)), so the job blocks a
 merge through the wiring job. The same workflow's `expected-failure` job proves the gate fails on a

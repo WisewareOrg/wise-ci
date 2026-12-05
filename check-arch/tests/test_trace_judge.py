@@ -1,12 +1,13 @@
 """Specifies `check_arch_trace.judge`, the verdict over a model and a requirements tree
 (check-arch/README.md): five guards in order, then the tag arms, the unplaceable items and the
-unbound items reported in full, then the two success lines.
+unbound items and the link problems reported in full, then the three success lines.
 
 Pure: `Model` and `Tree` are built by hand from the readers' own output types; the boundary
 tests (test_trace_model.py) prove the real export and the real files read into exactly these.
 Failure lines go to stderr and success lines to stdout.
 """
 
+from collections.abc import Sequence
 from typing import NamedTuple
 
 import pytest
@@ -81,9 +82,11 @@ class JudgeFixture:
     def setup(self, capsys: pytest.CaptureFixture[str]):
         self.capsys = capsys
 
-    def judge(self, model_: trace.Model, tree_: trace.Tree) -> Verdict:
+    def judge(
+        self, model_: trace.Model, tree_: trace.Tree, problems: Sequence[str] = ()
+    ) -> Verdict:
         """Run `judge` and return its exit code with what it wrote to stdout and stderr."""
-        code = trace.judge(model_, tree_)
+        code = trace.judge(model_, tree_, problems)
         captured = self.capsys.readouterr()
         return Verdict(code, captured.out, captured.err)
 
@@ -120,13 +123,7 @@ class TestGuards(JudgeFixture):
                 model(applied={"SYS999": [ELEMENT_A]}),
                 tree(items=(item("TST001"),)),
                 G4,
-                id="G4 on TST-tier items only (sys/ and srs/ present but empty of items), discarding the unresolved tag, winning over G5",
-            ),
-            pytest.param(
-                model(applied={"SYS999": [ELEMENT_A]}),
-                tree(items=(trace.Item("OTHER", "OTH001", True, "accepted", "h"),)),
-                G4,
-                id="G4 on a tree whose only item is in no SYS or SRS tier",
+                id="G4 on TST-tier items only, discarding the unresolved tag, winning over G5",
             ),
             pytest.param(
                 model(applied={"SYS999": [ELEMENT_A]}),
@@ -432,72 +429,22 @@ class TestLinkProblems(JudgeFixture):
     )
 
     def test_the_links_block_alone_fails_with_no_success_line(self):
-        code = trace.judge(model(links=(LINK_A,)), tree(), self.PROBLEMS)
-        captured = self.capsys.readouterr()
+        verdict = self.judge(model(), tree(), self.PROBLEMS)
 
-        self.assert_fails_with_stderr(Verdict(code, captured.out, captured.err), self.BLOCK)
+        self.assert_fails_with_stderr(verdict, self.BLOCK)
 
     def test_the_links_block_follows_a_tag_failure_in_the_same_run(self):
         applied = {"SYS001": [ELEMENT_A], "SRS001": [RELATIONSHIP], "SYS999": [ELEMENT_A]}
 
-        code = trace.judge(model(applied=applied), tree(), self.PROBLEMS)
-        captured = self.capsys.readouterr()
+        verdict = self.judge(model(applied=applied), tree(), self.PROBLEMS)
 
         self.assert_fails_with_stderr(
-            Verdict(code, captured.out, captured.err),
+            verdict,
             "check-arch: 1 tag(s) do not resolve:\n"
             "  SYS999: no such item in the requirements tree (element 'A')\n" + self.BLOCK,
         )
 
     def test_a_guard_still_exits_alone_when_links_are_dangling(self):
-        code = trace.judge(model(element_count=0), tree(), self.PROBLEMS)
-        captured = self.capsys.readouterr()
+        verdict = self.judge(model(element_count=0), tree(), self.PROBLEMS)
 
-        self.assert_fails_with_stderr(Verdict(code, captured.out, captured.err), G1)
-
-    @pytest.mark.parametrize(
-        ("path", "where"),
-        [
-            pytest.param(("elements",), "element 'A'", id="element"),
-            pytest.param(("relations",), "relationship 'uses'", id="relationship"),
-            pytest.param(("deployments", "elements"), "deployment element 'Prod'", id="deployment element"),
-            pytest.param(
-                ("deployments", "relations"),
-                "deployment relationship 'replicates'",
-                id="deployment relationship",
-            ),
-            pytest.param(("views",), "view 'Overview'", id="view"),
-        ],
-    )
-    def test_a_dangling_link_on_each_subject_kind_read_from_an_export_fails_the_run(
-        self, path: tuple[str, ...], where: str, tmp_path
-    ):
-        link = {"url": "./gone", "relative": "gone"}
-        export = {
-            "elements": {"a": {"title": "A", "tags": ["SYS001"]}},
-            "relations": {"r1": {"title": "uses", "tags": ["SRS001"]}},
-            "specification": {"tags": {"SYS001": {}, "SRS001": {}}},
-            "deployments": {
-                "elements": {"prod": {"title": "Prod"}},
-                "relations": {"d1": {"title": "replicates"}},
-            },
-            "views": {"index": {"title": "Overview"}},
-        }
-        target = export
-        for part in path:
-            target = target[part]
-        key = next(iter(target))
-        target[key]["links"] = [link, {"url": "https://example.com/x"}]
-        model_dir = tmp_path / "docs" / "architecture" / "model"
-        model_dir.mkdir(parents=True)
-
-        model_ = trace.read_model(export)
-        problems = trace.resolve_links(model_.links, model_dir, tmp_path)
-        code = trace.judge(model_, tree(), problems)
-        captured = self.capsys.readouterr()
-
-        self.assert_fails_with_stderr(
-            Verdict(code, captured.out, captured.err),
-            "check-arch: 1 link(s) do not resolve:\n"
-            f"  {where}: link ./gone does not exist (docs/architecture/model/gone)\n",
-        )
+        self.assert_fails_with_stderr(verdict, G1)

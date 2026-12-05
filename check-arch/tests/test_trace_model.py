@@ -53,6 +53,7 @@ deployment {
   dr = host 'DR'
   prod -> dr 'replicates' {
     #SRS003
+    link ./in-replicates
   }
 }
 views {
@@ -97,6 +98,7 @@ class TestReadModel:
             trace.Link("element 'A'", "./in-element", "in-element"),
             trace.Link("relationship 'uses'", "../out-relation", (tmp_path / "out-relation").as_uri()),
             trace.Link("deployment element 'Prod'", "./in-node", "in-node"),
+            trace.Link("deployment relationship 'replicates'", "./in-replicates", "in-replicates"),
             trace.Link("view 'Overview'", "./in-view", "in-view"),
         ), f"links {model.links!r}"
 
