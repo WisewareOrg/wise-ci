@@ -106,7 +106,8 @@ has been released rather than to what its base holds.
 **Ruling: the stage fetches the default branch from `origin` itself.** It runs
 `git fetch -q origin HEAD`, which the remote resolves to its default branch, with no `--depth`, so
 the clone's own history is untouched and a shallow clone downloads the default-branch history it
-lacks. The action keeps no inputs and no environment variables. Rejected: the GitHub API, which
+lacks. The fetch writes `FETCH_HEAD` and downloads objects into the consumer's clone. The action
+keeps no inputs and no environment variables. Rejected: the GitHub API, which
 needs a token input and makes the local run token-gated.
 
 - It reads `docs/decisions/` from `FETCH_HEAD`, and fetches on every run, with or without an ADR in
