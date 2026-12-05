@@ -86,7 +86,8 @@ def read_tree(requirements: Path) -> Tree:
 
     Reads `*.yml` and `*.yaml` files at any depth under each tier directory, skipping dot-stems and
     any subdirectory holding its own `.doorstop.yml` (an embedded document); the id is the file stem
-    and the tier is the top-level directory. An absent `status` reads as `unset`, an absent `active` as true, an absent `header` as empty.
+    and the tier is the top-level directory. An absent `status` reads as `unset`, an absent `active`
+    as true, an absent `header` as empty.
 
     Args:
         requirements: The `docs/requirements` directory.
