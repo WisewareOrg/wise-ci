@@ -12,28 +12,27 @@ from .check_adr_revs import ADR_FILE, HEAD_REV, current_revs
 DECISIONS = "docs/decisions/"
 
 
-def git(root, *args, check=True):
+def git(root, *args):
     """A git call in `root`, output captured as bytes."""
-    return subprocess.run(["git", *args], cwd=root, capture_output=True, check=check)
+    return subprocess.run(["git", *args], cwd=root, capture_output=True, check=True)
 
 
 def fetch_default_branch(root):
     """Fetch the remote's default branch into FETCH_HEAD, at depth 1 only if the clone is shallow."""
     shallow = git(root, "rev-parse", "--is-shallow-repository").stdout.strip() == b"true"
     command = ["fetch", "-q", *(["--depth=1"] if shallow else []), "origin", "HEAD"]
-    fetched = git(root, *command, check=False)
-    if fetched.returncode != 0:
-        sys.stderr.write(fetched.stderr.decode(errors="replace"))
-        raise subprocess.CalledProcessError(
-            fetched.returncode, ["git", *command], fetched.stdout, fetched.stderr
-        )
+    try:
+        git(root, *command)
+    except subprocess.CalledProcessError as error:
+        sys.stderr.write(error.stderr.decode(errors="replace"))
+        raise
 
 
 def default_branch_revs(root):
     """The head rev of each ADR number on the default branch, and how many ADR files were read.
     A number carried by two files, or by a file without exactly one head rev, has no entry."""
     listing = git(root, "ls-tree", "-z", "FETCH_HEAD", DECISIONS).stdout
-    revs, carriers, read = {}, {}, 0
+    revs, carriers, files_read = {}, {}, 0
     for entry in listing.split(b"\0"):
         if not entry:
             continue
@@ -42,14 +41,14 @@ def default_branch_revs(root):
         match = ADR_FILE.match(path.removeprefix(DECISIONS))
         if kind != "blob" or not match:
             continue
-        read += 1
+        files_read += 1
         number = match.group(1)
         carriers[number] = carriers.get(number, 0) + 1
         text = git(root, "cat-file", "blob", sha).stdout.decode("utf-8-sig", errors="replace")
         heads = HEAD_REV.findall(text)
         if len(heads) == 1:
             revs[number] = int(heads[0])
-    return {n: rev for n, rev in revs.items() if carriers[n] == 1}, read
+    return {n: rev for n, rev in revs.items() if carriers[n] == 1}, files_read
 
 
 def main(root: Path) -> int:
@@ -57,7 +56,7 @@ def main(root: Path) -> int:
     decisions = cwd / "docs" / "decisions"
 
     fetch_default_branch(cwd)
-    released, read = default_branch_revs(cwd)
+    released, files_read = default_branch_revs(cwd)
     revs, _ = current_revs(decisions, [])
 
     names = {}
@@ -84,5 +83,5 @@ def main(root: Path) -> int:
         for problem in problems:
             print(f"  {problem}", file=sys.stderr)
         return 1
-    print(f"{read} ADR(s) read from the default branch; every ADR at most one rev past its release")
+    print(f"{files_read} ADR(s) read from the default branch; every ADR at most one rev past its release")
     return 0
