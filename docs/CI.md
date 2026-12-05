@@ -202,7 +202,7 @@ state. wise-ci runs it over a conformant fixture repository generated at job tim
 
 ## repo-floor
 
-Compares a repository's live rulesets against the floor stated once in `WisewareOrg/.github`'s
+Compares a repository's live rulesets and repository settings against the floor stated once in `WisewareOrg/.github`'s
 `repository-floor.yml` (PROC-011) — what it checks, and what it does not catch, is
 [`../repo-floor/README.md`](../repo-floor/README.md)'s to state. The check runs as a required gate
 on wise-ci's own pull requests, in

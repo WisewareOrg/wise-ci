@@ -1,6 +1,6 @@
 # repo-floor
 
-Compares a repository's live rulesets against the floor stated once in
+Compares a repository's live rulesets and repository settings against the floor stated once in
 [`WisewareOrg/.github`'s `repository-floor.yml`](https://github.com/WisewareOrg/.github/blob/main/repository-floor.yml)
 (PROCESS.md PROC-011). **This restates no requirement** — this check is one of the gates that
 enforces it.
@@ -33,6 +33,15 @@ found live is reported "bypass not verified" regardless of who can actually bypa
 failure — a fetch error, a 404, a rate limit, a floor file that is empty or malformed — fails the
 run as "broken", never as a shortfall and never as a pass.
 
+**Repository settings.** A floor with a `repository:` mapping also states settings of the
+repository itself — merge methods, auto-merge, `security_and_analysis` and the like — under the
+names `GET /repos/{owner}/{repo}` returns them. They compare exactly as rulesets' fields do
+(type-strict, a nested mapping recurses, a shortfall names the full key path, a live `null` is a
+value). A floor key the live response omits, at any depth, is reported "not verified" and never
+counts as a shortfall or a pass. A floor without `repository:`, or with an empty one, makes no
+settings fetch; a `repository:` that is not a mapping, a non-200 response and a body that is not
+JSON fail the run as "broken".
+
 The floor's location (`WisewareOrg/.github`, `repository-floor.yml`, `main`) is fixed in the
 script, not an input: `WisewareOrg/.github`'s own pull requests are the one exception, reading the
 floor at that pull request's head commit instead, so a floor change is tested against itself before
@@ -53,6 +62,15 @@ Consuming a check for how to reference this action. The action runs a Python scr
 response under a workflow token, so repo-floor can never confirm who can bypass a floor-named
 ruleset — only that the ruleset itself exists and matches. "Bypass not verified" is reported for
 every floor ruleset found live, on every run, pass or fail.
+
+**Repository settings under a workflow token.** Observed on wise-ci (a public repository) in
+[probe run 47552293092](https://github.com/WisewareOrg/wise-ci/actions/runs/47552293092): under
+`contents: read` the repository response omits every floor setting, and `contents: write` makes
+the merge settings readable but not `security_and_analysis`, which no `GITHUB_TOKEN` permission
+makes readable. So under the `contents: read` this check and its callers run with, no setting is
+enforced — each is reported "not verified" — and a floor key misspelled under `repository:`
+reads "not verified" on every run rather than failing. The check enforces every setting the
+token it runs with can read, whatever token that is.
 
 **A repository that never calls this action.** repo-floor only checks a repository that adopts it
 as a gate; a repository short of the floor that never runs this check stays unnoticed.
