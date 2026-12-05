@@ -1,9 +1,10 @@
 name: probe-repo-settings
 
 # Temporary: runs repo-floor/repo-floor.py from this branch against wise-ci's live rulesets and
-# settings with `contents: write`, the floor fetch alone replaced by .github main's floor plus the
-# `repository:` block of WisewareOrg/.github issue 12 (WisewareOrg/wise-ci issue 87). The `seeded`
-# case sets delete_branch_on_merge to false in that block, against live true. Removed before merge.
+# settings with `contents: write`, the floor fetch alone redirected to WisewareOrg/.github's
+# branch process_12-repository_settings_floor at its head commit (WisewareOrg/wise-ci issue 87).
+# The `seeded` case sets delete_branch_on_merge to false in the fetched floor, against live true.
+# Removed before merge.
 on:
   pull_request:
 
@@ -20,10 +21,10 @@ jobs:
       matrix:
         include:
           - case: twin-floor
-            delete_branch_on_merge: "true"
+            seed: "false"
             expected_exit: "0"
           - case: seeded
-            delete_branch_on_merge: "false"
+            seed: "true"
             expected_exit: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,10 +36,10 @@ jobs:
           version: "0.13.12"
           enable-cache: false
 
-      - name: repo-floor with the twin's repository block
+      - name: repo-floor with the twin's floor
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          DELETE_BRANCH_ON_MERGE: ${{ matrix.delete_branch_on_merge }}
+          SEED_DELETE_BRANCH_ON_MERGE_FALSE: ${{ matrix.seed }}
           EXPECTED_EXIT: ${{ matrix.expected_exit }}
         run: |
           cat > "$RUNNER_TEMP/harness.py" <<'PY'
@@ -54,30 +55,20 @@ jobs:
           rf = importlib.util.module_from_spec(spec)
           spec.loader.exec_module(rf)
 
-          TWIN_REPOSITORY = yaml.safe_load("""
-          allow_squash_merge: true
-          allow_merge_commit: false
-          allow_rebase_merge: false
-          squash_merge_commit_title: PR_TITLE
-          allow_auto_merge: true
-          delete_branch_on_merge: true
-          security_and_analysis:
-            secret_scanning: { status: enabled }
-            secret_scanning_push_protection: { status: enabled }
-            dependabot_security_updates: { status: enabled }
-          """)
-          TWIN_REPOSITORY["delete_branch_on_merge"] = os.environ["DELETE_BRANCH_ON_MERGE"] == "true"
-
+          TWIN_HEAD = "6ae485c0d5746c70642a4bbd180c7806715e88b1"
           original_api_get = rf.api_get
 
 
           def api_get(url, token):
+              if "/contents/repository-floor.yml" in url:
+                  url = url.split("?ref=")[0] + f"?ref={TWIN_HEAD}"
               status, headers, body = original_api_get(url, token)
               if "/contents/repository-floor.yml" in url and status == 200:
-                  floor = yaml.safe_load(base64.b64decode(json.loads(body)["content"]).decode())
-                  floor["repository"] = TWIN_REPOSITORY
-                  encoded = base64.b64encode(yaml.safe_dump(floor).encode()).decode()
-                  body = json.dumps({"content": encoded})
+                  if os.environ["SEED_DELETE_BRANCH_ON_MERGE_FALSE"] == "true":
+                      floor = yaml.safe_load(base64.b64decode(json.loads(body)["content"]).decode())
+                      floor["repository"]["delete_branch_on_merge"] = False
+                      encoded = base64.b64encode(yaml.safe_dump(floor).encode()).decode()
+                      body = json.dumps({"content": encoded})
               return status, headers, body
 
 
@@ -96,6 +87,5 @@ jobs:
           if [ "$EXPECTED_EXIT" = 1 ]; then
             grep -q "shortfall: repository: delete_branch_on_merge: floor False, repository True" "$RUNNER_TEMP/err.txt"
           else
-            grep -q "not verified: repository: security_and_analysis" "$RUNNER_TEMP/err.txt"
-            [ "$(grep -c 'not verified: repository:' "$RUNNER_TEMP/err.txt")" = 1 ]
+            [ "$(grep -c 'not verified: repository:' "$RUNNER_TEMP/err.txt")" = 0 ]
           fi
