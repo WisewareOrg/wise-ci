@@ -1,7 +1,9 @@
-"""Fails when a cited `SYS`/`SRS`/`TST` identifier, in tracked Markdown or an item's `rationale`
-and `verification-justification`, names no item in the requirements tree, is mis-cased, or carries
-no correctly-formed header comment. Also fails on untracked Markdown this cannot read, a code
-fence that never closes, and a comment that opens a line continuing a paragraph above it.
+"""Fails when a cited `SYS`/`SRS`/`TST` identifier, in tracked Markdown, tracked YAML and JSON, or
+an item's `rationale` and `verification-justification`, names no item in the requirements tree, is
+mis-cased, or carries no correctly-formed header comment. YAML and JSON are read as raw text, less
+the requirements tree's own files. Also fails on untracked Markdown, YAML or JSON this cannot read,
+a Markdown code fence that never closes, and a Markdown comment that opens a line continuing a
+paragraph above it.
 
 Scope is resolution, the header pair, and the comment's placement. Whether a cited item is
 accepted, and whether the sentence means the item it names, is beyond this.
@@ -18,6 +20,8 @@ from . import check_text_citations
 
 FENCE = re.compile(r"^\s*(?:```|~~~)")
 QUOTE = re.compile(r"^\s*>\s?")
+MARKDOWN = ("*.md",)
+STRUCTURED = ("*.yaml", "*.yml", "*.json")
 
 
 def in_git_working_copy() -> bool:
@@ -29,36 +33,51 @@ def in_git_working_copy() -> bool:
     return result.returncode == 0 and result.stdout.strip() == "true"
 
 
-def items():
+def load_tree():
+    cwd = str(Path.cwd())
+    return doorstop.build(cwd=cwd, root=cwd)
+
+
+def items(tree):
     """Every item in the tree, inactive items included (`_iter()`, not `Document.items`, which
     skips them)."""
-    cwd = str(Path.cwd())
-    tree = doorstop.build(cwd=cwd, root=cwd)
     return [item for document in tree.documents for item in document._iter()]
 
 
-def markdown_sources():
-    """Tracked Markdown, less `.claude/` -- agent instructions cite the tree to describe how to
-    work on it, and are not part of the documentation set. `-z` keeps a path with a space or
-    non-ASCII bytes one name."""
+def tree_files(tree, tree_items):
+    """The requirements tree's own files, as working-directory-relative POSIX paths: every item
+    file and every loaded document's `.doorstop.yml` (check-reqs/README.md § check_citations)."""
     cwd = Path.cwd()
-    tracked = subprocess.run(
-        ["git", "ls-files", "-z", "*.md"], cwd=cwd, capture_output=True, text=True, check=True
-    ).stdout.split("\0")
-    for name in tracked:
-        if not name or name.startswith(".claude/"):
-            continue
-        yield (name, *blank_fences((cwd / name).read_text()))
+    paths = [Path(item.path) for item in tree_items]
+    paths += [Path(document.config) for document in tree.documents]
+    return {path.relative_to(cwd).as_posix() for path in paths}
 
 
-def untracked_markdown():
-    """Untracked Markdown, less `.claude/` -- the population above cannot see it, so it is reported
-    rather than silently unread. `-z` keeps a path with a space or non-ASCII bytes one name."""
-    others = subprocess.run(
-        ["git", "ls-files", "--others", "--exclude-standard", "-z", "*.md"],
-        cwd=Path.cwd(), capture_output=True, text=True, check=True,
+def listed(*pathspecs, untracked=False):
+    """Tracked files matching the pathspecs, or the untracked, not-ignored ones, less `.claude/` --
+    agent instructions cite the tree to describe how to work on it, and are not part of the
+    documentation set. `-z` keeps a path with a space or non-ASCII bytes one name."""
+    command = ["git", "ls-files", "-z"]
+    if untracked:
+        command += ["--others", "--exclude-standard"]
+    names = subprocess.run(
+        command + list(pathspecs), cwd=Path.cwd(), capture_output=True, text=True, check=True
     ).stdout.split("\0")
-    return [name for name in others if name and not name.startswith(".claude/")]
+    return [name for name in names if name and not name.startswith(".claude/")]
+
+
+def markdown_sources():
+    """Tracked Markdown, each file's text with its fenced blocks blanked."""
+    for name in listed(*MARKDOWN):
+        yield (name, *blank_fences((Path.cwd() / name).read_text()))
+
+
+def structured_names(excluded, untracked=False):
+    """Tracked (or untracked) YAML and JSON files, less the requirements tree's own."""
+    return [
+        name for name in listed(*STRUCTURED, untracked=untracked)
+        if name not in excluded
+    ]
 
 
 def blank_fences(text):
@@ -168,17 +187,21 @@ def check(source, text, item_headers, base=1):
 
 
 def main(root: Path) -> int:
-    tree_items = items()
+    tree = load_tree()
+    tree_items = items(tree)
+    excluded = tree_files(tree, tree_items)
     item_headers = {str(item.uid): (item.header or "").strip() for item in tree_items}
 
     problems = []
-    for name in untracked_markdown():
+    for name in listed(*MARKDOWN, untracked=True) + structured_names(excluded, untracked=True):
         problems.append(f"{name}  untracked, so this check cannot read it — `git add` or gitignore it")
     for name, text, unterminated in markdown_sources():
         if unterminated:
             problems.append(f"{name}  a code fence is never closed, so everything below it goes unread")
         problems += check(name, text, item_headers)
         problems += interrupting_comments(name, text)
+    for name in structured_names(excluded):
+        problems += check(name, (Path.cwd() / name).read_text(), item_headers)
     for path, value, base in item_sources(tree_items):
         problems += check(path, value, item_headers, base)
 

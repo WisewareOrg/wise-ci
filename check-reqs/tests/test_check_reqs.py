@@ -443,9 +443,9 @@ def _mc_normative_false_pass(repo: Path) -> None:
 # -- check_citations: Markdown seeds and multi-step seeds ------------------------------------------
 
 
-def _cc_md(repo: Path, relpath: str, text: str) -> Path:
-    """Writes and `git add`s a Markdown file -- `git ls-files` sees a staged path with no commit
-    needed."""
+def _cc_tracked(repo: Path, relpath: str, text: str) -> Path:
+    """Writes and `git add`s a file of any format -- `git ls-files` sees a staged path with no
+    commit needed."""
     path = repo / relpath
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
@@ -455,12 +455,61 @@ def _cc_md(repo: Path, relpath: str, text: str) -> Path:
     return path
 
 
-def _cc_untracked_md(repo: Path, relpath: str, text: str) -> Path:
+def _cc_untracked(repo: Path, relpath: str, text: str) -> Path:
     path = repo / relpath
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
     assert relpath not in _git(repo, "ls-files", relpath).stdout.split()
     return path
+
+
+_CC_STALE_YAML = (
+    "openapi: 3.0.3\n"
+    "info:\n"
+    "  description: >-\n"
+    "    Decomposed by SRS001<!-- Sample software\n"
+    "    requirement renamed --> in the spec.\n"
+)
+_CC_STALE_JSON = '{\n  "description": "Decomposed by SYS001<!-- Old system need --> here"\n}\n'
+_CC_VALID_YAML = (
+    "openapi: 3.0.3\n"
+    "info:\n"
+    "  description: >-\n"
+    "    Decomposed by SRS001<!-- Sample\n"
+    "      software   requirement --> in the spec.\n"
+)
+_CC_VALID_JSON = '{\n  "description": "Decomposed by SYS001<!-- SAMPLE system need --> here"\n}\n'
+
+
+def _cc_valid_spelled_differently_beside_one_stale(repo: Path) -> None:
+    _cc_tracked(repo, "boundary/valid.yaml", _CC_VALID_YAML)
+    _cc_tracked(repo, "config/valid.json", _CC_VALID_JSON)
+    _cc_tracked(repo, "boundary/stale.yaml", _CC_STALE_YAML)
+
+
+def assert_valid_files_not_reported(result: subprocess.CompletedProcess) -> None:
+    _cc_single_problem(("boundary/stale.yaml:4", "SRS001"))(result)
+    assert "valid.yaml" not in result.stderr, (
+        f"valid.yaml was reported, but its wrapped header is a valid spelling: {result.stderr}"
+    )
+    assert "valid.json" not in result.stderr, (
+        f"valid.json was reported, but its case-different header is a valid spelling: {result.stderr}"
+    )
+
+
+def _cc_whole_tree_tracked_beside_one_stale(repo: Path) -> None:
+    """Every item file and `.doorstop.yml` tracked: their `links:` hold bare UIDs by design and
+    must not be judged, so the one stale gloss is the only problem."""
+    _cc_inactive_item_cited_pass(repo)
+    _cc_tracked(repo, "boundary/openapi.yaml", _CC_STALE_YAML)
+    done = _git(repo, "add", "-A")
+    assert done.returncode == 0, done.stderr
+    tracked = _git(repo, "ls-files", "-z").stdout.split("\0")
+    for tree_file in ("docs/requirements/sys/.doorstop.yml", "docs/requirements/sys/SYS001.yml"):
+        assert tree_file in tracked, f"{tree_file} is not tracked, so the case does not exercise the exclusion"
+    inactive = [t for t in tracked if t.startswith("docs/requirements/srs/") and t.endswith(".yml")
+                and "active: false" in (repo / t).read_text(encoding="utf-8")]
+    assert inactive, "no tracked inactive item file, so the case does not exercise the inactive exclusion"
 
 
 def _cc_inactive_item_cited_pass(repo: Path) -> None:
@@ -473,7 +522,7 @@ def _cc_inactive_item_cited_pass(repo: Path) -> None:
         parent_uid="SYS001",
     )
     _set_fields(repo / f"docs/requirements/srs/{uid}.yml", active=False, normative=False)
-    _cc_md(repo, "notes.md", f"See {uid}<!-- Extra inactive note --> for background.\n")
+    _cc_tracked(repo, "notes.md", f"See {uid}<!-- Extra inactive note --> for background.\n")
 
 
 def _cc_rmtree_git(repo: Path) -> None:
@@ -623,65 +672,65 @@ CASES: list[_Case] = [
     # check_citations -- the requirement half of WiseKiosk's scripts/check-citations.py; the ADR
     # half is check-adrs'.
     _Case("cc-tracked-claude-md-excluded-pass",
-          lambda r: _cc_md(r, ".claude/notes.md", "SYS999 names nothing, but .claude/ is excluded.\n"),
+          lambda r: _cc_tracked(r, ".claude/notes.md", "SYS999 names nothing, but .claude/ is excluded.\n"),
           _must_pass),
     _Case("cc-untracked-md-fails",
-          lambda r: _cc_untracked_md(r, "notes.md", "Just a note.\n"),
+          lambda r: _cc_untracked(r, "notes.md", "Just a note.\n"),
           _must_fail_at("check_citations", has=("notes.md", "untracked, so this check cannot read it"))),
     _Case("cc-untracked-claude-md-pass",
-          lambda r: _cc_untracked_md(r, ".claude/notes.md", "Just a note.\n"),
+          lambda r: _cc_untracked(r, ".claude/notes.md", "Just a note.\n"),
           _must_pass),
     _Case("cc-inactive-item-cited-pass", _cc_inactive_item_cited_pass, _must_pass),
     _Case("cc-word-containing-identifier-pass",
-          lambda r: _cc_md(r, "notes.md", "See SYS0019 for an unrelated serial number.\n"),
+          lambda r: _cc_tracked(r, "notes.md", "See SYS0019 for an unrelated serial number.\n"),
           _must_pass),
     _Case("cc-miscased-identifier-with-fabricated-header-one-report",
-          lambda r: _cc_md(r, "notes.md", "srs001<!-- A header this item does not carry --> is mentioned here.\n"),
+          lambda r: _cc_tracked(r, "notes.md", "srs001<!-- A header this item does not carry --> is mentioned here.\n"),
           _cc_single_problem("is not uppercase — an identifier is cited as SRS001")),
     _Case("cc-mixedcase-identifier-fails",
-          lambda r: _cc_md(r, "notes.md", "SrS001 is mentioned here.\n"),
+          lambda r: _cc_tracked(r, "notes.md", "SrS001 is mentioned here.\n"),
           _must_fail_at("check_citations", has="is not uppercase")),
     _Case("cc-citation-names-no-item-fails",
-          lambda r: _cc_md(r, "notes.md", "SRS999 names nothing real.\n"),
+          lambda r: _cc_tracked(r, "notes.md", "SRS999 names nothing real.\n"),
           _must_fail_at("check_citations", has=("SRS999", "names no item in the requirements tree"))),
     _Case("cc-yml-suffix-on-missing-item-still-fails",
-          lambda r: _cc_md(r, "notes.md", "See SYS999.yml for the source.\n"),
+          lambda r: _cc_tracked(r, "notes.md", "See SYS999.yml for the source.\n"),
           _must_fail_at("check_citations", has=("SYS999", "names no item in the requirements tree"))),
     _Case("cc-yml-suffix-exemption-pass",
-          lambda r: _cc_md(r, "notes.md", "See SYS001.yml for the source.\n"),
+          lambda r: _cc_tracked(r, "notes.md", "See SYS001.yml for the source.\n"),
           _must_pass),
     _Case("cc-yml-suffix-exemption-in-rationale-pass",
           lambda r: _reviewed_edit(r, r / SYS1, "SYS001", clears=("SRS001",), rationale="See SRS001.yml for the source.\n"),
           _must_pass),
     _Case("cc-backtick-wrapped-identifier-pass",
-          lambda r: _cc_md(r, "notes.md", "The item `SRS001`<!-- Sample software requirement --> is linked here.\n"),
+          lambda r: _cc_tracked(r, "notes.md", "The item `SRS001`<!-- Sample software requirement --> is linked here.\n"),
           _must_pass),
     _Case("cc-no-header-comment-fails",
-          lambda r: _cc_md(r, "notes.md", "SRS001 is mentioned here with no comment.\n"),
+          lambda r: _cc_tracked(r, "notes.md", "SRS001 is mentioned here with no comment.\n"),
           _must_fail_at("check_citations", has=("SRS001", "carries no header comment"))),
     _Case("cc-whitespace-before-comment-fails",
-          lambda r: _cc_md(r, "notes.md", "SRS001 <!-- Sample software requirement --> is mentioned here.\n"),
+          lambda r: _cc_tracked(r, "notes.md", "SRS001 <!-- Sample software requirement --> is mentioned here.\n"),
           _must_fail_at("check_citations", has=("SRS001", "whitespace separates the identifier from its header"))),
     _Case("cc-unterminated-comment-fails",
-          lambda r: _cc_md(r, "notes.md", "SRS001<!-- never closes\n"),
+          lambda r: _cc_tracked(r, "notes.md", "SRS001<!-- never closes\n"),
           _must_fail_at("check_citations", has=("SRS001", "opens a header comment that never closes"))),
     _Case("cc-wrong-header-fails",
-          lambda r: _cc_md(r, "notes.md", "SRS001<!-- Wrong header text --> is mentioned here.\n"),
+          lambda r: _cc_tracked(r, "notes.md", "SRS001<!-- Wrong header text --> is mentioned here.\n"),
           _must_fail_at("check_citations", has="expected the item's header 'Sample software requirement', found 'wrong header text'")),
     _Case("tc-identifier-in-rationale-pass",
           lambda r: _reviewed_edit(r, r / SYS1, "SYS001", clears=("SRS001",), rationale="Decomposed by SRS001<!-- Sample software requirement -->, which is fine to name here.\n"),
           _must_pass),
     _Case("cc-header-split-across-blank-line-pass",
-          lambda r: _cc_md(r, "notes.md", "SRS001<!-- Sample software\n\nrequirement --> is mentioned here.\n"),
+          lambda r: _cc_tracked(r, "notes.md", "SRS001<!-- Sample software\n\nrequirement --> is mentioned here.\n"),
           _must_pass),
     _Case("cc-fenced-citation-hidden-pass",
-          lambda r: _cc_md(r, "notes.md", "Example:\n\n```\nSYS999 is just an example, not a real citation.\n```\n"),
+          lambda r: _cc_tracked(r, "notes.md", "Example:\n\n```\nSYS999 is just an example, not a real citation.\n```\n"),
           _must_pass),
     _Case("cc-unclosed-fence-fails-once",
-          lambda r: _cc_md(r, "notes.md", "```\nSYS999 would be a problem if read.\n"),
+          lambda r: _cc_tracked(r, "notes.md", "```\nSYS999 would be a problem if read.\n"),
           _cc_single_problem("notes.md  a code fence is never closed, so everything below it goes unread")),
     _Case("cc-comment-interrupts-paragraph-fails",
-          lambda r: _cc_md(r, "notes.md", "A paragraph of plain prose.\n<!-- a stray comment -->\n"),
+          lambda r: _cc_tracked(r, "notes.md", "A paragraph of plain prose.\n<!-- a stray comment -->\n"),
           _must_fail_at("check_citations", has="a comment opens this line, splitting the paragraph above it")),
     # The script's line formula (`item_sources`' first line starting "{field}:", plus 2) assumes a
     # block scalar; Doorstop dumps a short, special-character-free rationale as a plain scalar on
@@ -694,55 +743,79 @@ CASES: list[_Case] = [
     # `.yaml` -- the literal prefix check is `.yml` only, so a `.yaml`-suffixed mention still falls
     # through to the header-comment rules and fails for carrying none.
     _Case("cc-yaml-suffix-not-exempt-fails",
-          lambda r: _cc_md(r, "notes.md", "See SYS001.yaml for the source.\n"),
+          lambda r: _cc_tracked(r, "notes.md", "See SYS001.yaml for the source.\n"),
           _must_fail_at("check_citations", has=("SYS001", "carries no header comment"))),
+    # check_citations over tracked YAML and JSON (issue 111): judged by the same check() as Markdown.
+    _Case("cc-yaml-stale-gloss-in-folded-scalar-fails",
+          lambda r: _cc_tracked(r, "boundary/openapi.yaml", _CC_STALE_YAML),
+          _cc_single_problem((
+              "boundary/openapi.yaml:4", "SRS001",
+              "expected the item's header 'Sample software requirement', found 'sample software requirement renamed'",
+          ))),
+    _Case("cc-json-stale-gloss-fails",
+          lambda r: _cc_tracked(r, "config/schema.json", _CC_STALE_JSON),
+          _cc_single_problem((
+              "config/schema.json:2", "SYS001",
+              "expected the item's header 'Sample system need', found 'old system need'",
+          ))),
+    _Case("cc-yaml-json-valid-spelled-differently-beside-one-stale",
+          _cc_valid_spelled_differently_beside_one_stale, assert_valid_files_not_reported),
+    _Case("cc-yml-bare-citation-fails",
+          lambda r: _cc_tracked(r, "config/app.yml", "ref: SRS001 is cited bare\n"),
+          _cc_single_problem(("config/app.yml:1", "SRS001", "carries no header comment"))),
+    _Case("cc-untracked-json-fails",
+          lambda r: _cc_untracked(r, "config/schema.json", "{}\n"),
+          _must_fail_at("check_citations", has=("config/schema.json", "untracked, so this check cannot read it"))),
+    _Case("cc-tracked-tree-files-not-judged",
+          _cc_whole_tree_tracked_beside_one_stale,
+          _cc_single_problem(("boundary/openapi.yaml:4", "SRS001"))),
     # R20: annotation() strips a leading run of backtick, 's or ' before testing for the opening
     # comment. cc-backtick-wrapped-identifier-pass covers the backtick; these cover the other two.
     _Case("cc-clitic-apostrophe-s-pass",
-          lambda r: _cc_md(r, "notes.md", "SRS001's<!-- Sample software requirement --> is mentioned here.\n"),
+          lambda r: _cc_tracked(r, "notes.md", "SRS001's<!-- Sample software requirement --> is mentioned here.\n"),
           _must_pass),
     _Case("cc-clitic-apostrophe-pass",
-          lambda r: _cc_md(r, "notes.md", "SRS001'<!-- Sample software requirement --> is mentioned here.\n"),
+          lambda r: _cc_tracked(r, "notes.md", "SRS001'<!-- Sample software requirement --> is mentioned here.\n"),
           _must_pass),
     # R26: normalise() folds a line break (with an optional blockquote marker continuing it) to a
     # single space, then splits on any run of whitespace and casefolds -- so a header carried across
     # a blockquote continuation, or written with irregular interior whitespace, or differing from the
     # item's header only in case, all still match.
     _Case("cc-header-blockquote-continuation-pass",
-          lambda r: _cc_md(r, "notes.md", "SRS001<!-- Sample software\n> requirement --> is mentioned here.\n"),
+          lambda r: _cc_tracked(r, "notes.md", "SRS001<!-- Sample software\n> requirement --> is mentioned here.\n"),
           _must_pass),
     _Case("cc-header-split-across-line-break-stale-fails",
-          lambda r: _cc_md(r, "notes.md", "SRS001<!-- Sample software\nspecification --> is mentioned here.\n"),
+          lambda r: _cc_tracked(r, "notes.md", "SRS001<!-- Sample software\nspecification --> is mentioned here.\n"),
           _must_fail_at("check_citations", has=("SRS001", "expected the item's header 'Sample software requirement', found 'sample software specification'"))),
     _Case("cc-header-whitespace-run-pass",
-          lambda r: _cc_md(r, "notes.md", "SRS001<!--  Sample   software requirement  --> is mentioned here.\n"),
+          lambda r: _cc_tracked(r, "notes.md", "SRS001<!--  Sample   software requirement  --> is mentioned here.\n"),
           _must_pass),
     _Case("cc-header-case-only-difference-pass",
-          lambda r: _cc_md(r, "notes.md", "SRS001<!-- SAMPLE SOFTWARE REQUIREMENT --> is mentioned here.\n"),
+          lambda r: _cc_tracked(r, "notes.md", "SRS001<!-- SAMPLE SOFTWARE REQUIREMENT --> is mentioned here.\n"),
           _must_pass),
     # R27: a `~~~` fence blanks and hides a citation exactly as a ``` fence does
     # (cc-fenced-citation-hidden-pass); and the two fence characters do not close each other, so a
     # ``` opened and only ever followed by a `~~~` line stays open to EOF -- the same unclosed-fence
     # finding as cc-unclosed-fence-fails-once.
     _Case("cc-tilde-fence-hidden-pass",
-          lambda r: _cc_md(r, "notes.md", "Example:\n\n~~~\nSYS999 is just an example, not a real citation.\n~~~\n"),
+          lambda r: _cc_tracked(r, "notes.md", "Example:\n\n~~~\nSYS999 is just an example, not a real citation.\n~~~\n"),
           _must_pass),
     _Case("cc-backtick-fence-not-closed-by-tilde-fails-once",
-          lambda r: _cc_md(r, "notes.md", "```\nSYS999 would be a problem if read.\n~~~\n"),
+          lambda r: _cc_tracked(r, "notes.md", "```\nSYS999 would be a problem if read.\n~~~\n"),
           _cc_single_problem("notes.md  a code fence is never closed, so everything below it goes unread")),
     # R29: the must-pass partner of cc-comment-interrupts-paragraph-fails -- a comment opening a
     # line is only a finding when the line above it is non-blank -- and the same finding reached via
     # a blockquote continuation, where QUOTE-stripping is what exposes the interruption.
     _Case("cc-comment-after-blank-line-pass",
-          lambda r: _cc_md(r, "notes.md", "A paragraph of plain prose.\n\n<!-- a stray comment -->\n"),
+          lambda r: _cc_tracked(r, "notes.md", "A paragraph of plain prose.\n\n<!-- a stray comment -->\n"),
           _must_pass),
     _Case("cc-blockquote-continuation-comment-interrupts-fails",
-          lambda r: _cc_md(r, "notes.md", "> A paragraph of plain prose.\n> <!-- a stray comment -->\n"),
+          lambda r: _cc_tracked(r, "notes.md", "> A paragraph of plain prose.\n> <!-- a stray comment -->\n"),
           _must_fail_at("check_citations", has="a comment opens this line, splitting the paragraph above it")),
     # R5: a tracked Markdown path holding a space is judged, not an uncaught traceback -- the
     # valid citation in it resolves cleanly, and the bad one is still reported, by its full path.
     _Case("cc-tracked-md-path-with-space-judged-not-crashed",
-          lambda r: _cc_md(r, "docs/a b.md", "SRS001<!-- Sample software requirement --> is fine. SRS999 names nothing real.\n"),
+          lambda r: _cc_tracked(r, "docs/a b.md", "SRS001<!-- Sample software requirement --> is fine. SRS999 names nothing real.\n"),
           _cc_single_problem(("docs/a b.md", "SRS999", "names no item in the requirements tree"))),
     _Case("cc-outside-git-working-copy-not-judged",
           _cc_rmtree_git,
