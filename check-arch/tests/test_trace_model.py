@@ -33,10 +33,13 @@ specification {
 model {
   a = system 'A' {
     #SYS001 #SYS002
+    link ./in-element
+    link https://example.com/a
   }
   b = system 'B'
   a -> b 'uses' {
     #SRS001
+    link ../out-relation
   }
   b -> a {
     #SRS002
@@ -45,6 +48,7 @@ model {
 deployment {
   prod = host 'Prod' {
     #SYS003
+    link ./in-node
   }
   dr = host 'DR'
   prod -> dr 'replicates' {
@@ -53,6 +57,8 @@ deployment {
 }
 views {
   view index {
+    title 'Overview'
+    link ./in-view
     #SYS777
     include *
   }
@@ -87,6 +93,12 @@ class TestReadModel:
         }, f"applied {model.applied!r}"
         assert model.subject_count == 7, f"subject_count {model.subject_count}"
         assert model.tagged_subject_count == 5, f"tagged_subject_count {model.tagged_subject_count}"
+        assert model.links == (
+            trace.Link("element 'A'", "./in-element", "in-element"),
+            trace.Link("relationship 'uses'", "../out-relation", (tmp_path / "out-relation").as_uri()),
+            trace.Link("deployment element 'Prod'", "./in-node", "in-node"),
+            trace.Link("view 'Overview'", "./in-view", "in-view"),
+        ), f"links {model.links!r}"
 
 
 class TestTraceStage:
@@ -109,7 +121,7 @@ class TestTraceStage:
             f"stderr carried no guard line: {err!r}"
         )
 
-    def test_a_clean_repository_passes_with_both_success_lines(self):
+    def test_a_clean_repository_passes_with_its_three_success_lines(self):
         code = trace.main(self.root)
 
         assert code == 0, f"the stage returned {code} on a clean repository"
@@ -124,6 +136,7 @@ class TestTraceStage:
                 "obliging tier are tagged, of 3 item(s) in the tree — 0 proposed, 0 retired and 1 "
                 "verification item(s) are outside the population."
             ),
+            "check-arch: architecture links hold: 2 path link(s) resolve inside the repository.",
         ], f"stdout {out!r}"
 
     def test_a_model_that_does_not_validate_prints_the_validate_line_and_no_tag_noise(

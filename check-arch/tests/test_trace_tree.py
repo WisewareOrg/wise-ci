@@ -64,14 +64,13 @@ class TestReadTree:
             "TST001": "TST",
         }, f"tiers read as {items!r}"
 
-    def test_the_tiers_are_those_whose_directories_exist_even_when_empty(self):
+    def test_empty_tier_directories_read_no_item(self):
         (self.requirements / "sys").mkdir(parents=True)
         (self.requirements / "srs").mkdir()
         (self.requirements / "other").mkdir()
 
         tree = self.read_tree()
 
-        assert tree.tiers == frozenset({"SYS", "SRS"}), f"tiers read as {set(tree.tiers)!r}"
         assert tree.items == (), f"read {tree.items!r} from empty directories"
 
     def test_a_missing_tst_directory_is_not_an_error(self):
@@ -80,7 +79,6 @@ class TestReadTree:
 
         tree = self.read_tree()
 
-        assert tree.tiers == frozenset({"SYS", "SRS"}), f"tiers read as {set(tree.tiers)!r}"
         assert sorted(by_uid(tree)) == ["SRS001", "SYS001"], f"read {tree.items!r}"
 
     def test_yml_and_yaml_files_are_both_read_with_the_stem_as_the_id(self):
@@ -91,6 +89,30 @@ class TestReadTree:
 
         assert sorted(items) == ["SYS001", "SYS002"], f"read ids {sorted(items)!r}"
         assert items["SYS002"].status == "proposed", f"read {items['SYS002']!r}"
+
+    @pytest.mark.parametrize("suffix", [".YML", ".YAML", ".Yml"])
+    def test_an_upper_case_suffix_is_read_and_its_untagged_item_is_reported_unbound(
+        self, suffix: str, capsys: pytest.CaptureFixture[str]
+    ):
+        self.write_item("sys", "SYS001")
+        self.write_item("srs", "SRS001")
+        self.write_text(f"sys/SYS002{suffix}", 'active: true\nstatus: accepted\nheader: "upper-case suffix"\n')
+
+        tree = self.read_tree()
+
+        assert "SYS002" in by_uid(tree), f"read ids {sorted(by_uid(tree))!r}"
+        model = trace.Model(
+            element_count=1,
+            declared=frozenset({"SYS001", "SRS001"}),
+            applied={"SYS001": ["element 'A'"], "SRS001": ["relationship 'uses'"]},
+            subject_count=2,
+            tagged_subject_count=2,
+            links=(),
+        )
+        code = trace.judge(model, tree)
+        err = capsys.readouterr().err
+        assert code == 1, f"returned {code}, expected 1"
+        assert "  SYS002: upper-case suffix\n" in err, f"stderr {err!r}"
 
     def test_a_dot_stem_file_is_skipped_unread(self):
         self.write_item("sys", "SYS001")

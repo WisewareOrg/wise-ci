@@ -28,7 +28,8 @@ G3 = (
 G4 = "check-arch: no document carries an obliging tier, so nothing here judged allocation\n"
 G5 = "check-arch: no item is accepted and active, so nothing here judged allocation\n"
 
-ALL_TIERS = frozenset({"SYS", "SRS", "TST"})
+LINK_A = trace.Link("element 'A'", "./notes", "notes")
+LINK_B = trace.Link("element 'B'", "../../ARCHITECTURE.md", "file:///repo/docs/ARCHITECTURE.md")
 
 
 def item(uid: str, status: str = "accepted", active: bool = True, header: str = "") -> trace.Item:
@@ -42,6 +43,7 @@ def model(
     element_count: int = 2,
     subject_count: int = 3,
     tagged_subject_count: int = 2,
+    links: tuple[trace.Link, ...] = (),
 ) -> trace.Model:
     """A model; by default two tags applied to one element and one relationship, all declared."""
     if applied is None:
@@ -52,15 +54,16 @@ def model(
         applied=applied,
         subject_count=subject_count,
         tagged_subject_count=tagged_subject_count,
+        links=links,
     )
 
 
 BASE_ITEMS = (item("SYS001"), item("SRS001"), item("TST001"))
 
 
-def tree(*extra: trace.Item, items: tuple[trace.Item, ...] = BASE_ITEMS, tiers=ALL_TIERS):
+def tree(*extra: trace.Item, items: tuple[trace.Item, ...] = BASE_ITEMS):
     """A tree of the base items plus `extra`, or of exactly `items`."""
-    return trace.Tree(tiers=frozenset(tiers), items=(*items, *extra))
+    return trace.Tree(items=(*items, *extra))
 
 
 class Verdict(NamedTuple):
@@ -97,27 +100,33 @@ class TestGuards(JudgeFixture):
         [
             pytest.param(
                 model(applied={}, declared=set(), element_count=0),
-                tree(items=(), tiers=()),
+                tree(items=()),
                 G1,
                 id="G1 wins over G2 and G3",
             ),
             pytest.param(
                 model(applied={}, declared=set()),
-                tree(items=(), tiers=()),
+                tree(items=()),
                 G2,
                 id="G2 wins over G3",
             ),
             pytest.param(
                 model(applied={"SYS999": [ELEMENT_A]}),
-                tree(items=(), tiers=()),
+                tree(items=()),
                 G3,
                 id="G3 on a tree with no item, discarding the unresolved tag",
             ),
             pytest.param(
                 model(applied={"SYS999": [ELEMENT_A]}),
-                tree(items=(item("TST001"),), tiers={"TST"}),
+                tree(items=(item("TST001"),)),
                 G4,
-                id="G4 on no SYS or SRS tier, discarding the unresolved tag, winning over G5",
+                id="G4 on TST-tier items only (sys/ and srs/ present but empty of items), discarding the unresolved tag, winning over G5",
+            ),
+            pytest.param(
+                model(applied={"SYS999": [ELEMENT_A]}),
+                tree(items=(trace.Item("OTHER", "OTH001", True, "accepted", "h"),)),
+                G4,
+                id="G4 on a tree whose only item is in no SYS or SRS tier",
             ),
             pytest.param(
                 model(applied={"SYS999": [ELEMENT_A]}),
@@ -151,7 +160,7 @@ class TestGuards(JudgeFixture):
     def test_a_srs_tier_alone_is_an_obliging_tier(self):
         verdict = self.judge(
             model(applied={"SRS001": [RELATIONSHIP]}),
-            tree(items=(item("SRS001"),), tiers={"SRS"}),
+            tree(items=(item("SRS001"),)),
         )
 
         assert verdict.code == 0, f"returned {verdict.code}; stderr {verdict.err!r}"
@@ -376,9 +385,9 @@ class TestTreeArms(JudgeFixture):
 
 
 class TestSuccess(JudgeFixture):
-    def test_a_passing_run_prints_the_two_success_lines_with_their_counts(self):
+    def test_a_passing_run_prints_the_three_success_lines_with_their_counts(self):
         applied = {"SYS001": [ELEMENT_A, RELATIONSHIP], "SRS001": ["element 'B'"]}
-        model_ = model(applied=applied, subject_count=7, tagged_subject_count=2)
+        model_ = model(applied=applied, subject_count=7, tagged_subject_count=2, links=(LINK_A, LINK_B))
         extra = (
             item("SYS002", status="proposed"),
             item("SYS003", status="proposed", active=False),
@@ -397,4 +406,98 @@ class TestSuccess(JudgeFixture):
             "check-arch: requirements → architecture holds: all 2 accepted, active item(s) in an "
             "obliging tier are tagged, of 8 item(s) in the tree — 2 proposed, 2 retired and 2 "
             "verification item(s) are outside the population.\n"
+            "check-arch: architecture links hold: 2 path link(s) resolve inside the repository.\n"
         ), f"stdout {verdict.out!r}"
+
+    def test_a_model_with_no_links_still_prints_the_links_line_with_a_zero_count(self):
+        verdict = self.judge(model(links=()), tree())
+
+        assert verdict.code == 0, f"returned {verdict.code}; stderr {verdict.err!r}"
+        lines = verdict.out.splitlines()
+        assert len(lines) == 3, f"stdout {verdict.out!r}, expected three lines"
+        assert lines[2] == (
+            "check-arch: architecture links hold: 0 path link(s) resolve inside the repository."
+        ), f"stdout {verdict.out!r}"
+
+
+class TestLinkProblems(JudgeFixture):
+    PROBLEMS = (
+        "element 'A': link ./gone does not exist (docs/architecture/model/gone)",
+        "view 'Overview': link ./out resolves outside the repository (/elsewhere/out)",
+    )
+    BLOCK = (
+        "check-arch: 2 link(s) do not resolve:\n"
+        "  element 'A': link ./gone does not exist (docs/architecture/model/gone)\n"
+        "  view 'Overview': link ./out resolves outside the repository (/elsewhere/out)\n"
+    )
+
+    def test_the_links_block_alone_fails_with_no_success_line(self):
+        code = trace.judge(model(links=(LINK_A,)), tree(), self.PROBLEMS)
+        captured = self.capsys.readouterr()
+
+        self.assert_fails_with_stderr(Verdict(code, captured.out, captured.err), self.BLOCK)
+
+    def test_the_links_block_follows_a_tag_failure_in_the_same_run(self):
+        applied = {"SYS001": [ELEMENT_A], "SRS001": [RELATIONSHIP], "SYS999": [ELEMENT_A]}
+
+        code = trace.judge(model(applied=applied), tree(), self.PROBLEMS)
+        captured = self.capsys.readouterr()
+
+        self.assert_fails_with_stderr(
+            Verdict(code, captured.out, captured.err),
+            "check-arch: 1 tag(s) do not resolve:\n"
+            "  SYS999: no such item in the requirements tree (element 'A')\n" + self.BLOCK,
+        )
+
+    def test_a_guard_still_exits_alone_when_links_are_dangling(self):
+        code = trace.judge(model(element_count=0), tree(), self.PROBLEMS)
+        captured = self.capsys.readouterr()
+
+        self.assert_fails_with_stderr(Verdict(code, captured.out, captured.err), G1)
+
+    @pytest.mark.parametrize(
+        ("path", "where"),
+        [
+            pytest.param(("elements",), "element 'A'", id="element"),
+            pytest.param(("relations",), "relationship 'uses'", id="relationship"),
+            pytest.param(("deployments", "elements"), "deployment element 'Prod'", id="deployment element"),
+            pytest.param(
+                ("deployments", "relations"),
+                "deployment relationship 'replicates'",
+                id="deployment relationship",
+            ),
+            pytest.param(("views",), "view 'Overview'", id="view"),
+        ],
+    )
+    def test_a_dangling_link_on_each_subject_kind_read_from_an_export_fails_the_run(
+        self, path: tuple[str, ...], where: str, tmp_path
+    ):
+        link = {"url": "./gone", "relative": "gone"}
+        export = {
+            "elements": {"a": {"title": "A", "tags": ["SYS001"]}},
+            "relations": {"r1": {"title": "uses", "tags": ["SRS001"]}},
+            "specification": {"tags": {"SYS001": {}, "SRS001": {}}},
+            "deployments": {
+                "elements": {"prod": {"title": "Prod"}},
+                "relations": {"d1": {"title": "replicates"}},
+            },
+            "views": {"index": {"title": "Overview"}},
+        }
+        target = export
+        for part in path:
+            target = target[part]
+        key = next(iter(target))
+        target[key]["links"] = [link, {"url": "https://example.com/x"}]
+        model_dir = tmp_path / "docs" / "architecture" / "model"
+        model_dir.mkdir(parents=True)
+
+        model_ = trace.read_model(export)
+        problems = trace.resolve_links(model_.links, model_dir, tmp_path)
+        code = trace.judge(model_, tree(), problems)
+        captured = self.capsys.readouterr()
+
+        self.assert_fails_with_stderr(
+            Verdict(code, captured.out, captured.err),
+            "check-arch: 1 link(s) do not resolve:\n"
+            f"  {where}: link ./gone does not exist (docs/architecture/model/gone)\n",
+        )

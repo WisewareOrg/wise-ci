@@ -14,7 +14,6 @@ import arch_repo
 import pytest
 
 from check_arch import check_arch_model
-from sandbox import Sandbox
 
 
 class IndexState(NamedTuple):

@@ -5,7 +5,9 @@
 
 `MINIMAL_MODEL` is a two-element LikeC4 model with one view, `index`, and two declared tags: one
 applied to the first element and one to the relationship, each naming an item `write_tree` writes
-(a clean trace run needs both); `ARCHITECTURE` is a `docs/ARCHITECTURE.md` with one marker pair
+(a clean trace run needs both). The first element carries three links: a directory inside the model
+directory (`notes`, which `make_repo` writes), a file outside it (`docs/ARCHITECTURE.md`), and an
+`https://` URL; `ARCHITECTURE` is a `docs/ARCHITECTURE.md` with one marker pair
 naming that view's artifact, `generated/index.mmd`.
 
 `make_repo(directory, seeds=())` runs `git init` at `directory`, writes the model and the document,
@@ -53,6 +55,9 @@ specification {
 model {
   a = system 'A' {
     #SYS001
+    link ./notes
+    link ../../ARCHITECTURE.md
+    link https://example.com/a
   }
   b = system 'B'
   a -> b 'uses' {
@@ -163,12 +168,25 @@ def _trace(root: Path) -> None:
     assert "#SYS999" in git(root, "show", f"HEAD:{MODEL_FILE}"), "trace did not land"
 
 
+# A committed link, on the first element, to a path that does not exist.
+def _link(root: Path) -> None:
+    model = root / MODEL_FILE
+    text = model.read_text()
+    edited = text.replace("    #SYS001\n", "    #SYS001\n    link ./missing\n", 1)
+    assert edited != text, "link found nowhere to put the link"
+    model.write_text(edited)
+    _commit(root, "link to a missing path")
+    assert "link ./missing" in git(root, "show", f"HEAD:{MODEL_FILE}"), "link did not land"
+    assert not (root / "docs/architecture/model/missing").exists(), "link target exists"
+
+
 SEEDS: dict[str, Callable[[Path], None]] = {
     "stale-artifact": _stale_artifact,
     "uncommitted-artifact": _uncommitted_artifact,
     "orphan": _orphan,
     "stale-doc": _stale_doc,
     "trace": _trace,
+    "link": _link,
 }
 
 
@@ -176,6 +194,8 @@ def make_repo(directory: Path, seeds: Iterable[str] = ()) -> None:
     """Build the clean fixture repository at `directory`, then apply `seeds` in order."""
     (directory / MODEL_FILE).parent.mkdir(parents=True)
     (directory / MODEL_FILE).write_text(MINIMAL_MODEL)
+    (directory / "docs/architecture/model/notes").mkdir()
+    (directory / "docs/architecture/model/notes/README.md").write_text("Notes the model links to.\n")
     (directory / DOCUMENT).write_text(ARCHITECTURE)
     write_tree(directory)
     git(directory, "init", "-q", "-b", "main")

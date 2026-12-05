@@ -55,6 +55,9 @@ class TestCheckArchScript:
             assert any(line.startswith(f"check-arch: {direction} holds") for line in lines), (
                 f"no '{direction} holds' success line: {result.stdout!r}"
             )
+        assert "check-arch: architecture links hold: 2 path link(s) resolve inside the repository." in lines, (
+            f"no links success line: {result.stdout!r}"
+        )
 
     @pytest.mark.parametrize(
         ("seeds", "model_stage_reports"),
@@ -77,3 +80,15 @@ class TestCheckArchScript:
         assert reported == model_stage_reports, (
             f"model-stage marker present={reported}, expected {model_stage_reports}: {result.stdout!r}"
         )
+
+    def test_every_seed_together_fails_the_run_and_the_links_marker_is_in_the_output(self):
+        for seed in arch_repo.SEEDS:
+            arch_repo.SEEDS[seed](self.root)
+
+        result = self.sandbox.run_check_arch(self.root, **arch_repo.GIT_ENV)
+
+        assert result.returncode == 1, f"exit {result.returncode}; stdout: {result.stdout}"
+        assert "link(s) do not resolve" in result.stderr, f"no links marker: {result.stderr!r}"
+        assert "  element 'A': link ./missing does not exist (docs/architecture/model/missing)\n" in (
+            result.stderr
+        ), f"no dangling-link line: {result.stderr!r}"
