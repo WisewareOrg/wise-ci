@@ -121,6 +121,11 @@ jobs:
           arch_repo.make_repo(Path('.'), ('stale-artifact',))
           "
 
+      # A seed that silently missed would leave a clean fixture, and the failure below would then
+      # come from something else.
+      - name: The seed landed in the committed artifact
+        run: git show HEAD:docs/architecture/generated/index.mmd | grep -qF -- "%% hand edit"
+
       - name: check-arch (stale generated artifact; expected to fail)
         id: check-arch
         continue-on-error: true

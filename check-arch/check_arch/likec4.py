@@ -90,6 +90,15 @@ def validate(model: Path) -> bool:
     return True
 
 
+def run(*args: str) -> None:
+    """Run `likec4` with the given arguments, streamed; a non-zero exit raises.
+
+    Args:
+        *args: The arguments after `likec4`.
+    """
+    subprocess.run([str(ensure_installed()), *args], check=True)
+
+
 def main() -> NoReturn:
     """The `likec4` console script: replace this process with the cached CLI, passing arguments."""
     binary = str(ensure_installed())
