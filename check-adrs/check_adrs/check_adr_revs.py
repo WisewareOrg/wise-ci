@@ -92,9 +92,7 @@ def fail(problems):
 
 def tracked(root):
     """Every tracked path, from git rather than a walk — the set CI is asked to judge."""
-    listing = subprocess.run(
-        ["git", "ls-files", "-z"], cwd=root, capture_output=True, check=True
-    ).stdout
+    listing = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True, check=True).stdout
     return [root / name.decode() for name in listing.split(b"\0") if name]
 
 
@@ -103,7 +101,9 @@ def untracked(root):
     than silently unscanned."""
     listing = subprocess.run(
         ["git", "ls-files", "--others", "--exclude-standard", "-z"],
-        cwd=root, capture_output=True, check=True,
+        cwd=root,
+        capture_output=True,
+        check=True,
     ).stdout
     return [name.decode() for name in listing.split(b"\0") if name]
 
@@ -186,9 +186,7 @@ def current_revs(decisions, problems):
             )
         heads = HEAD_REV.findall(text)
         if len(heads) != 1:
-            problems.append(
-                f"docs/decisions/{path.name} declares {len(heads)} `**Rev:** N` lines, expected 1"
-            )
+            problems.append(f"docs/decisions/{path.name} declares {len(heads)} `**Rev:** N` lines, expected 1")
             continue
         rev, number = int(heads[0]), match.group(1)
         # A number two files carry is dropped from the mapping rather than assigned from one of
@@ -229,14 +227,9 @@ def check_index(index, revs, problems):
         if number not in rows:
             problems.append(f"ADR {number} rev {rev} has no row in docs/decisions/README.md")
         elif not rows[number].isdigit():
-            problems.append(
-                f"docs/decisions/README.md row {number} has rev cell {rows[number]!r}, not a number"
-            )
+            problems.append(f"docs/decisions/README.md row {number} has rev cell {rows[number]!r}, not a number")
         elif int(rows[number]) != rev:
-            problems.append(
-                f"docs/decisions/README.md row {number} says rev {rows[number]}, "
-                f"its head says rev {rev}"
-            )
+            problems.append(f"docs/decisions/README.md row {number} says rev {rows[number]}, its head says rev {rev}")
 
 
 def readable(path, text, decisions, index):
@@ -285,8 +278,7 @@ def wrapped_citations(where, rows):
             continue
         spelling = f"{tail.group(0)}\n{nxt.group(0)}".split(" rev ")[0]
         problems.append(
-            f"{where}:{number}: {spelling!r} is not a citation this can pin — "
-            f"write `ADR {nxt.group(1).zfill(4)} rev N`"
+            f"{where}:{number}: {spelling!r} is not a citation this can pin — write `ADR {nxt.group(1).zfill(4)} rev N`"
         )
     return problems
 
@@ -323,17 +315,13 @@ def check_citations(root, decisions, index, revs, collided, problems):
                 titled = LINK_TITLE.match(title.strip())
                 if not titled:
                     problems.append(
-                        f"{where}:{number}: link to {name} is titled {title!r}, "
-                        f"expected `ADR {match.group(1)} rev N`"
+                        f"{where}:{number}: link to {name} is titled {title!r}, expected `ADR {match.group(1)} rev N`"
                     )
                 elif titled.group(1) != match.group(1):
-                    problems.append(
-                        f"{where}:{number}: link titled ADR {titled.group(1)} targets {name}"
-                    )
+                    problems.append(f"{where}:{number}: link titled ADR {titled.group(1)} targets {name}")
                 else:
                     problems.extend(
-                        judge(revs, collided, where, number, titled.group(1),
-                              titled.group(2), title, historical)
+                        judge(revs, collided, where, number, titled.group(1), titled.group(2), title, historical)
                     )
 
             for form, pattern in (("reference-style link", REF_DEF), ("raw <a href>", RAW_HREF)):
@@ -361,8 +349,7 @@ def check_citations(root, decisions, index, revs, collided, problems):
                     )
                     continue
                 problems.extend(
-                    judge(revs, collided, where, number, match.group(1), match.group(2),
-                          line.strip(), historical)
+                    judge(revs, collided, where, number, match.group(1), match.group(2), line.strip(), historical)
                 )
 
     if unreadable:
@@ -376,9 +363,7 @@ def check_citations(root, decisions, index, revs, collided, problems):
     if decisions.exists():
         for mechanism, count in judged.items():
             if not count:
-                problems.append(
-                    f"no {mechanism} citation was judged — that spelling or this parser is wrong"
-                )
+                problems.append(f"no {mechanism} citation was judged — that spelling or this parser is wrong")
     return sum(judged.values())
 
 
@@ -412,8 +397,7 @@ def main(root: Path) -> int:
     index = decisions / "README.md"
 
     problems = [
-        f"{name}: untracked, so the citation scan cannot read it — git add or gitignore it"
-        for name in untracked(cwd)
+        f"{name}: untracked, so the citation scan cannot read it — git add or gitignore it" for name in untracked(cwd)
     ]
     revs, collided = current_revs(decisions, problems)
     judged = 0

@@ -57,17 +57,13 @@ def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess:
 
 
 def _show_bytes(repo: Path, relpath: str) -> bytes:
-    result = subprocess.run(
-        ["git", "-C", str(repo), "show", f"HEAD:{relpath}"], env=_env(), capture_output=True
-    )
+    result = subprocess.run(["git", "-C", str(repo), "show", f"HEAD:{relpath}"], env=_env(), capture_output=True)
     assert result.returncode == 0, result.stderr
     return result.stdout
 
 
 def _init_repo(repo: Path) -> Path:
-    result = subprocess.run(
-        ["git", "init", "-q", "-b", "main", str(repo)], env=_env(), capture_output=True, text=True
-    )
+    result = subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], env=_env(), capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     return repo
 

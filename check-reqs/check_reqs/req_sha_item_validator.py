@@ -11,6 +11,4 @@ def item_validator(item):
     for reference in item.references or []:
         recorded = reference.get("sha")
         if recorded is not None and recorded != item._hash_reference(reference["path"]):
-            yield DoorstopError(
-                "referenced file changed since review: {}".format(reference["path"])
-            )
+            yield DoorstopError("referenced file changed since review: {}".format(reference["path"]))

@@ -80,9 +80,7 @@ def _build(
 ) -> Path:
     """The base fixture overlaid with `tracked`, committed; a None value drops that base file."""
     repo = tmp_path / "repo"
-    init = subprocess.run(
-        ["git", "init", "-q", "-b", "main", str(repo)], env=_env(), capture_output=True, text=True
-    )
+    init = subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], env=_env(), capture_output=True, text=True)
     assert init.returncode == 0, init.stderr
     files = {**BASE_FILES, **tracked}
     committed = {path: content for path, content in files.items() if content is not None}
@@ -262,8 +260,12 @@ MUST_FAIL: list[_Case] = [
 KNOWN_REJECTIONS: list[_Case] = [
     _Case(
         "gfm-alignment-delimiters",
-        {INDEX: "# Index\n\n| Document | Guarantees | Excludes |\n|:---|:---|:---|\n"
-         + ROW_README + ROW_DECISIONS + ROW_ARCHITECTURE},
+        {
+            INDEX: "# Index\n\n| Document | Guarantees | Excludes |\n|:---|:---|:---|\n"
+            + ROW_README
+            + ROW_DECISIONS
+            + ROW_ARCHITECTURE
+        },
         ["docs/README.md: Document cell ':---' is not a backticked-path link"],
     ),
     _Case(
@@ -279,7 +281,12 @@ KNOWN_REJECTIONS: list[_Case] = [
     ),
     _Case(
         "table-indented-two-spaces",
-        {INDEX: "# Index\n\n" + "".join("  " + line + "\n" for line in (HEADER + ROW_README + ROW_DECISIONS + ROW_ARCHITECTURE).splitlines())},
+        {
+            INDEX: "# Index\n\n"
+            + "".join(
+                "  " + line + "\n" for line in (HEADER + ROW_README + ROW_DECISIONS + ROW_ARCHITECTURE).splitlines()
+            )
+        },
         ["docs/README.md: no index row parsed — the table's shape has moved"],
     ),
     _Case(
@@ -416,9 +423,7 @@ def test_outside_a_repository_fails(tmp_path: Path) -> None:
     # failing here, so the case would depend on where the temp dir happens to sit.
     env = _env(GIT_CEILING_DIRECTORIES=str(tmp_path))
     # independent confirmation: the same git invocation the script makes, run directly.
-    probe = subprocess.run(
-        ["git", "ls-files", "-z", "*.md"], cwd=plain, env=env, capture_output=True, text=True
-    )
+    probe = subprocess.run(["git", "ls-files", "-z", "*.md"], cwd=plain, env=env, capture_output=True, text=True)
     assert probe.returncode != 0
 
     result = subprocess.run([str(SCRIPT)], cwd=plain, env=env, capture_output=True, text=True)

@@ -51,8 +51,10 @@ def main():
     default_branch = os.environ.get("DEFAULT_BRANCH", "")
 
     if branch and (branch == default_branch or branch.startswith(("renovate/", "dependabot/"))):
-        print(f"Branch '{branch}' is exempt: the default branch and the dependency updaters' own "
-              "branches are not work branches.")
+        print(
+            f"Branch '{branch}' is exempt: the default branch and the dependency updaters' own "
+            "branches are not work branches."
+        )
         return
 
     if not matches_shape(branch):
@@ -114,10 +116,7 @@ def main():
     if milestone.get("state") != "open":
         fail(f"issue #{number}'s milestone is {milestone.get('state')}, not open", proc="PROC-005")
 
-    print(
-        f"Branch '{branch}' links open issue #{number} "
-        f"('{issue.get('title')}', labeled '{branch_type}')."
-    )
+    print(f"Branch '{branch}' links open issue #{number} ('{issue.get('title')}', labeled '{branch_type}').")
 
     status, pr = api_request(f"{api_base}/pulls/{pr_number}", token)
     if status != 200:
@@ -149,8 +148,7 @@ def main():
         fail(f"GitHub GraphQL returned {status}", proc="PROC-006")
     if "errors" in reply:
         fail(
-            "GitHub GraphQL errors: "
-            + "; ".join(error["message"] for error in reply["errors"]),
+            "GitHub GraphQL errors: " + "; ".join(error["message"] for error in reply["errors"]),
             proc="PROC-006",
         )
 
@@ -158,8 +156,7 @@ def main():
     pull_request_data = repository_data.get("pullRequest") or {}
     closing = (pull_request_data.get("closingIssuesReferences") or {}).get("nodes") or []
     if not any(
-        node.get("number") == number
-        and (node.get("repository") or {}).get("nameWithOwner", "").lower() == repo.lower()
+        node.get("number") == number and (node.get("repository") or {}).get("nameWithOwner", "").lower() == repo.lower()
         for node in closing
     ):
         fail(

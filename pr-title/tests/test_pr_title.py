@@ -309,10 +309,7 @@ def test_commitlint_runs_with_an_allowlisted_environment(monkeypatch, capfd, tmp
     still read directly, to confirm GITHUB_TOKEN is excluded from it."""
     stub = tmp_path / "commitlint-stub.py"
     stub.write_text(
-        "#!/usr/bin/env python3\n"
-        "import os\n"
-        "for k, v in sorted(os.environ.items()):\n"
-        "    print(f'{k}={v}')\n"
+        "#!/usr/bin/env python3\nimport os\nfor k, v in sorted(os.environ.items()):\n    print(f'{k}={v}')\n"
     )
     stub.chmod(0o755)
     monkeypatch.setattr(pt, "COMMITLINT_BIN", stub)
@@ -327,9 +324,7 @@ def test_commitlint_runs_with_an_allowlisted_environment(monkeypatch, capfd, tmp
 
     _expect_pass(monkeypatch, _no_api_call, title="feat: add a thing", token=secret)
 
-    received = dict(
-        line.split("=", 1) for line in capfd.readouterr().out.splitlines() if "=" in line
-    )
+    received = dict(line.split("=", 1) for line in capfd.readouterr().out.splitlines() if "=" in line)
 
     for name, value in {**decoys, "GITHUB_TOKEN": secret}.items():
         assert name not in received

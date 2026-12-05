@@ -62,8 +62,7 @@ def _load_module():
 cb = _load_module()
 
 
-def _env(monkeypatch, *, head_ref=None, pr_number=None, default_branch=DEFAULT_BRANCH,
-          token=TOKEN, repository=REPO):
+def _env(monkeypatch, *, head_ref=None, pr_number=None, default_branch=DEFAULT_BRANCH, token=TOKEN, repository=REPO):
     for name, value in (
         ("HEAD_REF", head_ref),
         ("PR_NUMBER", pr_number),
@@ -142,10 +141,7 @@ def _graphql(*, closing=(), parent=None):
                 "repository": {
                     "pullRequest": {
                         "closingIssuesReferences": {
-                            "nodes": [
-                                {"number": n, "repository": {"nameWithOwner": r}}
-                                for n, r in closing
-                            ]
+                            "nodes": [{"number": n, "repository": {"nameWithOwner": r}} for n, r in closing]
                         }
                     },
                     "issue": {"parent": parent},
@@ -228,9 +224,7 @@ def test_default_branch_is_exempt_even_when_not_named_main(monkeypatch):
 def test_main_is_not_exempt_when_default_branch_is_not_main(monkeypatch, capsys):
     """PROC-001's exemption is tied to DEFAULT_BRANCH alone: 'main' gets no special treatment
     when the repository's default branch is something else, and falls through to PROC-001."""
-    code = _expect_fail(
-        monkeypatch, _no_api_call, head_ref="main", default_branch="trunk", pr_number="7"
-    )
+    code = _expect_fail(monkeypatch, _no_api_call, head_ref="main", default_branch="trunk", pr_number="7")
 
     assert code == 1
     assert "PROC-001" in capsys.readouterr().err
@@ -437,9 +431,7 @@ def test_no_token_fails_without_a_proc_tag(monkeypatch, capsys):
     fake.issue = _issue(number=42)
     fake.pull = _pull(base_ref=DEFAULT_BRANCH)
 
-    code = _expect_fail(
-        monkeypatch, fake, head_ref="task_42-sample_name", pr_number="7", token=""
-    )
+    code = _expect_fail(monkeypatch, fake, head_ref="task_42-sample_name", pr_number="7", token="")
 
     assert code == 1
     captured = capsys.readouterr().err
@@ -527,9 +519,7 @@ def test_development_link_passes_alongside_unrelated_extra_links(monkeypatch):
     fake = FakeAPI()
     fake.issue = _issue(number=42)
     fake.pull = _pull(base_ref=DEFAULT_BRANCH)
-    fake.graphql = _graphql(
-        closing=((42, REPO), (999, "OtherOrg/other-repo"), (13, REPO)), parent=None
-    )
+    fake.graphql = _graphql(closing=((42, REPO), (999, "OtherOrg/other-repo"), (13, REPO)), parent=None)
 
     _expect_pass(monkeypatch, fake, head_ref="task_42-sample_name", pr_number="7")
 
@@ -550,9 +540,7 @@ def test_parent_keyed_databaseid_instead_of_number_fails(monkeypatch, capsys):
     fake = FakeAPI()
     fake.issue = _issue(number=42)
     fake.pull = _pull(base_ref=DEFAULT_BRANCH)
-    fake.graphql = _graphql(
-        closing=((42, REPO),), parent={"databaseId": 10, "repository": {"nameWithOwner": REPO}}
-    )
+    fake.graphql = _graphql(closing=((42, REPO),), parent={"databaseId": 10, "repository": {"nameWithOwner": REPO}})
 
     code = _expect_fail(monkeypatch, fake, head_ref="task_42-sample_name", pr_number="7")
 
@@ -591,9 +579,7 @@ def test_parented_issue_targeting_default_branch_fails(monkeypatch, capsys):
     fake = FakeAPI()
     fake.issue = _issue(number=42)
     fake.pull = _pull(base_ref=DEFAULT_BRANCH)
-    fake.graphql = _graphql(
-        closing=((42, REPO),), parent={"number": 10, "repository": {"nameWithOwner": REPO}}
-    )
+    fake.graphql = _graphql(closing=((42, REPO),), parent={"number": 10, "repository": {"nameWithOwner": REPO}})
 
     code = _expect_fail(monkeypatch, fake, head_ref="task_42-sample_name", pr_number="7")
 
@@ -644,9 +630,7 @@ def test_integration_base_with_wrong_parent_number_fails(monkeypatch, capsys):
     fake = FakeAPI()
     fake.issue = _issue(number=42)
     fake.pull = _pull(base_ref="task_10-anchor")
-    fake.graphql = _graphql(
-        closing=((42, REPO),), parent={"number": 99, "repository": {"nameWithOwner": REPO}}
-    )
+    fake.graphql = _graphql(closing=((42, REPO),), parent={"number": 99, "repository": {"nameWithOwner": REPO}})
 
     code = _expect_fail(monkeypatch, fake, head_ref="task_42-sample_name", pr_number="7")
 
@@ -680,9 +664,7 @@ def test_integration_base_with_correct_parent_passes(monkeypatch):
     fake = FakeAPI()
     fake.issue = _issue(number=42)
     fake.pull = _pull(base_ref="task_10-anchor")
-    fake.graphql = _graphql(
-        closing=((42, REPO),), parent={"number": 10, "repository": {"nameWithOwner": REPO}}
-    )
+    fake.graphql = _graphql(closing=((42, REPO),), parent={"number": 10, "repository": {"nameWithOwner": REPO}})
 
     _expect_pass(monkeypatch, fake, head_ref="task_42-sample_name", pr_number="7")
 
@@ -720,9 +702,7 @@ def test_empty_head_ref_and_default_branch_is_not_exempt(monkeypatch, capsys):
     DEFAULT_BRANCH are both unset (no PR context), the empty branch must not compare equal to
     the empty default branch and be reported exempt -- it falls through to PROC-001's shape
     check like any other non-matching branch."""
-    code = _expect_fail(
-        monkeypatch, _no_api_call, head_ref=None, default_branch="", pr_number=None
-    )
+    code = _expect_fail(monkeypatch, _no_api_call, head_ref=None, default_branch="", pr_number=None)
 
     assert code == 1
     assert "PROC-001" in capsys.readouterr().err

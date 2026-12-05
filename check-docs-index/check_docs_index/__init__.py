@@ -36,9 +36,7 @@ def main() -> int:
 
     tracked = {
         name
-        for name in subprocess.run(
-            ["git", "ls-files", "-z", "*.md"], cwd=root, capture_output=True, check=True
-        )
+        for name in subprocess.run(["git", "ls-files", "-z", "*.md"], cwd=root, capture_output=True, check=True)
         .stdout.decode()
         .split("\0")
         if name
@@ -48,7 +46,9 @@ def main() -> int:
     for name in (
         subprocess.run(
             ["git", "ls-files", "--others", "--exclude-standard", "-z", "*.md"],
-            cwd=root, capture_output=True, check=True,
+            cwd=root,
+            capture_output=True,
+            check=True,
         )
         .stdout.decode()
         .split("\0")
@@ -68,9 +68,7 @@ def main() -> int:
         if (cells and cells[0] == "Document") or all(re.fullmatch(r"-+", cell) for cell in cells):
             continue
         if len(cells) != 3:
-            problems.append(
-                f"{INDEX}: a row has {len(cells)} cells, expected Document, Guarantees, Excludes"
-            )
+            problems.append(f"{INDEX}: a row has {len(cells)} cells, expected Document, Guarantees, Excludes")
             continue
 
         document, guarantees, excludes = cells
@@ -101,9 +99,7 @@ def main() -> int:
         if rendered.endswith("/"):
             subtree_claims.append(claim)
             if not any(path.startswith(claim) for path in tracked):
-                problems.append(
-                    f"{INDEX}: row '{rendered}' claims a directory holding no tracked document"
-                )
+                problems.append(f"{INDEX}: row '{rendered}' claims a directory holding no tracked document")
         else:
             file_claims.add(claim)
             if claim not in tracked:

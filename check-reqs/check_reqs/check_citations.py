@@ -23,9 +23,7 @@ QUOTE = re.compile(r"^\s*>\s?")
 def in_git_working_copy() -> bool:
     """True when the working directory is inside a git working copy -- the precondition this
     stage's own `git ls-files` calls need before they can run without crashing."""
-    result = subprocess.run(
-        ["git", "rev-parse", "--is-inside-work-tree"], capture_output=True, text=True
-    )
+    result = subprocess.run(["git", "rev-parse", "--is-inside-work-tree"], capture_output=True, text=True)
     return result.returncode == 0 and result.stdout.strip() == "true"
 
 
@@ -56,7 +54,10 @@ def untracked_markdown():
     rather than silently unread. `-z` keeps a path with a space or non-ASCII bytes one name."""
     others = subprocess.run(
         ["git", "ls-files", "--others", "--exclude-standard", "-z", "*.md"],
-        cwd=Path.cwd(), capture_output=True, text=True, check=True,
+        cwd=Path.cwd(),
+        capture_output=True,
+        text=True,
+        check=True,
     ).stdout.split("\0")
     return [name for name in others if name and not name.startswith(".claude/")]
 
@@ -139,9 +140,7 @@ def check(source, text, item_headers, base=1):
         uid = match.group()
         line = base + text.count("\n", 0, match.start())
         if uid != uid.upper():
-            problems.append(
-                f"{source}:{line}  {uid}  is not uppercase — an identifier is cited as {uid.upper()}"
-            )
+            problems.append(f"{source}:{line}  {uid}  is not uppercase — an identifier is cited as {uid.upper()}")
             continue
         if uid not in item_headers:
             problems.append(f"{source}:{line}  {uid}  names no item in the requirements tree")

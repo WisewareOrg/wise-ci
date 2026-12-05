@@ -46,9 +46,7 @@ def main(root: Path) -> int:
                 problems.append(f"docs/decisions/{name} is not a readable file")
                 continue
             if match.group(1) in files:
-                problems.append(
-                    f"number {match.group(1)} is carried by two files: {files[match.group(1)]}, {name}"
-                )
+                problems.append(f"number {match.group(1)} is carried by two files: {files[match.group(1)]}, {name}")
             else:
                 files[match.group(1)] = name
 
@@ -76,9 +74,7 @@ def main(root: Path) -> int:
     for index, number in enumerate(sorted(files)):
         expected = str(index + 1).zfill(4)
         if number != expected:
-            problems.append(
-                f"ADR numbering is not contiguous from 0001: expected {expected}, found {number}"
-            )
+            problems.append(f"ADR numbering is not contiguous from 0001: expected {expected}, found {number}")
 
     if problems:
         print(

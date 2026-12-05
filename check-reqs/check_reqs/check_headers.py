@@ -21,9 +21,7 @@ def _headers():
     tree = doorstop.build(cwd=cwd, root=cwd)
     for document in tree.documents:
         for item in document._iter():
-            yield str(item.uid), " ".join(
-                part for part in re.split(r"[ \t\r\n\f\v]+", item.header or "") if part
-            )
+            yield str(item.uid), " ".join(part for part in re.split(r"[ \t\r\n\f\v]+", item.header or "") if part)
 
 
 def main(root: Path) -> int:
@@ -35,9 +33,7 @@ def main(root: Path) -> int:
             problems.append(f"{uid}  has no header")
         elif not PERMITTED.match(header):
             outside = sorted({c for c in header if not PERMITTED.match(c)})
-            problems.append(
-                f"{uid}  header uses {' '.join(repr(c) for c in outside)}, outside the permitted set"
-            )
+            problems.append(f"{uid}  header uses {' '.join(repr(c) for c in outside)}, outside the permitted set")
 
     # Each pair once, in one direction; no word boundary, since the pairs that matter continue
     # with punctuation.

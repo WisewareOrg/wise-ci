@@ -43,8 +43,7 @@ def _load_module():
 rf = _load_module()
 
 
-def _env(monkeypatch, *, repository=REPO, event_name="push", api_url=API_URL, token=TOKEN,
-          pr_head_sha=None):
+def _env(monkeypatch, *, repository=REPO, event_name="push", api_url=API_URL, token=TOKEN, pr_head_sha=None):
     for name, value in (
         ("GITHUB_REPOSITORY", repository),
         ("GITHUB_EVENT_NAME", event_name),
@@ -67,16 +66,17 @@ def _headers(link=None):
     return message
 
 
-def _ruleset(name="process-gates", target="branch", enforcement="active", conditions=None,
-             bypass_actors=None, rules=None):
+def _ruleset(
+    name="process-gates", target="branch", enforcement="active", conditions=None, bypass_actors=None, rules=None
+):
     """One floor ruleset entry, as a plain dict -- the builder `_floor_yaml` dumps to YAML."""
     return {
         "name": name,
         "target": target,
         "enforcement": enforcement,
-        "conditions": conditions if conditions is not None else {
-            "ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}
-        },
+        "conditions": conditions
+        if conditions is not None
+        else {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}},
         "bypass_actors": bypass_actors or [],
         "rules": rules or [],
     }
@@ -88,10 +88,16 @@ def _floor_yaml(*rulesets):
 
 # A single-ruleset floor used by most main()-level fixtures below that do not need a second
 # ruleset or the real floor's own shape.
-_ONE_CONTEXT_FLOOR = _floor_yaml(_ruleset(rules=[{
-    "type": "required_status_checks",
-    "parameters": {"required_status_checks": [{"context": "check-branch", "integration_id": 15368}]},
-}]))
+_ONE_CONTEXT_FLOOR = _floor_yaml(
+    _ruleset(
+        rules=[
+            {
+                "type": "required_status_checks",
+                "parameters": {"required_status_checks": [{"context": "check-branch", "integration_id": 15368}]},
+            }
+        ]
+    )
+)
 
 # The real floor (PR 7's repository-floor.yml, captured in discovery): two rulesets, used for the
 # "fully matches" / collect-all / pagination / extras-pass scenario below.
@@ -151,8 +157,7 @@ def _contents_body(yaml_text, sha="deadbeef"):
     )
 
 
-def _list_entry(ruleset_id, name, target="branch", enforcement="active", source_type="Repository",
-                 source=REPO):
+def _list_entry(ruleset_id, name, target="branch", enforcement="active", source_type="Repository", source=REPO):
     return {
         "id": ruleset_id,
         "name": name,
@@ -167,8 +172,17 @@ def _list_entry(ruleset_id, name, target="branch", enforcement="active", source_
     }
 
 
-def _detail_body(ruleset_id, name, *, target="branch", enforcement="active", conditions=None,
-                  rules=None, source_type="Repository", source=REPO):
+def _detail_body(
+    ruleset_id,
+    name,
+    *,
+    target="branch",
+    enforcement="active",
+    conditions=None,
+    rules=None,
+    source_type="Repository",
+    source=REPO,
+):
     """The non-admin/workflow-token ruleset-detail shape (anon.json): no `bypass_actors`, no
     `current_user_can_bypass` key at all -- never an empty bypass list."""
     if conditions is None:
@@ -345,8 +359,7 @@ def test_compare_fields_shortfall_names_the_full_key_path(capsys):
     err = capsys.readouterr().err
     assert (
         "repo-floor: shortfall: process-gates: "
-        "required_status_checks.strict_required_status_checks_policy: floor True, repository False"
-        in err
+        "required_status_checks.strict_required_status_checks_policy: floor True, repository False" in err
     )
 
 
@@ -394,8 +407,12 @@ def test_compare_ruleset_rule_type_with_no_live_match_is_a_shortfall(capsys):
     """A floor rule type no live rule carries -- "non_fast_forwards" (plural) is not a real rule
     type -- is reported as missing, never satisfied by coincidence."""
     floor_entry = _ruleset(rules=[{"type": "non_fast_forwards"}])
-    live = {"target": "branch", "enforcement": "active", "conditions": floor_entry["conditions"],
-            "rules": [{"type": "non_fast_forward"}]}
+    live = {
+        "target": "branch",
+        "enforcement": "active",
+        "conditions": floor_entry["conditions"],
+        "rules": [{"type": "non_fast_forward"}],
+    }
 
     ok = rf.compare_ruleset("pull-request", floor_entry, live)
 
@@ -407,12 +424,20 @@ def test_compare_ruleset_rule_type_with_no_live_match_is_a_shortfall(capsys):
 
 def test_compare_ruleset_unknown_parameter_key_never_matches(capsys):
     """A bogus parameter key the live rule's parameters do not carry can never be satisfied."""
-    floor_entry = _ruleset(rules=[{
-        "type": "pull_request",
-        "parameters": {"required_approving_review_count": 0, "bogus_key": 1},
-    }])
-    live = {"target": "branch", "enforcement": "active", "conditions": floor_entry["conditions"],
-            "rules": [{"type": "pull_request", "parameters": {"required_approving_review_count": 0}}]}
+    floor_entry = _ruleset(
+        rules=[
+            {
+                "type": "pull_request",
+                "parameters": {"required_approving_review_count": 0, "bogus_key": 1},
+            }
+        ]
+    )
+    live = {
+        "target": "branch",
+        "enforcement": "active",
+        "conditions": floor_entry["conditions"],
+        "rules": [{"type": "pull_request", "parameters": {"required_approving_review_count": 0}}],
+    }
 
     ok = rf.compare_ruleset("pull-request", floor_entry, live)
 
@@ -423,13 +448,25 @@ def test_compare_ruleset_unknown_parameter_key_never_matches(capsys):
 def test_compare_ruleset_plumbs_a_rule_parameter_list_of_mappings(capsys):
     """Wiring: compare_ruleset reaches a rule's own parameters, which have their own
     list-of-mappings set-comparison (values_equal's own contract, proven above)."""
-    floor_entry = _ruleset(rules=[{
-        "type": "code_scanning",
-        "parameters": {"code_scanning_tools": [{"tool": "CodeQL", "alerts_threshold": "errors"}]},
-    }])
-    live = {"target": "branch", "enforcement": "active", "conditions": floor_entry["conditions"],
-            "rules": [{"type": "code_scanning",
-                       "parameters": {"code_scanning_tools": [{"tool": "CodeQL", "alerts_threshold": "all"}]}}]}
+    floor_entry = _ruleset(
+        rules=[
+            {
+                "type": "code_scanning",
+                "parameters": {"code_scanning_tools": [{"tool": "CodeQL", "alerts_threshold": "errors"}]},
+            }
+        ]
+    )
+    live = {
+        "target": "branch",
+        "enforcement": "active",
+        "conditions": floor_entry["conditions"],
+        "rules": [
+            {
+                "type": "code_scanning",
+                "parameters": {"code_scanning_tools": [{"tool": "CodeQL", "alerts_threshold": "all"}]},
+            }
+        ],
+    }
 
     ok = rf.compare_ruleset("process-gates", floor_entry, live)
 
@@ -438,16 +475,24 @@ def test_compare_ruleset_plumbs_a_rule_parameter_list_of_mappings(capsys):
 
 
 def test_compare_ruleset_misspelled_parameters_key_is_a_shortfall(capsys):
-    """"paramters" (typo for "parameters") is a rule key like any other -- the live rule carries
+    """ "paramters" (typo for "parameters") is a rule key like any other -- the live rule carries
     no such key, so it is reported missing. It is never confused with "parameters" and never
     silently skipped, even though the live rule's own (correctly spelled) parameters would fail
     the floor's intended value too."""
-    floor_entry = _ruleset(rules=[{
-        "type": "pull_request",
-        "paramters": {"required_approving_review_count": 2},
-    }])
-    live = {"target": "branch", "enforcement": "active", "conditions": floor_entry["conditions"],
-            "rules": [{"type": "pull_request", "parameters": {"required_approving_review_count": 0}}]}
+    floor_entry = _ruleset(
+        rules=[
+            {
+                "type": "pull_request",
+                "paramters": {"required_approving_review_count": 2},
+            }
+        ]
+    )
+    live = {
+        "target": "branch",
+        "enforcement": "active",
+        "conditions": floor_entry["conditions"],
+        "rules": [{"type": "pull_request", "parameters": {"required_approving_review_count": 0}}],
+    }
 
     ok = rf.compare_ruleset("pull-request", floor_entry, live)
 
@@ -459,12 +504,20 @@ def test_compare_ruleset_misspelled_parameters_key_is_a_shortfall(capsys):
 
 
 def test_compare_ruleset_correctly_spelled_parameters_with_matching_value_passes():
-    floor_entry = _ruleset(rules=[{
-        "type": "pull_request",
-        "parameters": {"required_approving_review_count": 2},
-    }])
-    live = {"target": "branch", "enforcement": "active", "conditions": floor_entry["conditions"],
-            "rules": [{"type": "pull_request", "parameters": {"required_approving_review_count": 2}}]}
+    floor_entry = _ruleset(
+        rules=[
+            {
+                "type": "pull_request",
+                "parameters": {"required_approving_review_count": 2},
+            }
+        ]
+    )
+    live = {
+        "target": "branch",
+        "enforcement": "active",
+        "conditions": floor_entry["conditions"],
+        "rules": [{"type": "pull_request", "parameters": {"required_approving_review_count": 2}}],
+    }
 
     assert rf.compare_ruleset("pull-request", floor_entry, live)
 
@@ -472,13 +525,19 @@ def test_compare_ruleset_correctly_spelled_parameters_with_matching_value_passes
 def test_compare_ruleset_plumbs_a_ruleset_level_list_of_mappings(capsys):
     """Wiring: compare_ruleset reaches a ruleset's own top-level fields (conditions), which carry
     the same list-of-mappings set-comparison a rule's parameters do."""
-    floor_entry = _ruleset(conditions={
-        "repository_property": {"include": [{"name": "team", "property_values": ["platform"]}], "exclude": []}
-    })
-    live = {"target": "branch", "enforcement": "active",
-            "conditions": {"repository_property": {
-                "include": [{"name": "team", "property_values": ["other"]}], "exclude": []}},
-            "rules": []}
+    floor_entry = _ruleset(
+        conditions={
+            "repository_property": {"include": [{"name": "team", "property_values": ["platform"]}], "exclude": []}
+        }
+    )
+    live = {
+        "target": "branch",
+        "enforcement": "active",
+        "conditions": {
+            "repository_property": {"include": [{"name": "team", "property_values": ["other"]}], "exclude": []}
+        },
+        "rules": [],
+    }
 
     ok = rf.compare_ruleset("process-gates", floor_entry, live)
 
@@ -510,12 +569,18 @@ def test_full_floor_matches_passes_with_pagination_extras_and_org_source(monkeyp
         ),
         # Page 2 (no Link header -- pagination stops here): "pull-request", sourced from the
         # organization rather than the repository (counts by name regardless of source).
-        (200, _headers(), json.dumps([_list_entry(1002, "pull-request", source_type="Organization",
-                                                    source="WisewareOrg")])),
+        (
+            200,
+            _headers(),
+            json.dumps([_list_entry(1002, "pull-request", source_type="Organization", source="WisewareOrg")]),
+        ),
     ]
     fake.details = {
-        24094525: (200, _headers(), _detail_body(24094525, "tag immutability", target="tag",
-                                                   rules=[{"type": "update"}, {"type": "deletion"}])),
+        24094525: (
+            200,
+            _headers(),
+            _detail_body(24094525, "tag immutability", target="tag", rules=[{"type": "update"}, {"type": "deletion"}]),
+        ),
         1001: (
             200,
             _headers(),
@@ -612,8 +677,12 @@ def test_duplicate_live_ruleset_names_are_an_ambiguous_shortfall(monkeypatch, ca
     """Both duplicates are built to otherwise fully satisfy the floor, so this can only be caught
     by an implementation that actually detects two live rulesets sharing the floor name -- an
     implementation that just takes the first match would wrongly pass."""
-    live_rules = [{"type": "required_status_checks",
-                   "parameters": {"required_status_checks": [{"context": "check-branch", "integration_id": 15368}]}}]
+    live_rules = [
+        {
+            "type": "required_status_checks",
+            "parameters": {"required_status_checks": [{"context": "check-branch", "integration_id": 15368}]},
+        }
+    ]
     fake = FakeAPI()
     fake.floor = (200, _headers(), _contents_body(_ONE_CONTEXT_FLOOR))
     fake.list_pages = [
@@ -640,8 +709,14 @@ def test_duplicate_live_ruleset_names_are_an_ambiguous_shortfall(monkeypatch, ca
 def test_multiple_shortfalls_across_rulesets_are_all_reported(monkeypatch, capsys):
     # process-gates: missing the required context entirely. pull-request: enforcement mismatch.
     floor = _floor_yaml(
-        _ruleset(rules=[{"type": "required_status_checks",
-                          "parameters": {"required_status_checks": [{"context": "check-branch"}]}}]),
+        _ruleset(
+            rules=[
+                {
+                    "type": "required_status_checks",
+                    "parameters": {"required_status_checks": [{"context": "check-branch"}]},
+                }
+            ]
+        ),
         _ruleset(name="pull-request", rules=[{"type": "deletion"}]),
     )
     fake = FakeAPI()
@@ -650,11 +725,20 @@ def test_multiple_shortfalls_across_rulesets_are_all_reported(monkeypatch, capsy
         (200, _headers(), json.dumps([_list_entry(1001, "process-gates"), _list_entry(1002, "pull-request")]))
     ]
     fake.details = {
-        1001: (200, _headers(), _detail_body(1001, "process-gates", rules=[
-            {"type": "required_status_checks", "parameters": {"required_status_checks": []}}
-        ])),
-        1002: (200, _headers(), _detail_body(1002, "pull-request", enforcement="disabled",
-                                              rules=[{"type": "deletion"}])),
+        1001: (
+            200,
+            _headers(),
+            _detail_body(
+                1001,
+                "process-gates",
+                rules=[{"type": "required_status_checks", "parameters": {"required_status_checks": []}}],
+            ),
+        ),
+        1002: (
+            200,
+            _headers(),
+            _detail_body(1002, "pull-request", enforcement="disabled", rules=[{"type": "deletion"}]),
+        ),
     }
 
     code = _expect_fail(monkeypatch, fake)
@@ -782,12 +866,10 @@ _SHAPE_FAULTS = {
         "rulesets:\n  - name: 123\n    target: branch\n    enforcement: active\n    rules: []\n"
     ),
     "rule_without_type": (
-        "rulesets:\n  - name: x\n    target: branch\n    enforcement: active\n"
-        "    rules:\n      - parameters: {}\n"
+        "rulesets:\n  - name: x\n    target: branch\n    enforcement: active\n    rules:\n      - parameters: {}\n"
     ),
     "rule_type_not_a_string": (
-        "rulesets:\n  - name: x\n    target: branch\n    enforcement: active\n"
-        "    rules:\n      - type: 123\n"
+        "rulesets:\n  - name: x\n    target: branch\n    enforcement: active\n    rules:\n      - type: 123\n"
     ),
     "required_status_checks_entry_not_a_mapping": (
         "rulesets:\n  - name: x\n    target: branch\n    enforcement: active\n"
