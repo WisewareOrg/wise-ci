@@ -51,4 +51,6 @@ and no environment variables.
   closed, because the comparison can only reject.
 - A private consumer whose checkout left no credential cannot fetch and fails closed. Every
   consumer that runs the check is public.
+- The fetch passes no `--depth`, so it never truncates the clone's history; a shallow clone
+  downloads the default branch's history it lacks.
 - The stage writes `FETCH_HEAD` in the consumer's clone and fetches objects into it.

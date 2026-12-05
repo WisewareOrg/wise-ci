@@ -18,11 +18,9 @@ def git(root, *args):
 
 
 def fetch_default_branch(root):
-    """Fetch the remote's default branch into FETCH_HEAD, at depth 1 only if the clone is shallow."""
-    shallow = git(root, "rev-parse", "--is-shallow-repository").stdout.strip() == b"true"
-    command = ["fetch", "-q", *(["--depth=1"] if shallow else []), "origin", "HEAD"]
+    """Fetch the remote's default branch into FETCH_HEAD."""
     try:
-        git(root, *command)
+        git(root, "fetch", "-q", "origin", "HEAD")
     except subprocess.CalledProcessError as error:
         sys.stderr.write(error.stderr.decode(errors="replace"))
         raise

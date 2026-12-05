@@ -105,8 +105,8 @@ been released rather than to what its base holds. How the default branch is read
 [ADR 0003 rev 1](../docs/decisions/0003-adr-release-check-fetches-default-branch.md)'s decision.
 
 - The stage fetches `origin`'s `HEAD`, which the remote resolves to its default branch, and reads
-  `docs/decisions/` from `FETCH_HEAD`. The fetch keeps the clone's depth: `--depth=1` is passed only
-  when the clone is already shallow. It runs on every run, with or without an ADR in the tree.
+  `docs/decisions/` from `FETCH_HEAD`. The fetch passes no `--depth`, so a shallow clone is
+  not truncated further. It runs on every run, with or without an ADR in the tree.
 - The working-tree side is the ADR set `check_adr_revs` reads, so an uncommitted ADR is judged. A
   working-tree ADR that stage cannot read (no head rev, more than one, or a number two files carry)
   is left unjudged here; the run still fails on that stage's report.
