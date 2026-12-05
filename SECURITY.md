@@ -44,7 +44,7 @@ to the repository or its secrets, and the workflows themselves are audited
 **A caller's job fetches a package at run time.** repo-floor's `action.yml` runs `setup-uv` and
 `uv run --frozen` to install PyYAML from PyPI inside the consumer's own job. Every check with
 a local form runs a pinned `setup-uv` step too, then `uv run --locked` against wise-ci's own
-lockfile to run their own package — check-reqs additionally installing Doorstop and PyYAML, the
+lockfile to run their own package — check-reqs additionally installing Doorstop and PyYAML and check-arch PyYAML, the
 others stdlib-only. What covers it: every package every one of these actions installs is
 pinned to an exact version in `uv.lock` (repo-floor's PyYAML in the root `pyproject.toml` and
 check-reqs's Doorstop in `check-reqs/pyproject.toml` are also `==`-pinned),
@@ -59,6 +59,16 @@ job. What covers it: the Node version and the npm packages are each pinned exact
 `npm ci` refuses to install anything the lockfile does not already pin. commitlint itself runs with
 an allowlisted environment (`pr-title/pr-title.py`'s `COMMITLINT_ENV_KEYS`), so `GITHUB_TOKEN` never
 reaches the npm tree this step installs.
+
+**A caller's job downloads Node and installs LikeC4 at run time.** check-arch's `action.yml` runs
+`setup-node` to install the Node version it pins, and the first LikeC4 call installs the pinned CLI
+with `npm ci --ignore-scripts` from the npm registry into a per-user cache, inside the consumer's own
+job. What covers it: the Node version and the LikeC4 version are each pinned exactly (`action.yml`,
+`check-arch/check_arch/package.json` and its `package-lock.json`), Renovate-managed like every other
+pin in this repository, and `npm ci` refuses to install anything the lockfile does not already pin.
+Unlike pr-title's commitlint, neither `npm ci` nor LikeC4 runs with an allowlisted environment: both
+get the caller's environment unchanged, so the exact pin and `--ignore-scripts` are the only
+barrier between the registry and that environment.
 
 **The floor repo-floor checks against is unpinned.** repo-floor reads its floor at `main`, not a
 commit ([`repo-floor/README.md`](repo-floor/README.md)). What this means: `.github`'s own merge

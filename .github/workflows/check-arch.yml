@@ -87,8 +87,9 @@ jobs:
 
       - uses: ./wise-ci/check-arch
 
-  # docs/TESTING.md § The action: the fixture carries a stale generated artifact, so the action
-  # must fail and the artifact's diff must be in the console script's output.
+  # docs/TESTING.md § The action: the fixture carries a stale generated artifact and a tag naming no
+  # requirements item, so the action must fail and each defect's marker must be in the console
+  # script's output.
   expected-failure:
     name: expected-failure
     runs-on: ubuntu-latest
@@ -109,7 +110,7 @@ jobs:
         with:
           version: "0.13.12"
 
-      - name: Build the fixture with a stale generated artifact
+      - name: Build the fixture with a stale generated artifact and a tag naming no item
         run: |
           git init -q
           echo wise-ci/ >> .git/info/exclude
@@ -118,15 +119,17 @@ jobs:
           from pathlib import Path
           sys.path.insert(0, 'wise-ci/check-arch/tests')
           import arch_repo
-          arch_repo.make_repo(Path('.'), ('stale-artifact',))
+          arch_repo.make_repo(Path('.'), ('stale-artifact', 'trace'))
           "
 
       # A seed that silently missed would leave a clean fixture, and the failure below would then
       # come from something else.
-      - name: The seed landed in the committed artifact
-        run: git show HEAD:docs/architecture/generated/index.mmd | grep -qF -- "%% hand edit"
+      - name: The seeds landed in the committed artifact and the committed model
+        run: |
+          git show HEAD:docs/architecture/generated/index.mmd | grep -qF -- "%% hand edit"
+          git show HEAD:docs/architecture/model/model.likec4 | grep -qF -- "#SYS999"
 
-      - name: check-arch (stale generated artifact; expected to fail)
+      - name: check-arch (stale generated artifact and unresolved tag; expected to fail)
         id: check-arch
         continue-on-error: true
         uses: ./wise-ci/check-arch
@@ -137,12 +140,16 @@ jobs:
 
       # The action step's own log cannot be read by a later step, so the console script is run
       # again to assert the marker, as check-python does.
-      - name: The artifact's diff is in the output
+      - name: Both stages' markers are in the output
         run: |
           set -euo pipefail
           out="$(uv run --locked --project wise-ci --package check-arch check-arch 2>&1 || true)"
           echo "$out"
           if ! grep -qF -- "diff --git a/docs/architecture/generated/" <<< "$out"; then
             echo "no stale-artifact diff in the output" >&2
+            exit 1
+          fi
+          if ! grep -qF -- "no such item in the requirements tree" <<< "$out"; then
+            echo "no unresolved-tag line in the output" >&2
             exit 1
           fi

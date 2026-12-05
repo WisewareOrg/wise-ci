@@ -37,8 +37,9 @@ LikeC4 into <path>; needs the npm registry on first use`.
 ## The model half
 
 `check-arch` (the console script, run from the repository root) runs the model stage under a
-`check-arch: check_arch_model` header, and exits 1 if any stage failed. Its steps run in this order
-and stop at the first failure:
+`check-arch: check_arch_model` header, then the trace stage ([The trace half](#the-trace-half)) under
+a `check-arch: check_arch_trace` header. Every stage runs every run, and the command exits 1 if any
+stage failed. The model stage's steps run in this order and stop at the first failure:
 
 1. `likec4 validate docs/architecture/model`.
 2. Remove `docs/architecture/generated/`, so `codegen`, which never prunes, cannot leave an orphan.
@@ -60,6 +61,58 @@ locally rewrites `generated/` and the spliced document in the worktree, as WiseK
 
 **Which stream.** LikeC4's diagnostics are LikeC4's own. Every line `check-arch` itself prints
 carries the prefix `check-arch:`; its failure lines go to stderr and its success lines to stdout.
+
+## The trace half
+
+The architecture model and the requirements tree name each other completely, in both directions. The
+stage runs `likec4 validate`, then `likec4 export json`, and judges the export against the files
+under `docs/requirements/{sys,srs,tst}`. It reads the export LikeC4 resolves, not the `.likec4`
+source. The `validate` runs first because `export json` also succeeds on a broken model, emitting a
+degraded document whose tags have silently gone missing, which would read as a model that tags
+nothing.
+
+**The tree.** An item is a `*.yml` or `*.yaml` file directly in `sys/`, `srs/` or `tst/`; its id is
+the file stem and its tier is the directory name upper-cased. Dot-stem files are not read. The
+top-level keys read are `active`, `status` and `header`; no Doorstop is imported. A missing `tst/`
+is not an error. An unparseable file, an empty file or one that is not a mapping, and an `active`
+that is not a YAML boolean each exit 1 with `check-arch: <path>: not valid YAML`, `not a YAML
+mapping` or `active is not true or false`.
+
+**Tags to tree.** A tag counts when it is applied to an element, a relationship, a deployment
+element or a deployment relationship (the export keeps the deployment model apart). Every tag the
+model declares or applies is checked, in sorted order, against these arms: not a requirement
+identifier (`SYS`, `SRS` or `TST` and three digits); mis-cased; declared and applied to nothing; no
+such item in the requirements tree; the item is retired; the item is not accepted. A tag that
+resolves to an accepted, active item passes, whatever its tier.
+
+**Tree to tags.** The population is every accepted, active item in an obliging tier, `SYS` or `SRS`.
+Each must be tagged somewhere in the model. `TST` says how an obligation is settled, so it is
+outside the population. A `proposed` item is outside it, since a tag resolves only to an accepted
+item and a rule reaching it would be unsatisfiable. A retired item (`active: false`) is outside it.
+An item whose status is neither `accepted` nor `proposed` is reported as one this rule cannot place,
+so a mis-spelled status is never read as not accepted and dropped. The status is judged before
+`active`.
+
+**Guards.** Five guards each print their message and exit the stage on the spot, discarding any
+tag problem collected: the export names no element; the model names no requirement (neither declares
+nor applies a tag); the tree loaded no item; no document carries an obliging tier (`sys/` and
+`srs/` both absent); no item is accepted and active. Past them, the tag problems, the items this rule
+cannot place and the unbound items are reported in full, in that order, so one failing direction does
+not hide the other.
+
+On success the stage prints two lines: the tag applications, the subjects they sit on and the
+identifiers they name, then the population size against the tree's, with the proposed, retired and
+verification counts outside it.
+
+## Decided by default and by ruling: the trace half
+
+- **An item with no `status` key fails.** It reads as `unset`, which is outside the vocabulary, where
+  Doorstop applied `attributes.defaults` and read it as `proposed`. A non-bool `active` fails at
+  load, where Doorstop coerced it. An absent `active` means active (Doorstop's format default) and an
+  absent `header` reads as empty. `.doorstop.yml` is not read.
+- **The "tier neither obliging nor verification" arm is removed.** With `sys`, `srs` and `tst`
+  built in, no fourth tier is read, so no input reaches the arm.
+- **The recorded gaps move unchanged** (see Gaps), and are not fixed here.
 
 ## Decided by default
 
@@ -101,3 +154,19 @@ uv run --locked check-arch
 - **A local run can be green while the index diverges from the worktree.** The final diff compares
   the worktree with `HEAD`, so staged content that differs from the worktree is not seen. In CI the
   index equals the commit, so the gap is local only.
+- **A tag on a view is not read.** A view is a projection of the model, not a subject in it, and a
+  requirement binds to an element or a relationship. A tag applied only to a view fails as applied to
+  nothing, which is the right verdict reached by a message that does not say so.
+- **Whether a tagged element is the one its requirement obliges is left to review.** So is whether
+  the item's tier suits the level of the element. The stage checks resolution and completeness only.
+- **Only `elements` is asserted non-empty.** Relationships and the deployment groups may be empty.
+- **A tag naming an accepted, active `TST` item passes tags to tree.** `TST` is outside the
+  population for tree to tags only.
+- **The export's `instanceOf` entries are assumed to carry no inherited tags.** The check reads each
+  subject's own `tags`. Re-run it when the LikeC4 pin moves.
+- **`imports` is empty in a single-project setup.** The check reads none.
+- **A consumer's local PyYAML can differ from CI's.** `check-arch` declares `pyyaml` unpinned, as
+  `check-reqs` does; CI's lock pins one version, and a local YAML read can use another.
+- **A model with no views fails the model stage with a traceback, and the trace stage does not
+  run.** `likec4 codegen mermaid` exits 1 with `Error: no views found`, `likec4.run` raises
+  `CalledProcessError`, and the run exits 1 before the trace stage starts.

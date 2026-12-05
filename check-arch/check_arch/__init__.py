@@ -1,4 +1,4 @@
-"""Runs the architecture gate: check_arch_model, every stage every run. Exits 1 if a stage failed;
+"""Runs the architecture gate: check_arch_model, then check_arch_trace, every stage every run. Exits 1 if a stage failed;
 a `check-arch: <stage>` header precedes each stage's own output.
 
 The repository is the working directory: an action's script runs from the consumer's checkout.
@@ -6,9 +6,12 @@ The repository is the working directory: an action's script runs from the consum
 
 from pathlib import Path
 
-from . import check_arch_model
+from . import check_arch_model, check_arch_trace
 
-STAGES = (("check_arch_model", check_arch_model.main),)
+STAGES = (
+    ("check_arch_model", check_arch_model.main),
+    ("check_arch_trace", check_arch_trace.main),
+)
 
 
 def main() -> int:

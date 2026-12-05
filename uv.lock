@@ -182,6 +182,12 @@ source = { editable = "check-adrs" }
 name = "check-arch"
 version = "0"
 source = { editable = "check-arch" }
+dependencies = [
+    { name = "pyyaml" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pyyaml" }]
 
 [[package]]
 name = "check-branch"
