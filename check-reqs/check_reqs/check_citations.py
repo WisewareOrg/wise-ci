@@ -20,6 +20,8 @@ from . import check_text_citations
 
 FENCE = re.compile(r"^\s*(?:```|~~~)")
 QUOTE = re.compile(r"^\s*>\s?")
+MARKDOWN = ("*.md",)
+STRUCTURED = ("*.yaml", "*.yml", "*.json")
 
 
 def in_git_working_copy() -> bool:
@@ -66,14 +68,14 @@ def listed(*pathspecs, untracked=False):
 
 def markdown_sources():
     """Tracked Markdown, each file's text with its fenced blocks blanked."""
-    for name in listed("*.md"):
+    for name in listed(*MARKDOWN):
         yield (name, *blank_fences((Path.cwd() / name).read_text()))
 
 
 def structured_names(excluded, untracked=False):
     """Tracked (or untracked) YAML and JSON files, less the requirements tree's own."""
     return [
-        name for name in listed("*.yaml", "*.yml", "*.json", untracked=untracked)
+        name for name in listed(*STRUCTURED, untracked=untracked)
         if name not in excluded
     ]
 
@@ -191,7 +193,7 @@ def main(root: Path) -> int:
     item_headers = {str(item.uid): (item.header or "").strip() for item in tree_items}
 
     problems = []
-    for name in listed("*.md", untracked=True) + structured_names(excluded, untracked=True):
+    for name in listed(*MARKDOWN, untracked=True) + structured_names(excluded, untracked=True):
         problems.append(f"{name}  untracked, so this check cannot read it — `git add` or gitignore it")
     for name, text, unterminated in markdown_sources():
         if unterminated:

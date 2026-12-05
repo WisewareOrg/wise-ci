@@ -156,6 +156,9 @@ fenced code block is blanked before either rule runs, so an illustrative, unreal
 one is never read as a citation; a fence that never closes blanks everything below it, reported
 once rather than silently.
 
+The population is fixed by format, with no input naming paths: an opt-in list of files drifts the
+way the blind spot it would close did, and source code is left out (§ Known gaps).
+
 A tracked YAML or JSON file is read as raw text and judged by the same rules, less the two
 Markdown-only ones above — fence blanking and the paragraph-interrupting comment — so a bare
 citation there fails as "carries no header comment". A gloss wrapped across lines inside a YAML
