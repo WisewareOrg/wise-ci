@@ -12,13 +12,28 @@ from .check_adr_revs import ADR_FILE, HEAD_REV, current_revs
 DECISIONS = "docs/decisions/"
 
 
-def git(root, *args):
-    """A git call in `root`, output captured as bytes."""
+def git(root: Path, *args: str):
+    """Run a git command in `root`, capturing its output as bytes.
+
+    Args:
+        root: The directory git runs in.
+        *args: The arguments passed to the command.
+
+    Returns:
+        The completed process.
+    """
     return subprocess.run(["git", *args], cwd=root, capture_output=True, check=True)
 
 
-def fetch_default_branch(root):
-    """Fetch the remote's default branch into FETCH_HEAD."""
+def fetch_default_branch(root: Path):
+    """Fetch the remote's default branch into FETCH_HEAD.
+
+    Args:
+        root: The directory git runs in.
+
+    Raises:
+        subprocess.CalledProcessError: When the fetch fails, after git's stderr is written out.
+    """
     try:
         git(root, "fetch", "-q", "origin", "HEAD")
     except subprocess.CalledProcessError as error:
@@ -26,9 +41,17 @@ def fetch_default_branch(root):
         raise
 
 
-def default_branch_revs(root):
+def default_branch_revs(root: Path):
     """The head rev of each ADR number on the default branch, and how many ADR files were read.
-    A number carried by two files, or by a file without exactly one head rev, has no entry."""
+
+    A number carried by two files, or by a file without exactly one head rev, has no entry.
+
+    Args:
+        root: The directory git runs in.
+
+    Returns:
+        Each ADR number's head rev, and how many ADR files were read.
+    """
     listing = git(root, "ls-tree", "-z", "FETCH_HEAD", DECISIONS).stdout
     revs, carriers, files_read = {}, {}, 0
     for entry in listing.split(b"\0"):
@@ -50,6 +73,14 @@ def default_branch_revs(root):
 
 
 def main(root: Path) -> int:
+    """Fail when an ADR is more than one rev past its rev on the default branch.
+
+    Args:
+        root: The repository root; unused, since the check reads the working directory.
+
+    Returns:
+        1 if any ADR is too far ahead, else 0.
+    """
     cwd = Path.cwd()
     decisions = cwd / "docs" / "decisions"
 
