@@ -23,7 +23,6 @@ from check_arch import likec4
 
 ELEMENT_A = "element 'A'"
 RELATIONSHIP = "relationship 'uses'"
-SYMLINK_OUT = object()
 DIRECTORY = object()
 
 UNPLACEABLE_TAIL = (
@@ -155,6 +154,15 @@ TREE_READS = [
         (trace.Item("SYS", "SYS001", True, "unset", ""),),
         id="P27 no status, active or header",
     ),
+    pytest.param(
+        {
+            "sys/SYS001.yml": accepted(),
+            "sys/README.md": "- not\n- a mapping\n",
+            "sys/.gitkeep": "",
+        },
+        (trace.Item("SYS", "SYS001", True, "accepted", ""),),
+        id="G03 a non-YAML file is ignored",
+    ),
     pytest.param({}, (), id="T16 the tree loads no item"),
 ]
 
@@ -182,33 +190,18 @@ TREE_REJECTS = [
 LINK_RESOLUTIONS = [
     pytest.param(
         {"docs/architecture/model/sub/file.txt": "x"},
-        [("element 'A'", "./sub/file.txt", "sub/file.txt")],
+        [trace.Link("element 'A'", "./sub/file.txt", "sub/file.txt")],
         [],
         id="P14 an existing file",
     ),
     pytest.param(
         {"docs/architecture/model/sub": DIRECTORY},
-        [("element 'A'", "./sub", "sub")],
+        [trace.Link("element 'A'", "./sub", "sub")],
         [],
         id="P15 an existing directory",
     ),
     pytest.param(
-        {"src/dir with space": DIRECTORY},
-        [("relationship 'uses'", "../../../src/dir%20with%20space", "{root_uri}/src/dir%20with%20space")],
-        [],
-        id="P16 a file URL inside the repository",
-    ),
-    pytest.param(
-        {},
-        [("element 'A'", "./gone", "gone")],
-        [GONE],
-        id="P17 a path that does not exist",
-    ),
-    pytest.param(
-        {"docs/architecture/model/escape": SYMLINK_OUT},
-        [("element 'A'", "./escape", "escape")],
-        ["element 'A': link ./escape resolves outside the repository ({outside})"],
-        id="P18 a symlink leaving the repository",
+        {}, [trace.Link("element 'A'", "./gone", "gone")], [GONE], id="P17 a path that does not exist"
     ),
     pytest.param({}, [], [], id="P19 no links"),
 ]
@@ -368,6 +361,7 @@ specification {
   tag SYS001
   tag SYS002
   tag SRS001
+  tag SRS002
   tag SRS003
   tag SYS099
   tag SYS777
@@ -383,7 +377,10 @@ model {
     #SRS001
     link ../out-relation
   }
-  b -> a
+  a -> b 'also'
+  b -> a {
+    #SRS002
+  }
 }
 deployment {
   prod = host 'Prod' {
@@ -480,24 +477,42 @@ class TestResolveLinks:
         for relative, kind in targets.items():
             if kind is DIRECTORY:
                 self.workspace.directory(relative)
-            elif kind is SYMLINK_OUT:
-                self.outside.mkdir()
-                self.workspace.symlink(relative, self.outside)
             else:
                 self.workspace.write(relative, kind)
 
     @pytest.mark.parametrize(("targets", "links", "expected"), LINK_RESOLUTIONS)
     def test_each_link_resolves_or_reports_one_problem(
-        self, targets: dict[str, object], links: list[tuple[str, str, str]], expected: list[str]
+        self, targets: dict[str, object], links: list[trace.Link], expected: list[str]
     ):
         self.arrange(targets)
-        fields = {"root_uri": self.root.as_uri(), "outside": str(self.outside)}
-        resolved = [trace.Link(where, url, relative.format(**fields)) for where, url, relative in links]
 
-        problems = trace.resolve_links(resolved, self.model_dir, self.root)
+        problems = trace.resolve_links(links, self.model_dir, self.root)
 
-        want = [problem.format(**fields) for problem in expected]
-        assert problems == want, f"problems {problems!r}, expected {want!r}"
+        assert problems == expected, f"problems {problems!r}, expected {expected!r}"
+
+    def test_a_file_url_inside_the_repository_resolves(self):
+        """P16: the target name carries a space, so `url2pathname` must decode it."""
+        self.arrange({"src/dir with space": DIRECTORY})
+        link = trace.Link(
+            "relationship 'uses'",
+            "../../../src/dir%20with%20space",
+            (self.root / "src/dir with space").as_uri(),
+        )
+
+        problems = trace.resolve_links([link], self.model_dir, self.root)
+
+        assert problems == [], f"problems {problems!r}, expected none"
+
+    def test_a_symlink_leaving_the_repository_is_reported_with_its_realpath(self):
+        """P18"""
+        self.outside.mkdir()
+        self.workspace.symlink("docs/architecture/model/escape", self.outside)
+        link = trace.Link("element 'A'", "./escape", "escape")
+
+        problems = trace.resolve_links([link], self.model_dir, self.root)
+
+        expected = [f"element 'A': link ./escape resolves outside the repository ({self.outside})"]
+        assert problems == expected, f"problems {problems!r}, expected {expected!r}"
 
 
 class TestJudge:
@@ -573,28 +588,35 @@ class TestAgainstTheRealLikeC4:
         self.capfd = capfd
 
     def test_the_real_export_reads_into_the_expected_model(self, tmp_path: Path):
-        """T10 T11 T12 T13 P07 P13 T27: a tag on each of the four subject kinds, one identifier on
+        """T10 T11 T12 T13 P07 P13 T27 G04: a tag on each of the four subject kinds, one identifier on
         two subjects, two on one, an untagged relationship, a declared-unused tag, links on all five
-        kinds, and a tag that sits only on a view and so is declared but applied to nothing."""
+        kinds, a tag that sits only on a view and so is declared but applied to nothing, and an
+        untitled tagged relationship, which is named by its key."""
         model_dir = tmp_path / "model"
         model_dir.mkdir()
         (model_dir / "model.likec4").write_text(EXPORT_MODEL)
         export = tmp_path / "export.json"
         likec4.run("export", "json", str(model_dir), "-o", str(export))
 
-        read = trace.read_model(json.loads(export.read_text()))
+        exported = json.loads(export.read_text())
+        untitled_key = next(
+            key for key, relation in exported["relations"].items() if "SRS002" in relation.get("tags", [])
+        )
+
+        read = trace.read_model(exported)
 
         assert read == trace.Model(
             element_count=2,
-            declared=frozenset({"SYS001", "SYS002", "SRS001", "SRS003", "SYS099", "SYS777"}),
+            declared=frozenset({"SYS001", "SYS002", "SRS001", "SRS002", "SRS003", "SYS099", "SYS777"}),
             applied={
                 "SYS001": ["element 'A'", "deployment element 'Prod'"],
                 "SYS002": ["element 'A'"],
                 "SRS001": ["relationship 'uses'"],
+                "SRS002": [f"relationship '{untitled_key}'"],
                 "SRS003": ["deployment relationship 'replicates'"],
             },
-            subject_count=7,
-            tagged_subject_count=4,
+            subject_count=8,
+            tagged_subject_count=5,
             links=(
                 trace.Link("element 'A'", "./in-element", "in-element"),
                 trace.Link("relationship 'uses'", "../out-relation", (tmp_path / "out-relation").as_uri()),

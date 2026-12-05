@@ -99,18 +99,6 @@ MISSING_TOOLS = [
     pytest.param(("node",), NPM_MISSING, id="P34 npm absent"),
 ]
 
-INSTALLS = [
-    pytest.param("warm", 0, "stdout", r"^{version}$", id="P35 cache hit prints the pinned version"),
-    pytest.param(
-        "cold",
-        1,
-        "stderr",
-        r"^check-arch: npm ci failed \(exit \d+\) installing LikeC4 into {final}; "
-        r"needs the npm registry on first use$",
-        id="P36 failed npm ci leaves nothing",
-    ),
-]
-
 VALIDATE = [
     pytest.param(GOOD_MODEL, True, None, id="P37 good model"),
     pytest.param(
@@ -118,36 +106,6 @@ VALIDATE = [
         False,
         "check-arch: the model does not validate (likec4 exit 1)",
         id="P38 syntax error",
-    ),
-]
-
-
-def exported_elements(cwd: Path, output: str) -> list[str]:
-    return list(json.loads((cwd / "out.json").read_text())["elements"])
-
-
-def diagnostic(cwd: Path, output: str) -> str:
-    return plain(output)
-
-
-PASSTHROUGH_RUNS = [
-    pytest.param(
-        ("export", "json", "model", "-o", "out.json"),
-        "model",
-        GOOD_MODEL,
-        0,
-        exported_elements,
-        "a",
-        id="P39 export json writes in the caller's directory",
-    ),
-    pytest.param(
-        ("validate", "bad"),
-        "bad",
-        BAD_MODEL,
-        1,
-        diagnostic,
-        "bad.likec4",
-        id="P40 validate names the bad file",
     ),
 ]
 
@@ -172,11 +130,38 @@ HELP_PAGES = [
     ),
 ]
 
+def drive_validate(test) -> None:
+    test.monkeypatch.setenv("PATH", test.spy.path)
+    model = test.tmp_path / "model"
+    model.mkdir()
+    (model / "model.likec4").write_text(GOOD_MODEL)
+    likec4.validate(model)
+
+
+def drive_run(test) -> None:
+    test.monkeypatch.setenv("PATH", test.spy.path)
+    likec4.run("--version")
+
+
+def drive_passthrough(test) -> None:
+    test.sandbox.run_likec4("--version", PATH=test.spy.path)
+
+
+def drive_npm_ci(test) -> None:
+    # The offline install fails; the npm wrapper's record is the measurement, not that result.
+    test.sandbox.run_likec4(
+        "--version",
+        PATH=test.spy.path,
+        HOME=str(offline_home(test.tmp_path)),
+        XDG_CACHE_HOME=str(test.tmp_path / "cold-cache"),
+    )
+
+
 CHILD_ENV = [
-    pytest.param("validate", "node", frozenset(), id="P43 validate"),
-    pytest.param("run", "node", frozenset(), id="P43 run"),
-    pytest.param("passthrough", "node", COVERAGE_INJECTED, id="P43 passthrough"),
-    pytest.param("npm_ci", "npm", frozenset(), id="P43 npm ci"),
+    pytest.param(drive_validate, "node", frozenset(), id="P43 validate"),
+    pytest.param(drive_run, "node", frozenset(), id="P43 run"),
+    pytest.param(drive_passthrough, "node", COVERAGE_INJECTED, id="P43 passthrough"),
+    pytest.param(drive_npm_ci, "npm", frozenset(), id="P43 npm ci"),
 ]
 
 
@@ -288,28 +273,39 @@ class TestRunner:
             f"the missing tool left {list(cold_cache.rglob('*'))} in the cache"
         )
 
-    @pytest.mark.parametrize(("cache", "expected_code", "stream", "pattern"), INSTALLS)
-    def test_install_under_offline_npm_settings(
-        self, cache: str, expected_code: int, stream: str, pattern: str
-    ):
-        """Under `offline=true` and an empty npm cache no install can succeed, so success is the
-        cache hit and the failure leaves nothing."""
-        cache_home = self.sandbox.cache if cache == "warm" else self.tmp_path / "cache"
-        base = likec4.cache_base({"XDG_CACHE_HOME": str(cache_home)})
-        final = base / likec4.cache_key((likec4.PACKAGE_DIR / "package-lock.json").read_bytes())
-        before = self.entries(cache_home)
+    def test_a_cache_hit_installs_nothing_and_prints_the_pinned_version(self):
+        """P35: under `offline=true` and an empty npm cache no install can succeed, so success is
+        the cache hit."""
+        before = self.entries(self.sandbox.cache)
 
         result = self.sandbox.run_likec4(
-            "--version", XDG_CACHE_HOME=str(cache_home), **self.offline
+            "--version", XDG_CACHE_HOME=str(self.sandbox.cache), **self.offline
         )
 
-        expected = pattern.format(version=re.escape(pinned_version()), final=re.escape(str(final)))
-        output = plain(getattr(result, stream))
-        assert result.returncode == expected_code, (
-            f"exit {result.returncode}, expected {expected_code}; stderr {result.stderr!r}"
+        assert result.returncode == 0, f"exit {result.returncode}; stderr {result.stderr!r}"
+        assert plain(result.stdout).strip() == pinned_version(), (
+            f"printed {result.stdout!r}, expected {pinned_version()!r}"
         )
-        assert re.search(expected, output, re.MULTILINE), f"{stream} {output!r} lacks {expected!r}"
-        assert self.entries(cache_home) == before, "the run changed the cache entries"
+        assert self.entries(self.sandbox.cache) == before, "the run changed the cache entries"
+
+    def test_a_failed_npm_ci_exits_with_the_message_and_leaves_nothing(self):
+        """P36"""
+        cache = self.tmp_path / "cache"
+        base = likec4.cache_base({"XDG_CACHE_HOME": str(cache)})
+        final = base / likec4.cache_key((likec4.PACKAGE_DIR / "package-lock.json").read_bytes())
+
+        result = self.sandbox.run_likec4("--version", XDG_CACHE_HOME=str(cache), **self.offline)
+
+        expected = (
+            r"^check-arch: npm ci failed \(exit \d+\) installing LikeC4 into "
+            + re.escape(str(final))
+            + r"; needs the npm registry on first use$"
+        )
+        assert result.returncode == 1, f"exit {result.returncode}, expected 1"
+        assert re.search(expected, result.stderr, re.MULTILINE), (
+            f"stderr {result.stderr!r} lacks the npm ci message for {final}"
+        )
+        assert self.entries(cache) == [], f"the failed install left {self.entries(cache)}"
 
     @pytest.mark.usefixtures("in_sandbox")
     @pytest.mark.parametrize(("model_text", "expected", "stderr_line"), VALIDATE)
@@ -334,22 +330,27 @@ class TestRunner:
             f"the line went to stdout: {captured.out!r}"
         )
 
-    @pytest.mark.parametrize(
-        ("args", "model", "model_text", "expected_code", "evidence", "expected_evidence"),
-        PASSTHROUGH_RUNS,
-    )
-    def test_the_passthrough_runs_likec4_in_the_callers_working_directory(
-        self, args, model, model_text, expected_code, evidence, expected_evidence
-    ):
-        self.write_model(model, model_text)
+    def test_export_json_writes_the_outfile_in_the_callers_working_directory(self):
+        """P39"""
+        self.write_model("model", GOOD_MODEL)
 
-        result = self.sandbox.run_likec4(*args, cwd=self.tmp_path)
-
-        observed = evidence(self.tmp_path, result.stdout + result.stderr)
-        assert result.returncode == expected_code, (
-            f"exit {result.returncode}, expected {expected_code}; stderr {result.stderr!r}"
+        result = self.sandbox.run_likec4(
+            "export", "json", "model", "-o", "out.json", cwd=self.tmp_path
         )
-        assert expected_evidence in observed, f"{observed!r} lacks {expected_evidence!r}"
+
+        assert result.returncode == 0, f"exit {result.returncode}; stderr {result.stderr!r}"
+        elements = json.loads((self.tmp_path / "out.json").read_text())["elements"]
+        assert "a" in elements, f"elements {list(elements)} lack 'a'"
+
+    def test_validate_of_a_bad_model_exits_1_and_the_diagnostic_names_the_file(self):
+        """P40"""
+        self.write_model("bad", BAD_MODEL)
+
+        result = self.sandbox.run_likec4("validate", "bad", cwd=self.tmp_path)
+
+        output = plain(result.stdout + result.stderr)
+        assert result.returncode == 1, f"exit {result.returncode}, expected 1"
+        assert "bad.likec4" in output, f"the diagnostic does not name bad.likec4: {output!r}"
 
     @pytest.mark.parametrize(("invocation", "page_of", "is_page"), HELP_PAGES)
     def test_the_pinned_cli_offers_the_subcommands_consumers_run(
@@ -359,9 +360,10 @@ class TestRunner:
 
         found = is_help_page_of(page_of, result.stdout + result.stderr)
         assert found is is_page, f"help page of {page_of!r} found={found}, expected {is_page}"
-        assert (result.returncode == 0) or not is_page, (
-            f"exit {result.returncode} for {invocation}; stderr {result.stderr!r}"
-        )
+        if is_page:
+            assert result.returncode == 0, (
+                f"exit {result.returncode} for {invocation}; stderr {result.stderr!r}"
+            )
 
 
 class TestChildEnvironment:
@@ -375,43 +377,20 @@ class TestChildEnvironment:
         self.monkeypatch = monkeypatch
         self.spy = EnvSpy(tmp_path / "spy-bin", sandbox.path)
 
-    def drive_validate(self) -> None:
-        self.monkeypatch.setenv("PATH", self.spy.path)
-        model = self.tmp_path / "model"
-        model.mkdir()
-        (model / "model.likec4").write_text(GOOD_MODEL)
-        likec4.validate(model)
-
-    def drive_run(self) -> None:
-        self.monkeypatch.setenv("PATH", self.spy.path)
-        likec4.run("--version")
-
-    def drive_passthrough(self) -> None:
-        self.sandbox.run_likec4("--version", PATH=self.spy.path)
-
-    def drive_npm_ci(self) -> None:
-        # The offline install fails; the npm wrapper's record is the measurement, not that result.
-        self.sandbox.run_likec4(
-            "--version",
-            PATH=self.spy.path,
-            HOME=str(offline_home(self.tmp_path)),
-            XDG_CACHE_HOME=str(self.tmp_path / "cold-cache"),
-        )
-
     @pytest.mark.usefixtures("in_sandbox")
-    @pytest.mark.parametrize(("site", "tool", "injected"), CHILD_ENV)
+    @pytest.mark.parametrize(("drive", "tool", "injected"), CHILD_ENV)
     def test_each_child_process_gets_only_the_allowlisted_keys(
-        self, site: str, tool: str, injected: frozenset[str]
+        self, drive, tool: str, injected: frozenset[str]
     ):
         for key, value in SECRETS.items():
             self.monkeypatch.setenv(key, value)
 
-        getattr(self, f"drive_{site}")()
+        drive(self)
 
         records = self.spy.records(tool)
-        assert records, f"the {tool} wrapper recorded no invocation for {site}"
+        assert records, f"the {tool} wrapper recorded no invocation for {drive.__name__}"
         assert records[0] - injected == ALLOWLISTED, (
-            f"{site} ran {tool} with {sorted(records[0] - injected)}, expected {sorted(ALLOWLISTED)}"
+            f"{drive.__name__} ran {tool} with {sorted(records[0] - injected)}, expected {sorted(ALLOWLISTED)}"
         )
 
 
