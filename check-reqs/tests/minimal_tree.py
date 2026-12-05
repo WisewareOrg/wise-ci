@@ -14,7 +14,8 @@ reviewed, accepted item per tier (header, text, `verification-method: test`,
 written by the real `doorstop` CLI's `clear` and `review` commands. SRS001's `rationale` carries one
 correct citation of TST001 -- never of SYS001, whose header a must-pass case changes. It also writes
 the empty marker `.claude/.doorstop.skip-all` at `directory`'s root, which check-reqs's first stage
-requires. `directory` must already lie inside a git working copy.
+requires, and a root `.gitignore` containing `.venv/` -- what a real consumer has, so a tool
+directory's own YAML under the tree is ignored rather than reported as untracked. `directory` must already lie inside a git working copy.
 
 `add_document(directory, relpath, prefix, parent=None)` writes one more `.doorstop.yml` beside the
 three, with no items -- a document with no items, or an inert marker such as a tool directory's own
@@ -140,9 +141,10 @@ def add_reviewed_item(
 
 def build(directory: Path) -> None:
     """Builds the three-tier minimal tree, fully reviewed and cleared, under `directory`, plus the
-    empty `.claude/.doorstop.skip-all` marker at its root."""
+    empty `.claude/.doorstop.skip-all` marker and a `.gitignore` of `.venv/` at its root."""
     (directory / ".claude").mkdir(parents=True, exist_ok=True)
     (directory / ".claude/.doorstop.skip-all").touch()
+    (directory / ".gitignore").write_text(".venv/\n")
     add_document(directory, "docs/requirements/sys", "SYS")
     add_document(directory, "docs/requirements/srs", "SRS", parent="SYS")
     add_document(directory, "docs/requirements/tst", "TST", parent="SRS")

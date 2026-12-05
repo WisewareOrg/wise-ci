@@ -463,6 +463,56 @@ def _cc_untracked_md(repo: Path, relpath: str, text: str) -> Path:
     return path
 
 
+def _cc_tracked(repo: Path, relpath: str, text: str) -> Path:
+    """A tracked file of any format; `_cc_md` writes and `git add`s whatever relpath it is given."""
+    return _cc_md(repo, relpath, text)
+
+
+def _cc_untracked(repo: Path, relpath: str, text: str) -> Path:
+    return _cc_untracked_md(repo, relpath, text)
+
+
+_CC_STALE_YAML = (
+    "openapi: 3.0.3\n"
+    "info:\n"
+    "  description: >-\n"
+    "    Decomposed by SRS001<!-- Sample software\n"
+    "    requirement renamed --> in the spec.\n"
+)
+_CC_STALE_JSON = '{\n  "description": "Decomposed by SYS001<!-- Old system need --> here"\n}\n'
+_CC_VALID_YAML = (
+    "openapi: 3.0.3\n"
+    "info:\n"
+    "  description: >-\n"
+    "    Decomposed by SRS001<!-- Sample\n"
+    "      software   requirement --> in the spec.\n"
+)
+_CC_VALID_JSON = '{\n  "description": "Decomposed by SYS001<!-- SAMPLE system need --> here"\n}\n'
+
+
+def _cc_valid_spelled_differently_beside_one_stale(repo: Path) -> None:
+    _cc_tracked(repo, "boundary/valid.yaml", _CC_VALID_YAML)
+    _cc_tracked(repo, "config/valid.json", _CC_VALID_JSON)
+    _cc_tracked(repo, "boundary/stale.yaml", _CC_STALE_YAML)
+
+
+def _cc_valid_files_not_reported(result: subprocess.CompletedProcess) -> None:
+    _cc_single_problem(("boundary/stale.yaml:4", "SRS001"))(result)
+    assert "valid.yaml" not in result.stderr
+    assert "valid.json" not in result.stderr
+
+
+def _cc_whole_tree_tracked_beside_one_stale(repo: Path) -> None:
+    """Every item file and `.doorstop.yml` tracked: their `links:` hold bare UIDs by design and
+    must not be judged, so the one stale gloss is the only problem."""
+    _cc_tracked(repo, "boundary/openapi.yaml", _CC_STALE_YAML)
+    done = _git(repo, "add", "-A")
+    assert done.returncode == 0, done.stderr
+    tracked = _git(repo, "ls-files", "-z").stdout.split("\0")
+    assert "docs/requirements/sys/.doorstop.yml" in tracked
+    assert "docs/requirements/sys/SYS001.yml" in tracked
+
+
 def _cc_inactive_item_cited_pass(repo: Path) -> None:
     """An inactive item still carries a header, and `_iter()` includes it -- the fold's header map
     is not active-only."""
@@ -696,6 +746,30 @@ CASES: list[_Case] = [
     _Case("cc-yaml-suffix-not-exempt-fails",
           lambda r: _cc_md(r, "notes.md", "See SYS001.yaml for the source.\n"),
           _must_fail_at("check_citations", has=("SYS001", "carries no header comment"))),
+    # check_citations over tracked YAML and JSON (issue 111): judged by the same check() as Markdown.
+    _Case("cc-yaml-stale-gloss-in-folded-scalar-fails",
+          lambda r: _cc_tracked(r, "boundary/openapi.yaml", _CC_STALE_YAML),
+          _cc_single_problem((
+              "boundary/openapi.yaml:4", "SRS001",
+              "expected the item's header 'Sample software requirement', found 'sample software requirement renamed'",
+          ))),
+    _Case("cc-json-stale-gloss-fails",
+          lambda r: _cc_tracked(r, "config/schema.json", _CC_STALE_JSON),
+          _cc_single_problem((
+              "config/schema.json:2", "SYS001",
+              "expected the item's header 'Sample system need', found 'old system need'",
+          ))),
+    _Case("cc-yaml-json-valid-spelled-differently-beside-one-stale",
+          _cc_valid_spelled_differently_beside_one_stale, _cc_valid_files_not_reported),
+    _Case("cc-yml-bare-citation-fails",
+          lambda r: _cc_tracked(r, "config/app.yml", "ref: SRS001 is cited bare\n"),
+          _cc_single_problem(("config/app.yml:1", "SRS001", "carries no header comment"))),
+    _Case("cc-untracked-json-fails",
+          lambda r: _cc_untracked(r, "config/schema.json", "{}\n"),
+          _must_fail_at("check_citations", has=("config/schema.json", "untracked, so this check cannot read it"))),
+    _Case("cc-tracked-tree-files-not-judged",
+          _cc_whole_tree_tracked_beside_one_stale,
+          _cc_single_problem(("boundary/openapi.yaml:4", "SRS001"))),
     # R20: annotation() strips a leading run of backtick, 's or ' before testing for the opening
     # comment. cc-backtick-wrapped-identifier-pass covers the backtick; these cover the other two.
     _Case("cc-clitic-apostrophe-s-pass",
