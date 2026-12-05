@@ -1,87 +1,100 @@
 name: probe-repo-settings
 
-# Temporary: records which repository-floor fields GET /repos/{repo} returns to a workflow
-# GITHUB_TOKEN under three permission sets (WisewareOrg/wise-ci issue 87). Removed before merge.
+# Temporary: runs repo-floor/repo-floor.py from this branch against wise-ci's live rulesets and
+# settings with `contents: write`, the floor fetch alone replaced by .github main's floor plus the
+# `repository:` block of WisewareOrg/.github issue 12 (WisewareOrg/wise-ci issue 87). The `seeded`
+# case sets delete_branch_on_merge to false in that block, against live true. Removed before merge.
 on:
   pull_request:
 
 permissions: {}
 
 jobs:
-  contents-read:
-    name: contents-read
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - name: GET /repos with contents read
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          gh api "repos/$REPO" > "$RUNNER_TEMP/repo.json"
-          echo "response keys:"
-          jq -c 'keys' "$RUNNER_TEMP/repo.json"
-          echo "permissions:"
-          jq -c '.permissions' "$RUNNER_TEMP/repo.json"
-          echo "floor fields (absent = key not in response):"
-          for key in allow_squash_merge allow_merge_commit allow_rebase_merge squash_merge_commit_title squash_merge_commit_message allow_auto_merge delete_branch_on_merge security_and_analysis; do
-            jq -c --arg k "$key" 'if has($k) then {($k): .[$k]} else {($k): "<absent>"} end' "$RUNNER_TEMP/repo.json"
-          done
-
-  every-read:
-    name: every-read
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      attestations: read
-      checks: read
-      contents: read
-      deployments: read
-      discussions: read
-      issues: read
-      packages: read
-      pages: read
-      pull-requests: read
-      repository-projects: read
-      security-events: read
-      statuses: read
-    steps:
-      - name: GET /repos with every read permission
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          gh api "repos/$REPO" > "$RUNNER_TEMP/repo.json"
-          echo "response keys:"
-          jq -c 'keys' "$RUNNER_TEMP/repo.json"
-          echo "permissions:"
-          jq -c '.permissions' "$RUNNER_TEMP/repo.json"
-          echo "floor fields (absent = key not in response):"
-          for key in allow_squash_merge allow_merge_commit allow_rebase_merge squash_merge_commit_title squash_merge_commit_message allow_auto_merge delete_branch_on_merge security_and_analysis; do
-            jq -c --arg k "$key" 'if has($k) then {($k): .[$k]} else {($k): "<absent>"} end' "$RUNNER_TEMP/repo.json"
-          done
-
-  contents-write:
-    name: contents-write
+  harness:
+    name: harness-${{ matrix.case }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - case: twin-floor
+            delete_branch_on_merge: "true"
+            expected_exit: "0"
+          - case: seeded
+            delete_branch_on_merge: "false"
+            expected_exit: "1"
     steps:
-      - name: GET /repos with contents write
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          version: "0.13.12"
+          enable-cache: false
+
+      - name: repo-floor with the twin's repository block
         env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
+          GITHUB_TOKEN: ${{ github.token }}
+          DELETE_BRANCH_ON_MERGE: ${{ matrix.delete_branch_on_merge }}
+          EXPECTED_EXIT: ${{ matrix.expected_exit }}
         run: |
-          set -euo pipefail
-          gh api "repos/$REPO" > "$RUNNER_TEMP/repo.json"
-          echo "response keys:"
-          jq -c 'keys' "$RUNNER_TEMP/repo.json"
-          echo "permissions:"
-          jq -c '.permissions' "$RUNNER_TEMP/repo.json"
-          echo "floor fields (absent = key not in response):"
-          for key in allow_squash_merge allow_merge_commit allow_rebase_merge squash_merge_commit_title squash_merge_commit_message allow_auto_merge delete_branch_on_merge security_and_analysis; do
-            jq -c --arg k "$key" 'if has($k) then {($k): .[$k]} else {($k): "<absent>"} end' "$RUNNER_TEMP/repo.json"
-          done
+          cat > "$RUNNER_TEMP/harness.py" <<'PY'
+          import base64
+          import importlib.util
+          import json
+          import os
+          import sys
+
+          import yaml
+
+          spec = importlib.util.spec_from_file_location("repo_floor", "repo-floor/repo-floor.py")
+          rf = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(rf)
+
+          TWIN_REPOSITORY = yaml.safe_load("""
+          allow_squash_merge: true
+          allow_merge_commit: false
+          allow_rebase_merge: false
+          squash_merge_commit_title: PR_TITLE
+          allow_auto_merge: true
+          delete_branch_on_merge: true
+          security_and_analysis:
+            secret_scanning: { status: enabled }
+            secret_scanning_push_protection: { status: enabled }
+            dependabot_security_updates: { status: enabled }
+          """)
+          TWIN_REPOSITORY["delete_branch_on_merge"] = os.environ["DELETE_BRANCH_ON_MERGE"] == "true"
+
+          original_api_get = rf.api_get
+
+
+          def api_get(url, token):
+              status, headers, body = original_api_get(url, token)
+              if "/contents/repository-floor.yml" in url and status == 200:
+                  floor = yaml.safe_load(base64.b64decode(json.loads(body)["content"]).decode())
+                  floor["repository"] = TWIN_REPOSITORY
+                  encoded = base64.b64encode(yaml.safe_dump(floor).encode()).decode()
+                  body = json.dumps({"content": encoded})
+              return status, headers, body
+
+
+          rf.api_get = api_get
+          rf.main()
+          PY
+          set +e
+          uv run --project . --frozen --no-default-groups python "$RUNNER_TEMP/harness.py" \
+            > "$RUNNER_TEMP/out.txt" 2> "$RUNNER_TEMP/err.txt"
+          rc=$?
+          set -e
+          cat "$RUNNER_TEMP/out.txt"
+          cat "$RUNNER_TEMP/err.txt" >&2
+          echo "harness-outcome: exit=$rc expected=$EXPECTED_EXIT"
+          [ "$rc" = "$EXPECTED_EXIT" ]
+          if [ "$EXPECTED_EXIT" = 1 ]; then
+            grep -q "shortfall: repository: delete_branch_on_merge: floor False, repository True" "$RUNNER_TEMP/err.txt"
+          else
+            grep -q "not verified: repository: security_and_analysis" "$RUNNER_TEMP/err.txt"
+          fi
