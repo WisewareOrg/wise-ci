@@ -844,8 +844,8 @@ def test_floor_shape_fault_is_broken_through_the_full_pipeline(monkeypatch, caps
     assert "repo-floor: repository meets the floor" not in captured.out
 
 
-# The `repository:` floor key: validate_floor_shape accepts it only as a mapping; compare_fields
-# gains absent_not_verified for it; main() fetches GET /repos/{repo} once and compares.
+# The `repository:` floor key: a mapping of live GET /repos/{repo} fields, compared once after the
+# rulesets, with a key the live response omits reported not verified rather than a shortfall.
 
 _REPO_URL = f"{API_URL}/repos/{REPO}"
 
@@ -876,8 +876,8 @@ def test_not_verified_prints_the_line_on_stderr(capsys):
     rf.not_verified("repository", "delete_branch_on_merge")
 
     captured = capsys.readouterr()
-    assert "repo-floor: not verified: repository: delete_branch_on_merge" in captured.err
-    assert "not verified" not in captured.out
+    assert "repo-floor: not verified: repository: delete_branch_on_merge" in captured.err, captured.err
+    assert "not verified" not in captured.out, "the not-verified line belongs on stderr only"
 
 
 def test_compare_fields_absent_key_is_not_verified_when_flagged(capsys):
@@ -885,8 +885,8 @@ def test_compare_fields_absent_key_is_not_verified_when_flagged(capsys):
 
     assert ok, "an absent key under absent_not_verified is not a shortfall"
     err = capsys.readouterr().err
-    assert "repo-floor: not verified: repository: allow_auto_merge" in err
-    assert "shortfall" not in err
+    assert "repo-floor: not verified: repository: allow_auto_merge" in err, err
+    assert "shortfall" not in err, f"an absent key must not be a shortfall: {err}"
 
 
 def test_compare_fields_absent_leaf_inside_a_present_mapping_names_the_leaf_path(capsys):
@@ -895,10 +895,10 @@ def test_compare_fields_absent_leaf_inside_a_present_mapping_names_the_leaf_path
 
     ok = rf.compare_fields("repository", floor, live, absent_not_verified=True)
 
-    assert ok
+    assert ok, "an absent leaf is not a shortfall"
     err = capsys.readouterr().err
-    assert "repo-floor: not verified: repository: security_and_analysis.secret_scanning.status" in err
-    assert "shortfall" not in err
+    assert "repo-floor: not verified: repository: security_and_analysis.secret_scanning.status" in err, err
+    assert "shortfall" not in err, f"an absent leaf must not be a shortfall: {err}"
 
 
 def test_compare_fields_absent_whole_mapping_is_one_not_verified_line(capsys):
@@ -907,27 +907,28 @@ def test_compare_fields_absent_whole_mapping_is_one_not_verified_line(capsys):
 
     ok = rf.compare_fields("repository", floor, {}, absent_not_verified=True)
 
-    assert ok
+    assert ok, "an absent mapping is not a shortfall"
     err = capsys.readouterr().err
-    assert err.count("repo-floor: not verified:") == 1
-    assert "repo-floor: not verified: repository: security_and_analysis\n" in err
+    assert err.count("repo-floor: not verified:") == 1, f"expected one line for the whole mapping: {err}"
+    assert "repo-floor: not verified: repository: security_and_analysis\n" in err, err
 
 
 def test_compare_fields_absent_key_with_a_null_floor_value_is_not_verified(capsys):
     ok = rf.compare_fields("repository", {"custom_property": None}, {}, absent_not_verified=True)
 
-    assert ok
+    assert ok, "an absent key is not a shortfall whatever the floor value"
     assert "repo-floor: not verified: repository: custom_property" in capsys.readouterr().err
 
 
 def test_compare_fields_present_mismatch_is_still_a_shortfall_when_flagged(capsys):
-    ok = rf.compare_fields("repository", {"allow_auto_merge": True}, {"allow_auto_merge": False},
-                           absent_not_verified=True)
+    """A mismatch and an absent key in one comparison report both, and the result is a shortfall."""
+    ok = rf.compare_fields("repository", {"allow_auto_merge": True, "delete_branch_on_merge": True},
+                           {"allow_auto_merge": False}, absent_not_verified=True)
 
-    assert not ok
+    assert not ok, "a present mismatch is a shortfall even beside an absent key"
     err = capsys.readouterr().err
-    assert "repo-floor: shortfall: repository: allow_auto_merge: floor True, repository False" in err
-    assert "not verified" not in err
+    assert "repo-floor: shortfall: repository: allow_auto_merge: floor True, repository False" in err, err
+    assert "repo-floor: not verified: repository: delete_branch_on_merge" in err, err
 
 
 def test_compare_fields_present_null_against_a_non_null_floor_is_a_shortfall_when_flagged(capsys):
@@ -935,21 +936,19 @@ def test_compare_fields_present_null_against_a_non_null_floor_is_a_shortfall_whe
     ok = rf.compare_fields("repository", {"allow_auto_merge": True}, {"allow_auto_merge": None},
                            absent_not_verified=True)
 
-    assert not ok
+    assert not ok, "a live null is a value, so it is a shortfall"
     err = capsys.readouterr().err
-    assert "repo-floor: shortfall: repository: allow_auto_merge: floor True, repository None" in err
-    assert "not verified" not in err
+    assert "repo-floor: shortfall: repository: allow_auto_merge: floor True, repository None" in err, err
+    assert "not verified" not in err, f"a present null must not be reported as absent: {err}"
 
 
 def test_compare_fields_floor_mapping_against_a_live_non_mapping_is_a_shortfall_when_flagged(capsys):
     ok = rf.compare_fields("repository", {"security_and_analysis": {"a": 1}}, {"security_and_analysis": 5},
                            absent_not_verified=True)
 
-    assert not ok
-    assert (
-        "repo-floor: shortfall: repository: security_and_analysis: floor {'a': 1}, repository 5"
-        in capsys.readouterr().err
-    )
+    assert not ok, "a live non-mapping against a floor mapping is a shortfall"
+    err = capsys.readouterr().err
+    assert "repo-floor: shortfall: repository: security_and_analysis: floor {'a': 1}, repository 5" in err, err
 
 
 def _settings_fake(repository_floor, repository_reply):
@@ -977,9 +976,9 @@ def test_repository_settings_matching_the_floor_pass(monkeypatch, capsys):
     _expect_pass(monkeypatch, fake)
 
     captured = capsys.readouterr()
-    assert "repo-floor: repository meets the floor" in captured.out
-    assert "shortfall" not in captured.err
-    assert "not verified: repository" not in captured.err
+    assert "repo-floor: repository meets the floor" in captured.out, captured.out
+    assert "shortfall" not in captured.err, captured.err
+    assert "not verified: repository" not in captured.err, captured.err
     settings_calls = [i for i, url in enumerate(fake.calls) if url == _REPO_URL]
     assert len(settings_calls) == 1, f"expected exactly one GET {_REPO_URL}, saw calls {fake.calls}"
     detail_call = next(i for i, url in enumerate(fake.calls) if re.search(r"/rulesets/1001$", url))
@@ -987,14 +986,21 @@ def test_repository_settings_matching_the_floor_pass(monkeypatch, capsys):
 
 
 def test_repository_setting_shortfall_fails_the_run(monkeypatch, capsys):
-    fake = _settings_fake({"delete_branch_on_merge": True}, _repository_body(delete_branch_on_merge=False))
+    fake = _settings_fake(
+        {"delete_branch_on_merge": True, "allow_auto_merge": True},
+        _repository_body(delete_branch_on_merge=False),
+    )
 
     code = _expect_fail(monkeypatch, fake)
 
-    assert code == 1
+    assert code == 1, "a settings shortfall exits 1"
     captured = capsys.readouterr()
-    assert "repo-floor: shortfall: repository: delete_branch_on_merge: floor True, repository False" in captured.err
-    assert "repo-floor: repository meets the floor" not in captured.out
+    assert (
+        "repo-floor: shortfall: repository: delete_branch_on_merge: floor True, repository False"
+        in captured.err
+    ), captured.err
+    assert "repo-floor: not verified: repository: allow_auto_merge" in captured.err, captured.err
+    assert "repo-floor: repository meets the floor" not in captured.out, captured.out
 
 
 def test_repository_nested_shortfall_names_the_full_key_path(monkeypatch, capsys):
@@ -1005,22 +1011,12 @@ def test_repository_nested_shortfall_names_the_full_key_path(monkeypatch, capsys
 
     code = _expect_fail(monkeypatch, fake)
 
-    assert code == 1
+    assert code == 1, "a nested settings shortfall exits 1"
+    err = capsys.readouterr().err
     assert (
         "repo-floor: shortfall: repository: security_and_analysis.secret_scanning.status: "
         "floor enabled, repository disabled"
-    ) in capsys.readouterr().err
-
-
-def test_repository_live_null_against_a_non_null_floor_is_a_shortfall(monkeypatch, capsys):
-    fake = _settings_fake({"allow_auto_merge": True}, _repository_body(allow_auto_merge=None))
-
-    code = _expect_fail(monkeypatch, fake)
-
-    assert code == 1
-    captured = capsys.readouterr().err
-    assert "repo-floor: shortfall: repository: allow_auto_merge: floor True, repository None" in captured
-    assert "not verified: repository" not in captured
+    ) in err, err
 
 
 def test_floor_without_a_repository_key_makes_no_settings_fetch(monkeypatch, capsys):
@@ -1030,7 +1026,7 @@ def test_floor_without_a_repository_key_makes_no_settings_fetch(monkeypatch, cap
     _expect_pass(monkeypatch, fake)
 
     assert "repo-floor: repository meets the floor" in capsys.readouterr().out
-    assert _REPO_URL not in fake.calls
+    assert _REPO_URL not in fake.calls, f"no settings fetch expected, saw {fake.calls}"
 
 
 def test_floor_with_an_empty_repository_mapping_makes_no_settings_fetch(monkeypatch, capsys):
@@ -1039,19 +1035,23 @@ def test_floor_with_an_empty_repository_mapping_makes_no_settings_fetch(monkeypa
     _expect_pass(monkeypatch, fake)
 
     assert "repo-floor: repository meets the floor" in capsys.readouterr().out
-    assert _REPO_URL not in fake.calls
+    assert _REPO_URL not in fake.calls, f"no settings fetch expected, saw {fake.calls}"
 
 
-def test_floor_repository_key_not_a_mapping_is_broken_through_the_full_pipeline(monkeypatch, capsys):
+@pytest.mark.parametrize("repository", ["[a]", ""], ids=["list", "null"])
+def test_floor_repository_key_not_a_mapping_is_broken_through_the_full_pipeline(monkeypatch, capsys, repository):
     fake = FakeAPI()
-    fake.floor = (200, _headers(), _contents_body("rulesets:\n  - name: x\n    rules: []\nrepository: [a]\n"))
+    fake.floor = (
+        200, _headers(),
+        _contents_body(f"rulesets:\n  - name: x\n    rules: []\nrepository: {repository}\n"),
+    )
 
     code = _expect_fail(monkeypatch, fake)
 
-    assert code == 1
+    assert code == 1, "a non-mapping repository key breaks the run"
     captured = capsys.readouterr()
-    assert "repo-floor: broken:" in captured.err
-    assert "repo-floor: repository meets the floor" not in captured.out
+    assert "repo-floor: broken: floor's repository is not a mapping" in captured.err, captured.err
+    assert "repo-floor: repository meets the floor" not in captured.out, captured.out
 
 
 def test_repository_key_absent_live_is_not_verified_and_the_run_passes(monkeypatch, capsys):
@@ -1061,9 +1061,9 @@ def test_repository_key_absent_live_is_not_verified_and_the_run_passes(monkeypat
     _expect_pass(monkeypatch, fake)
 
     captured = capsys.readouterr()
-    assert "repo-floor: not verified: repository: allow_auto_merge" in captured.err
-    assert "shortfall" not in captured.err
-    assert "repo-floor: repository meets the floor" in captured.out
+    assert "repo-floor: not verified: repository: allow_auto_merge" in captured.err, captured.err
+    assert "shortfall" not in captured.err, captured.err
+    assert "repo-floor: repository meets the floor" in captured.out, captured.out
 
 
 @pytest.mark.parametrize("status", [403, 404, 500])
@@ -1072,11 +1072,11 @@ def test_repository_settings_fetch_http_error_is_broken(monkeypatch, capsys, sta
 
     code = _expect_fail(monkeypatch, fake)
 
-    assert code == 1
+    assert code == 1, f"a {status} on the settings fetch is broken"
     captured = capsys.readouterr()
-    assert f"repo-floor: broken: repository fetch returned {status} for {_REPO_URL}" in captured.err
-    assert "shortfall" not in captured.err
-    assert "repo-floor: repository meets the floor" not in captured.out
+    assert f"repo-floor: broken: repository fetch returned {status} for {_REPO_URL}" in captured.err, captured.err
+    assert "shortfall" not in captured.err, captured.err
+    assert "repo-floor: repository meets the floor" not in captured.out, captured.out
 
 
 def test_repository_settings_non_json_body_is_broken(monkeypatch, capsys):
@@ -1084,11 +1084,11 @@ def test_repository_settings_non_json_body_is_broken(monkeypatch, capsys):
 
     code = _expect_fail(monkeypatch, fake)
 
-    assert code == 1
+    assert code == 1, "an undecodable settings body is broken"
     captured = capsys.readouterr()
-    assert "repo-floor: broken: repository response could not be decoded:" in captured.err
-    assert "shortfall" not in captured.err
-    assert "repo-floor: repository meets the floor" not in captured.out
+    assert "repo-floor: broken: repository response could not be decoded:" in captured.err, captured.err
+    assert "shortfall" not in captured.err, captured.err
+    assert "repo-floor: repository meets the floor" not in captured.out, captured.out
 
 
 # Floor ref selection: WisewareOrg/.github's own pull_request reads the PR head, every other case
