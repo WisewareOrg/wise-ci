@@ -56,8 +56,7 @@ stage failed. The model stage's steps run in this order and stop at the first fa
 
 The last step fails a stale or hand-edited artifact, an orphan, an uncommitted artifact and a stale
 spliced document: each is a difference between the worktree and `HEAD`. Running `check-arch`
-locally rewrites `generated/` and the spliced document in the worktree, as WiseKiosk's
-`just check-arch` recipe does; commit what it wrote. The repository must be a git checkout with a commit.
+locally rewrites `generated/` and the spliced document in the worktree; commit what it wrote. The repository must be a git checkout with a commit.
 
 **Which stream.** LikeC4's diagnostics are LikeC4's own. Every line `check-arch` itself prints
 carries the prefix `check-arch:`; its failure lines go to stderr and its success lines to stdout.
@@ -105,32 +104,22 @@ On success the stage prints two lines: the tag applications, the subjects they s
 identifiers they name, then the population size against the tree's, with the proposed, retired and
 verification counts outside it.
 
-## Decided by default
+## Decisions
 
 - **One check, not two.** The model half and the trace half are stages of one command,
   `check-arch`, with one action.
 - **No path inputs.** The paths (`docs/architecture/model`, `docs/architecture/generated`,
   `docs/ARCHITECTURE.md`, `docs/requirements`) are built in.
-- **Consumed in the format of WisewareOrg/wise-ci issue 73, "Document the consumption format and
-  package every check that has a local form".** The marker pairs and the `generated/` layout are the ones
-  WiseKiosk carries.
-
-## Decisions
-
 - **`likec4 codegen webcomponent` is not run.** Its output is gitignored and never gated; reach it
   through the passthrough.
 - **No separate regenerate command.** The `check-arch` run is the regeneration.
-- **Every line `check-arch` prints carries the prefix `check-arch:`**, in place of the
-  `splice-arch-diagrams:` WiseKiosk's `scripts/splice-arch-diagrams.py` printed.
-- **The `arch-install` arm is dropped.** WiseKiosk's script told the caller to run `just arch-install` when
-  LikeC4 was absent; the runner's first-use install replaces it.
-- **An item with no `status` key fails.** It reads as `unset`, which is outside the vocabulary, where
-  Doorstop applied `attributes.defaults` and read it as `proposed`. A non-bool `active` fails at
-  load, where Doorstop coerced it. An absent `active` means active (Doorstop's format default) and an
+- **Every line `check-arch` prints carries the prefix `check-arch:`.**
+- **The runner installs LikeC4 on first use**, so no separate install step exists.
+- **An item with no `status` key fails.** It reads as `unset`, which is outside the vocabulary. A
+  non-bool `active` fails at load. An absent `active` means active (Doorstop's format default) and an
   absent `header` reads as empty. `.doorstop.yml` is not read.
-- **The "tier neither obliging nor verification" arm is removed.** With `sys`, `srs` and `tst`
-  built in, no fourth tier is read, so no input reaches the arm.
-- **The recorded gaps move unchanged** (see Gaps), and are not fixed here.
+- **No fourth tier is read.** With `sys`, `srs` and `tst` built in, no tier is neither obliging nor
+  verification, so the stage has no arm for one.
 
 ## Run locally
 

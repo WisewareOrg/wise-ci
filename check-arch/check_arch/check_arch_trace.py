@@ -1,14 +1,6 @@
 """The trace stage: the architecture model and the requirements tree name each other completely.
 
-The README's § The trace half states the rules. Tags to tree: every requirement identifier tagged in
-the model resolves to an accepted, active item. Tree to tags: every accepted, active item in an
-obliging tier (`SYS`, `SRS`) is tagged somewhere in the model; `TST` is outside the population.
-
-A tag counts on four subject kinds: the logical model's elements and relationships, and the
-deployment model's, which the export keeps separate. A tag on a view is not read.
-
-Only the three built-in tier directories are read, so there is no arm for a tier that is neither
-obliging nor verification.
+The README's § The trace half states the rules.
 """
 
 import json
