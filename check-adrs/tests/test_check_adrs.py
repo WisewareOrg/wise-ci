@@ -116,17 +116,30 @@ BASE_FILES: dict[str, str] = {
     ),
 }
 
-STAGES = ("check_adr_index", "check_adr_revs")
+STAGES = ("check_adr_index", "check_adr_revs", "check_adr_release")
+# The stages that have run when check_adr_revs crashes: the release stage never starts.
+STAGES_BEFORE_REVS_CRASH = ("check_adr_index", "check_adr_revs")
 
 INDEX_FAILED = "check-adr-index: the decisions directory and its index disagree"
 INDEX_PASSED = "and its index agree:"
 REVS_FAILED_HEADER = "problem(s):"
 REVS_PASSED = "every one pinning the current rev"
+RELEASE_FAILED_HEADER = "check_adr_release:"
+RELEASE_PASSED = "ADR(s) read from the default branch; every ADR at most one rev past its release"
 
-_FAIL_HEADER = {"check_adr_index": INDEX_FAILED, "check_adr_revs": REVS_FAILED_HEADER}
-_PASSED = {"check_adr_index": INDEX_PASSED, "check_adr_revs": REVS_PASSED}
+_FAIL_HEADER = {
+    "check_adr_index": INDEX_FAILED,
+    "check_adr_revs": REVS_FAILED_HEADER,
+    "check_adr_release": RELEASE_FAILED_HEADER,
+}
+_PASSED = {
+    "check_adr_index": INDEX_PASSED,
+    "check_adr_revs": REVS_PASSED,
+    "check_adr_release": RELEASE_PASSED,
+}
 
-_ISOLATION = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
+# LC_ALL=C: the fail-closed tests assert that git's own reason reaches stderr, and git translates it.
+_ISOLATION = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "LC_ALL": "C"}
 _IDENTITY = {
     "GIT_AUTHOR_NAME": "check-adrs tests",
     "GIT_AUTHOR_EMAIL": "check-adrs-tests@wise-ci.invalid",
@@ -154,16 +167,51 @@ def _write(repo: Path, files: dict[str, str]) -> None:
         target.write_text(content, encoding="utf-8")
 
 
+def _commit(repo: Path, files: dict[str, str], message: str = "fixture") -> None:
+    _write(repo, files)
+    add = _git(repo, "add", "-A")
+    assert add.returncode == 0, add.stderr
+    commit = _git(repo, "-c", "commit.gpgsign=false", "commit", "-q", "-m", message)
+    assert commit.returncode == 0, commit.stderr
+
+
+def _bare_origin(tmp_path: Path, branch: str = "main") -> Path:
+    origin = tmp_path / "origin.git"
+    init = subprocess.run(
+        ["git", "init", "-q", "--bare", "-b", branch, str(origin)], env=_env(), capture_output=True, text=True
+    )
+    assert init.returncode == 0, init.stderr
+    return origin
+
+
+def _url(path: Path) -> str:
+    return f"file://{path}"
+
+
+def _git_ok(cwd: Path, *args: str) -> str:
+    result = _git(cwd, *args)
+    assert result.returncode == 0, result.stderr
+    return result.stdout.strip()
+
+
 def _build(
     tmp_path: Path,
     overrides: dict[str, str | None] | None = None,
     untracked: dict[str, str] | None = None,
     extra: Callable[[Path], None] | None = None,
+    default: dict[str, str | None] | None = None,
+    origin: str = "reachable",
 ) -> Path:
     """BASE_FILES overlaid with `overrides` (a None value drops that base file), committed into a
     fresh git repository. `extra` runs after writing the overlay but before `git add`, for a
     fixture Path operations (a directory, a symlink, raw bytes) can't express as text content.
-    `untracked` is written after the commit, so it stays untracked."""
+    `untracked` is written after the commit, so it stays untracked.
+
+    The repository's `origin` is a bare repository at tmp_path/origin.git, reached by a file://
+    URL. Its default branch carries the fixture's committed tree, unless `default` is given: then it
+    carries BASE_FILES overlaid with `default`, and the fixture's tree is committed on top of it.
+    `origin` is "reachable" (the above), "none" (no remote at all) or "unreachable" (an `origin`
+    whose URL names no repository)."""
     repo = tmp_path / "repo"
     init = subprocess.run(
         ["git", "init", "-q", "-b", "main", str(repo)], env=_env(), capture_output=True, text=True
@@ -171,6 +219,22 @@ def _build(
     assert init.returncode == 0, init.stderr
     files = {**BASE_FILES, **(overrides or {})}
     committed = {path: content for path, content in files.items() if content is not None}
+
+    if origin == "reachable":
+        bare = _bare_origin(tmp_path)
+        _git_ok(repo, "remote", "add", "origin", _url(bare))
+    elif origin == "unreachable":
+        _git_ok(repo, "remote", "add", "origin", _url(tmp_path / "no-such.git"))
+    else:
+        assert origin == "none"
+
+    if default is not None:
+        assert origin == "reachable"
+        default_files = {**BASE_FILES, **default}
+        _commit(repo, {path: c for path, c in default_files.items() if c is not None}, "default branch")
+        _git_ok(repo, "push", "-q", "-u", "origin", "main")
+        _git_ok(repo, "rm", "-rfq", ".")
+
     _write(repo, committed)
     if extra:
         extra(repo)
@@ -178,6 +242,8 @@ def _build(
     assert add.returncode == 0, add.stderr
     commit = _git(repo, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "fixture")
     assert commit.returncode == 0, commit.stderr
+    if origin == "reachable" and default is None:
+        _git_ok(repo, "push", "-q", "-u", "origin", "main")
     if untracked:
         _write(repo, untracked)
     return repo
@@ -191,11 +257,12 @@ def _fixture(
     overrides: dict[str, str | None] | None = None,
     untracked: dict[str, str] | None = None,
     extra: Callable[[Path], None] | None = None,
+    default: dict[str, str | None] | None = None,
 ) -> Callable[[Path], Path]:
     """The check-reqs `_seed` pattern, over `_build` rather than `minimal_tree.build`."""
 
     def build(tmp_path: Path) -> Path:
-        return _build(tmp_path, overrides, untracked, extra)
+        return _build(tmp_path, overrides, untracked, extra, default)
 
     return build
 
@@ -235,6 +302,76 @@ def _must_pass(result: subprocess.CompletedProcess) -> None:
     for marker in _PASSED.values():
         assert marker in result.stdout
     _no_traceback(result)
+
+
+def _adr_0002_at(rev: int) -> dict[str, str | None]:
+    """The overrides that move the second fixture ADR to `rev` with everything check_adr_revs ties to it moved
+    along: the changelog, the index row, the pinned citation."""
+    return {
+        f"docs/decisions/{FILE_0002}": _adr_text("0002", rev=rev),
+        "docs/decisions/README.md": _index(_row("0001", 1, FILE_0001), _row("0002", rev, FILE_0002)),
+        "CITATIONS.md": (
+            f"Prose citation: {_cite('0001', 1)}.\n\n"
+            f"Link citation: {_link('0002', rev, f'docs/decisions/{FILE_0002}')}.\n"
+        ),
+    }
+
+
+def _with_adr(number: str, filename: str, rev: int = 1) -> dict[str, str | None]:
+    """BASE_FILES' two ADRs plus a third `number`, indexed, at `rev`."""
+    return {
+        f"docs/decisions/{filename}": _adr_text(number, rev=rev),
+        "docs/decisions/README.md": _index(
+            _row("0001", 1, FILE_0001), _row("0002", 1, FILE_0002), _row(number, rev, filename)
+        ),
+    }
+
+
+def _read(n: int) -> str:
+    return f"{n} {RELEASE_PASSED}"
+
+
+def _passes_reading(n: int) -> Callable:
+    def check(result: subprocess.CompletedProcess) -> None:
+        _must_pass(result)
+        assert _read(n) in result.stdout, f"expected the success line to count {n} ADR(s); stdout:\n{result.stdout}"
+
+    return check
+
+
+def _too_far(path: str, rev: int, default_rev: int) -> str:
+    return f"\n  {path} is at rev {rev}, but the default branch is at rev {default_rev}"
+
+
+def _unreleased(path: str, rev: int) -> str:
+    return f"\n  {path} is at rev {rev}, but no rev of it is readable on the default branch"
+
+
+def _release_fails(*problems: str) -> Callable:
+    """Only the release stage fails, with exactly these indented lines under its count header."""
+    at_release = _must_fail_at(
+        "check_adr_release", has=(f"{RELEASE_FAILED_HEADER} {len(problems)} problem(s):", *problems)
+    )
+
+    def check(result: subprocess.CompletedProcess) -> None:
+        at_release(result)
+        assert INDEX_PASSED in result.stdout, f"the index stage's verdict is missing; stdout:\n{result.stdout}"
+        assert REVS_PASSED in result.stdout, f"the revs stage's verdict is missing; stdout:\n{result.stdout}"
+        assert "absent" not in result.stderr, f"an unreadable default-branch rev is not 'absent'; stderr:\n{result.stderr}"
+
+    return check
+
+
+def _revs_fails_and_release_is_silent(revs_problem: str) -> Callable:
+    """The working-tree ADR the revs stage reports is one this stage leaves unjudged."""
+    at_revs = _must_fail_at("check_adr_revs", has=revs_problem)
+
+    def check(result: subprocess.CompletedProcess) -> None:
+        at_revs(result)
+        assert RELEASE_FAILED_HEADER not in result.stderr, f"the release stage judged an ADR the revs stage owns; stderr:\n{result.stderr}"
+        assert _read(2) in result.stdout, f"expected the release stage to read 2 default-branch ADRs; stdout:\n{result.stdout}"
+
+    return check
 
 
 @dataclass(frozen=True)
@@ -793,6 +930,93 @@ CASES: list[_Case] = [
         _fixture({"docs/requirements/srs/SRS001.yml": f"rationale: cites {_cite('0009', 1)}, which does not exist\n"}),
         _must_fail_at("check_adr_revs", has=f"cites {ADR} 0009, which is not an {ADR}"),
     ),
+    # check_adr_release
+    _Case(
+        "an-adr-one-rev-past-its-release",
+        _fixture(_adr_0002_at(2), default={}),
+        _passes_reading(2),
+    ),
+    _Case(
+        "a-new-adr-at-rev-1",
+        _fixture(_with_adr("0003", "0003-gamma.md"), default={}),
+        _passes_reading(2),
+    ),
+    _Case(
+        "a-default-branch-with-no-decisions-directory",
+        _fixture(
+            default={
+                "docs/decisions/README.md": None,
+                "docs/decisions/TEMPLATE.md": None,
+                f"docs/decisions/{FILE_0001}": None,
+                f"docs/decisions/{FILE_0002}": None,
+            }
+        ),
+        _passes_reading(0),
+    ),
+    _Case(
+        "a-new-adr-at-rev-2",
+        _fixture(_with_adr("0003", "0003-gamma.md", rev=2), default={}),
+        _release_fails(_unreleased("docs/decisions/0003-gamma.md", 2)),
+    ),
+    _Case(
+        "an-adr-two-revs-past-its-release",
+        _fixture(_adr_0002_at(3), default={}),
+        _release_fails(_too_far(f"docs/decisions/{FILE_0002}", 3, 1)),
+    ),
+    _Case(
+        "a-default-branch-adr-with-no-head-rev-counts-as-no-rev",
+        _fixture(_adr_0002_at(2), default={f"docs/decisions/{FILE_0002}": _adr_text("0002", no_rev_line=True)}),
+        _release_fails(_unreleased(f"docs/decisions/{FILE_0002}", 2)),
+    ),
+    _Case(
+        "a-default-branch-adr-with-two-head-revs-counts-as-no-rev",
+        _fixture(
+            _adr_0002_at(2),
+            default={f"docs/decisions/{FILE_0002}": _adr_text("0002") + "\n**Rev:** 1\n"},
+        ),
+        _release_fails(_unreleased(f"docs/decisions/{FILE_0002}", 2)),
+    ),
+    _Case(
+        "a-default-branch-directory-named-like-an-adr-counts-as-no-rev",
+        _fixture(
+            _adr_0002_at(2),
+            default={f"docs/decisions/{FILE_0002}": None, f"docs/decisions/{FILE_0002}/inner.txt": "x\n"},
+        ),
+        _release_fails(_unreleased(f"docs/decisions/{FILE_0002}", 2)),
+    ),
+    _Case(
+        "a-default-branch-file-not-named-like-an-adr-is-not-read",
+        _fixture(_adr_0002_at(2), default={"docs/decisions/NOTES.md": "**Rev:** 9\n"}),
+        _passes_reading(2),
+    ),
+    _Case(
+        "two-default-branch-files-carrying-one-number-count-as-no-rev",
+        _fixture(_adr_0002_at(2), default={"docs/decisions/0002-dup.md": _adr_text("0002")}),
+        _release_fails(_unreleased(f"docs/decisions/{FILE_0002}", 2)),
+    ),
+    _Case(
+        "a-working-tree-adr-with-no-head-rev-is-left-to-the-revs-stage",
+        _fixture({f"docs/decisions/{FILE_0001}": _adr_text("0001", no_rev_line=True)}, default={}),
+        _revs_fails_and_release_is_silent("declares 0 `**Rev:** N` lines, expected 1"),
+    ),
+    _Case(
+        # Rev 3 against a default branch at rev 1: judged, it would fail this stage.
+        "two-working-tree-files-carrying-one-number-are-left-to-the-revs-stage",
+        _fixture({"docs/decisions/0001-dup.md": _adr_text("0001", rev=3)}, default={}),
+        _revs_fails_and_release_is_silent("both carry number 0001"),
+    ),
+    _Case(
+        # 0003-b.md at rev 3 against a default branch with no 0003: judged alone, it would fail this stage.
+        "two-working-tree-files-carrying-one-number-one-without-a-rev-are-left-to-the-revs-stage",
+        _fixture(
+            {
+                "docs/decisions/0003-a.md": _adr_text("0003", no_rev_line=True),
+                "docs/decisions/0003-b.md": _adr_text("0003", rev=3),
+            },
+            default={},
+        ),
+        _revs_fails_and_release_is_silent("0003-a.md declares 0"),
+    ),
 ]
 
 
@@ -998,8 +1222,9 @@ def test_outside_a_repository_fails(tmp_path: Path) -> None:
     result = subprocess.run([str(SCRIPT)], cwd=repo, env=env, capture_output=True, text=True)
 
     assert INDEX_PASSED in result.stdout
-    for s in STAGES:
+    for s in STAGES_BEFORE_REVS_CRASH:
         assert _stage_header(s) in result.stdout
+    assert _stage_header("check_adr_release") not in result.stdout
     assert result.returncode != 0
     assert "Traceback" in result.stderr
     assert "CalledProcessError" in result.stderr
@@ -1124,3 +1349,135 @@ def test_independent_failures_in_both_stages_are_both_reported_in_one_run(tmp_pa
     assert "docs/decisions/README.md row 0003 names no ADR file" in result.stderr
     assert f"cites {ADR} 0001 without a rev" in result.stderr
     _no_traceback(result)
+
+
+def test_the_default_branch_is_the_remotes_head_not_main_and_not_the_branchs_upstream(tmp_path: Path) -> None:
+    """The remote's default branch is `trunk` (rev 1). The checked-out branch's upstream is another
+    remote branch holding rev 2, and the tree is at rev 3. Judged against the upstream the tree is
+    one rev past its release and passes; judged against the default branch it is two past."""
+    origin = _bare_origin(tmp_path, "trunk")
+    repo = tmp_path / "repo"
+    init = subprocess.run(
+        ["git", "init", "-q", "-b", "main", str(repo)], env=_env(), capture_output=True, text=True
+    )
+    assert init.returncode == 0, init.stderr
+    _git_ok(repo, "remote", "add", "origin", _url(origin))
+    _commit(repo, {path: c for path, c in BASE_FILES.items() if c is not None})
+    _git_ok(repo, "push", "-q", "origin", "main:trunk")
+    _git_ok(repo, "checkout", "-q", "-b", "integration")
+    _commit(repo, {k: v for k, v in _adr_0002_at(2).items() if v is not None})
+    _git_ok(repo, "push", "-q", "origin", "integration")
+    _git_ok(repo, "checkout", "-q", "-b", "feature")
+    _git_ok(repo, "branch", "-q", "-u", "origin/integration")
+    _commit(repo, {k: v for k, v in _adr_0002_at(3).items() if v is not None})
+    assert (
+        _git_ok(repo, "rev-parse", "--abbrev-ref", "@{upstream}") == "origin/integration"
+    ), "the fixture's upstream must be a branch other than the default branch"
+
+    result = _run_check(repo)
+
+    _release_fails(_too_far(f"docs/decisions/{FILE_0002}", 3, 1))(result)
+
+
+def _assert_fails_closed_before_the_release_verdict(result: subprocess.CompletedProcess) -> None:
+    assert result.returncode != 0, "a run that cannot read the default branch must exit non-zero"
+    for s in STAGES:
+        assert _stage_header(s) in result.stdout, f"stage header for {s} is missing; stdout:\n{result.stdout}"
+    assert INDEX_PASSED in result.stdout, f"the index stage's verdict is missing; stdout:\n{result.stdout}"
+    assert REVS_PASSED in result.stdout, f"the revs stage's verdict is missing; stdout:\n{result.stdout}"
+    assert RELEASE_PASSED not in result.stdout, f"the release stage passed unread; stdout:\n{result.stdout}"
+    assert result.stdout.index(_stage_header("check_adr_revs")) < result.stdout.index(
+        _stage_header("check_adr_release")
+    ), f"the revs stage must print before the release stage starts; stdout:\n{result.stdout}"
+    assert "CalledProcessError" in result.stderr, f"the failure must surface as a traceback; stderr:\n{result.stderr}"
+
+
+def test_no_origin_remote_fails_the_run(tmp_path: Path) -> None:
+    repo = _build(tmp_path, origin="none")
+
+    result = _run_check(repo)
+
+    _assert_fails_closed_before_the_release_verdict(result)
+    assert "'origin' does not appear to be a git repository" in result.stderr, f"git's own reason must reach stderr; stderr:\n{result.stderr}"
+
+
+def test_an_origin_that_cannot_be_fetched_fails_the_run(tmp_path: Path) -> None:
+    repo = _build(tmp_path, origin="unreachable")
+
+    result = _run_check(repo)
+
+    _assert_fails_closed_before_the_release_verdict(result)
+    assert "does not appear to be a git repository" in result.stderr, f"git's own reason must reach stderr; stderr:\n{result.stderr}"
+    assert "no-such.git" in result.stderr, f"the unreachable URL must be named in stderr; stderr:\n{result.stderr}"
+
+
+def _commits_on_origin(repo: Path, count: int) -> None:
+    for i in range(count):
+        _git_ok(repo, "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", f"further {i}")
+    _git_ok(repo, "push", "-q", "origin", "main")
+
+
+def test_a_full_clone_keeps_its_history(tmp_path: Path) -> None:
+    source = _build(tmp_path)
+    _commits_on_origin(source, 2)
+    clone = tmp_path / "clone"
+    _git_ok(tmp_path, "clone", "-q", _url(tmp_path / "origin.git"), str(clone))
+    before = _git_ok(clone, "rev-list", "--count", "HEAD")
+    assert before == "3", f"the fixture clone should hold 3 commits, got {before}"
+    assert _git_ok(clone, "rev-parse", "--is-shallow-repository") == "false", "the fixture clone must start full"
+
+    result = _run_check(clone)
+
+    _passes_reading(2)(result)
+    assert _git_ok(clone, "rev-parse", "--is-shallow-repository") == "false", "the check must not shallow a full clone"
+    assert _git_ok(clone, "rev-list", "--count", "HEAD") == before, "the check must not change the clone's history"
+    assert _git_ok(clone, "rev-list", "--count", "FETCH_HEAD") == before, "a full clone's fetch must keep full history"
+
+
+def test_a_depth_five_clone_ahead_of_the_default_branch_keeps_its_history(tmp_path: Path) -> None:
+    source = _build(tmp_path)
+    _commits_on_origin(source, 9)
+    _git_ok(source, "switch", "-q", "-c", "feature")
+    for i in range(3):
+        _git_ok(source, "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", f"ahead {i}")
+    _git_ok(source, "push", "-q", "origin", "feature")
+    clone = tmp_path / "clone"
+    _git_ok(
+        tmp_path, "clone", "-q", "--depth", "5", "--branch", "feature", _url(tmp_path / "origin.git"), str(clone)
+    )
+    count_before = _git_ok(clone, "rev-list", "--count", "HEAD")
+    shallow_before = (clone / ".git" / "shallow").read_text(encoding="utf-8")
+    assert count_before == "5", f"the fixture clone should hold 5 commits, got {count_before}"
+    assert _git_ok(clone, "rev-parse", "--abbrev-ref", "HEAD") == "feature", "the fixture clone must sit on the branch"
+
+    result = _run_check(clone)
+
+    _no_traceback(result)
+    assert result.returncode == 0, f"the check must run to a verdict on the clone; stderr:\n{result.stderr}"
+    assert _git_ok(clone, "rev-list", "--count", "HEAD") == count_before, "the check must not cut or deepen the clone's history"
+    assert (clone / ".git" / "shallow").read_text(encoding="utf-8") == shallow_before, "the check must not change the shallow boundary"
+
+
+def test_the_success_line_counts_the_default_branchs_adrs_not_the_trees(tmp_path: Path) -> None:
+    """The default branch carries three ADRs; the tree carries a fourth, new at rev 1."""
+    three = {
+        "docs/decisions/0003-gamma.md": _adr_text("0003"),
+        "docs/decisions/README.md": _index(
+            _row("0001", 1, FILE_0001), _row("0002", 1, FILE_0002), _row("0003", 1, "0003-gamma.md")
+        ),
+    }
+    four = {
+        **three,
+        "docs/decisions/0004-delta.md": _adr_text("0004"),
+        "docs/decisions/README.md": _index(
+            _row("0001", 1, FILE_0001),
+            _row("0002", 1, FILE_0002),
+            _row("0003", 1, "0003-gamma.md"),
+            _row("0004", 1, "0004-delta.md"),
+        ),
+    }
+    repo = _build(tmp_path, four, default=three)
+
+    result = _run_check(repo)
+
+    _passes_reading(3)(result)
