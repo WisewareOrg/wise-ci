@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Enforces PROCESS.md's PROC-011; see repo-floor/README.md.
+"""Enforces PROCESS.md's PROC-011 and PROC-020; see repo-floor/README.md.
 
 Dependencies: PyYAML.
 """
@@ -20,6 +20,9 @@ FLOOR_OWNER_REPO = "WisewareOrg/.github"
 FLOOR_PATH = "repository-floor.yml"
 
 LINK_NEXT_RE = re.compile(r'<([^>]+)>\s*;\s*rel="next"')
+
+CONTRIBUTING_DIRS = ("", "docs", ".github")
+CONTRIBUTING_RE = re.compile(r"contributing(\..*)?", re.IGNORECASE)
 
 # Stands in for a key absent from the live side, so it never equals a floor null
 # (repo-floor/README.md).
@@ -253,6 +256,41 @@ def compare_ruleset(name: str, floor_entry: dict, live: dict):
     return ok
 
 
+def own_contributing_guides(api_url: str, repo: str, token: str | None, ref: str | None):
+    """List the contributing guides a repository carries of its own (PROC-020).
+
+    Args:
+        api_url: The GitHub REST base URL.
+        repo: The repository, as owner/name.
+        token: The bearer token; an empty token sends no `Authorization` header.
+        ref: The commit to read, or None for the default branch.
+
+    Returns:
+        The path of each file named `CONTRIBUTING`, any extension and letter case, at the root or in `docs/` or
+        `.github/`.
+    """
+    found = []
+    for directory in CONTRIBUTING_DIRS:
+        url = f"{api_url}/repos/{repo}/contents/{directory}"
+        if ref:
+            url += f"?ref={ref}"
+        status, _headers, body = api_get(url, token)
+        if status == 404 and directory:
+            continue
+        if status != 200:
+            broken(f"contents fetch returned {status} for {url}")
+        try:
+            entries = json.loads(body)
+        except json.JSONDecodeError as e:
+            broken(f"contents response could not be decoded: {e}")
+        found.extend(
+            entry["path"]
+            for entry in entries
+            if entry.get("type") == "file" and CONTRIBUTING_RE.fullmatch(entry.get("name", ""))
+        )
+    return found
+
+
 def main() -> None:
     """Fetch the floor and the live rulesets, compare them, and report."""
     repo = os.environ.get("GITHUB_REPOSITORY", "")
@@ -331,6 +369,12 @@ def main() -> None:
         except json.JSONDecodeError as e:
             broken(f"repository response could not be decoded: {e}")
         if not compare_fields("repository", floor["repository"], live_settings, absent_not_verified=True):
+            any_shortfall = True
+
+    if repo.lower() != FLOOR_OWNER_REPO.lower():
+        contents_ref = pr_head_sha if event_name == "pull_request" else None
+        for path in own_contributing_guides(api_url, repo, token, contents_ref):
+            shortfall("contents", f"{path}: a repository carries no contributing guide of its own (PROC-020)")
             any_shortfall = True
 
     if any_shortfall:
