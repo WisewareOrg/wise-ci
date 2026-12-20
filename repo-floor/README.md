@@ -2,7 +2,8 @@
 
 Compares a repository's live rulesets and repository settings against the floor stated once in
 [`WisewareOrg/.github`'s `repository-floor.yml`](https://github.com/WisewareOrg/.github/blob/main/repository-floor.yml)
-(PROCESS.md PROC-011). **This restates no requirement** — this check is one of the gates that
+(PROCESS.md PROC-011), and checks that the repository carries no contributing guide of its own
+(PROC-020). **This restates no requirement** — this check is one of the gates that
 enforces it.
 
 Every ruleset the floor names must exist live under exactly that name, case-sensitive, among every
@@ -35,6 +36,13 @@ value). A floor key the live response omits, at any depth, is reported "not veri
 counts as a shortfall or a pass. A floor without `repository:`, or with an empty one, makes no
 settings fetch; a `repository:` that is not a mapping, a non-200 response and a body that is not
 JSON fail the run as "broken".
+
+**Contributing guide.** The root, `docs/` and `.github/` listings must hold no entry other than a directory (a file, symlink or submodule) named
+`CONTRIBUTING`, with any extension and in any letter case; each one found is a shortfall. On a pull
+request the listings are read at its head commit, so a pull request adding one falls short; on any
+other event, at the default branch. `WisewareOrg/.github` holds the organization's guide and is
+never listed. A `docs/` or `.github/` that does not exist, or is a file, passes; any other failure to
+read a listing fails the run as "broken".
 
 A required bypass actor list is never verifiable with a workflow token, so every floor-named ruleset
 found live is reported "bypass not verified" regardless of who can actually bypass it. A read

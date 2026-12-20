@@ -322,6 +322,7 @@ class FakeAPI:
         self.list_pages = []  # consumed in call order by any call matching the list shape
         self.details = {}  # ruleset id -> (status, headers, body_text)
         self.repository = None  # (status, headers, body_text) for the bare GET /repos/{repo} call
+        self.contents = {}  # "" | "docs" | ".github" -> reply; an unset directory lists empty
         self.calls = []
 
     def __call__(self, url: str, token: str | None):
@@ -338,6 +339,9 @@ class FakeAPI:
             AssertionError: When the call is one the test does not expect.
         """
         self.calls.append(url)
+        match = re.search(r"/repos/[^/?]+/[^/?]+/contents/(docs|\.github)?(?:\?|$)", url)
+        if match:
+            return self.contents.get(match.group(1) or "", (200, _headers(), "[]"))
         if re.search(r"/repos/[^/?]+/[^/?]+$", url):
             if self.repository is None:
                 raise AssertionError(f"unexpected repository-settings fetch: {url}")
@@ -1692,6 +1696,145 @@ def test_floor_ref_selection(
     floor_calls = [url for url in fake.calls if "repository-floor.yml" in url]
     assert len(floor_calls) == 1
     assert f"ref={expected_ref}" in floor_calls[0]
+
+
+# A repository's own contributing guide (PROC-020): the root, docs/ and .github/ listings, read at the pull
+# request's head on a pull request and at the default branch otherwise; WisewareOrg/.github itself is exempt.
+
+
+def _listing(directory: str, *entries: tuple[str, str]):
+    """Build the reply for a contents listing.
+
+    Args:
+        directory: The listed directory, "" for the root.
+        *entries: Each entry's name and type ("file" or "dir").
+
+    Returns:
+        A 200 status, headers and a JSON body listing the entries.
+    """
+    prefix = f"{directory}/" if directory else ""
+    body = [{"name": name, "path": f"{prefix}{name}", "type": kind} for name, kind in entries]
+    return (200, _headers(), json.dumps(body))
+
+
+@pytest.mark.parametrize(
+    "directory,name,kind",
+    [
+        ("", "CONTRIBUTING.md", "file"),
+        ("docs", "contributing.rst", "file"),
+        (".github", "Contributing", "file"),
+        ("", "CONTRIBUTING.md", "symlink"),
+        ("", "CONTRIBUTING.md", "submodule"),
+    ],
+)
+def test_own_contributing_guide_is_a_shortfall(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], directory: str, name: str, kind: str
+):
+    """A contributing guide of the repository's own, any extension, letter case or entry type, fails the run.
+
+    Args:
+        monkeypatch: The pytest monkeypatch fixture.
+        capsys: The pytest fixture capturing stdout and stderr.
+        directory: The directory holding the guide.
+        name: The guide's file name.
+        kind: The guide's entry type.
+    """
+    fake = _settings_fake(None, None)
+    fake.contents[directory] = _listing(directory, ("README.md", "file"), (name, kind))
+
+    assert _expect_fail(monkeypatch, fake) == 1
+
+    path = f"{directory}/{name}" if directory else name
+    assert f"repo-floor: shortfall: contents: {path}:" in capsys.readouterr().err
+
+
+def test_no_contributing_guide_passes(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
+    """Names that only resemble a guide, a directory named like one, and a `.github` that is a file, pass.
+
+    Args:
+        monkeypatch: The pytest monkeypatch fixture.
+        capsys: The pytest fixture capturing stdout and stderr.
+    """
+    fake = _settings_fake(None, None)
+    fake.contents[""] = _listing(
+        "",
+        ("CONTRIBUTORS.md", "file"),
+        ("contributing-notes.md", "file"),
+        ("contributing", "dir"),
+        ("README.md", "file"),
+    )
+    fake.contents["docs"] = (404, _headers(), "")
+    fake.contents[".github"] = (200, _headers(), json.dumps({"name": ".github", "path": ".github", "type": "file"}))
+
+    _expect_pass(monkeypatch, fake)
+
+    captured = capsys.readouterr()
+    assert "repo-floor: repository meets the floor" in captured.out
+    assert "shortfall" not in captured.err
+
+
+def test_floor_repository_is_exempt_from_the_contributing_check(monkeypatch: pytest.MonkeyPatch):
+    """WisewareOrg/.github holds the organization guide, so its contents are never listed.
+
+    Args:
+        monkeypatch: The pytest monkeypatch fixture.
+    """
+    fake = _settings_fake(None, None)
+    fake.contents[""] = _listing("", ("CONTRIBUTING.md", "file"))
+
+    _expect_pass(monkeypatch, fake, repository=FLOOR_OWNER_REPO)
+
+    assert not [url for url in fake.calls if re.search(r"/contents/(docs|\.github)?(\?|$)", url)]
+
+
+@pytest.mark.parametrize(
+    "event_name,pr_head_sha,expected_query",
+    [("pull_request", "abc123sha", "?ref=abc123sha"), ("push", None, "")],
+)
+def test_contents_ref_selection(
+    monkeypatch: pytest.MonkeyPatch, event_name: str, pr_head_sha: str | None, expected_query: str
+):
+    """A pull request's listings read its head commit; any other event reads the default branch.
+
+    Args:
+        monkeypatch: The pytest monkeypatch fixture.
+        event_name: The `GITHUB_EVENT_NAME` value.
+        pr_head_sha: The `PR_HEAD_SHA` value.
+        expected_query: The query each contents listing must carry.
+    """
+    fake = _settings_fake(None, None)
+
+    _expect_pass(monkeypatch, fake, event_name=event_name, pr_head_sha=pr_head_sha)
+
+    listings = [url for url in fake.calls if f"/repos/{REPO}/contents" in url]
+    assert listings == [
+        f"{API_URL}/repos/{REPO}/contents/{directory}{expected_query}" for directory in ("", "docs", ".github")
+    ]
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [(404, _headers(), ""), (500, _headers(), ""), (200, _headers(), "not json")],
+    ids=["root_404", "server_error", "non_json"],
+)
+def test_contents_read_failure_is_broken(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], reply: tuple[int, Message, str]
+):
+    """A root listing that cannot be read fails the run as broken, never as a pass.
+
+    Args:
+        monkeypatch: The pytest monkeypatch fixture.
+        capsys: The pytest fixture capturing stdout and stderr.
+        reply: The root listing's reply.
+    """
+    fake = _settings_fake(None, None)
+    fake.contents[""] = reply
+
+    assert _expect_fail(monkeypatch, fake) == 1
+
+    err = capsys.readouterr().err
+    assert "repo-floor: broken: contents" in err
+    assert "shortfall" not in err
 
 
 # api_get itself: its own branches, patching urllib.request.urlopen (not api_get).
