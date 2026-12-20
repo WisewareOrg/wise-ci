@@ -37,11 +37,11 @@ counts as a shortfall or a pass. A floor without `repository:`, or with an empty
 settings fetch; a `repository:` that is not a mapping, a non-200 response and a body that is not
 JSON fail the run as "broken".
 
-**Contributing guide.** The root, `docs/` and `.github/` listings must hold no file named
+**Contributing guide.** The root, `docs/` and `.github/` listings must hold no entry other than a directory (a file, symlink or submodule) named
 `CONTRIBUTING`, with any extension and in any letter case; each one found is a shortfall. On a pull
 request the listings are read at its head commit, so a pull request adding one falls short; on any
 other event, at the default branch. `WisewareOrg/.github` holds the organization's guide and is
-never listed. A `docs/` or `.github/` directory that does not exist passes; any other failure to
+never listed. A `docs/` or `.github/` that does not exist, or is a file, passes; any other failure to
 read a listing fails the run as "broken".
 
 A required bypass actor list is never verifiable with a workflow token, so every floor-named ruleset

@@ -1718,22 +1718,29 @@ def _listing(directory: str, *entries: tuple[str, str]):
 
 
 @pytest.mark.parametrize(
-    "directory,name",
-    [("", "CONTRIBUTING.md"), ("docs", "contributing.rst"), (".github", "Contributing")],
+    "directory,name,kind",
+    [
+        ("", "CONTRIBUTING.md", "file"),
+        ("docs", "contributing.rst", "file"),
+        (".github", "Contributing", "file"),
+        ("", "CONTRIBUTING.md", "symlink"),
+        ("", "CONTRIBUTING.md", "submodule"),
+    ],
 )
 def test_own_contributing_guide_is_a_shortfall(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], directory: str, name: str
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], directory: str, name: str, kind: str
 ):
-    """A contributing guide of the repository's own, any extension and letter case, fails the run.
+    """A contributing guide of the repository's own, any extension, letter case or entry type, fails the run.
 
     Args:
         monkeypatch: The pytest monkeypatch fixture.
         capsys: The pytest fixture capturing stdout and stderr.
         directory: The directory holding the guide.
         name: The guide's file name.
+        kind: The guide's entry type.
     """
     fake = _settings_fake(None, None)
-    fake.contents[directory] = _listing(directory, ("README.md", "file"), (name, "file"))
+    fake.contents[directory] = _listing(directory, ("README.md", "file"), (name, kind))
 
     assert _expect_fail(monkeypatch, fake) == 1
 
@@ -1742,7 +1749,7 @@ def test_own_contributing_guide_is_a_shortfall(
 
 
 def test_no_contributing_guide_passes(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
-    """Names that only resemble a guide, and a directory named like one, pass.
+    """Names that only resemble a guide, a directory named like one, and a `.github` that is a file, pass.
 
     Args:
         monkeypatch: The pytest monkeypatch fixture.
@@ -1757,6 +1764,7 @@ def test_no_contributing_guide_passes(monkeypatch: pytest.MonkeyPatch, capsys: p
         ("README.md", "file"),
     )
     fake.contents["docs"] = (404, _headers(), "")
+    fake.contents[".github"] = (200, _headers(), json.dumps({"name": ".github", "path": ".github", "type": "file"}))
 
     _expect_pass(monkeypatch, fake)
 

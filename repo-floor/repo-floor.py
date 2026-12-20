@@ -266,8 +266,9 @@ def own_contributing_guides(api_url: str, repo: str, token: str | None, ref: str
         ref: The commit to read, or None for the default branch.
 
     Returns:
-        The path of each file named `CONTRIBUTING`, any extension and letter case, at the root or in `docs/` or
-        `.github/`.
+        The path of each entry other than a directory (a file, symlink or submodule) named `CONTRIBUTING`, any
+        extension and letter case, at the root or in `docs/` or `.github/`. A `docs` or `.github` that is itself a
+        file lists as an object, not a list, and holds nothing.
     """
     found = []
     for directory in CONTRIBUTING_DIRS:
@@ -283,10 +284,12 @@ def own_contributing_guides(api_url: str, repo: str, token: str | None, ref: str
             entries = json.loads(body)
         except json.JSONDecodeError as e:
             broken(f"contents response could not be decoded: {e}")
+        if not isinstance(entries, list):
+            continue
         found.extend(
             entry["path"]
             for entry in entries
-            if entry.get("type") == "file" and CONTRIBUTING_RE.fullmatch(entry.get("name", ""))
+            if entry.get("type") != "dir" and CONTRIBUTING_RE.fullmatch(entry.get("name", ""))
         )
     return found
 
