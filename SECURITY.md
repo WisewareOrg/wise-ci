@@ -26,7 +26,7 @@ unrestricted.
 
 **A check leaks a consumer's secret.** A check's output — a log line, an annotation — could carry a
 value from the consumer's environment. What covers it: review asks of every output a change adds
-whether it carries a secret's value ([`CONTRIBUTING.md`](CONTRIBUTING.md), question 7, *Secrets*).
+whether it carries a secret's value (the reviewer mandates, *Secrets*: https://github.com/tjwise99/dotfiles/blob/main/claude/reviews/pr-content.md).
 
 **Attacker-controlled input reaches a shell.** A consumer's pull request supplies its own file names,
 branch names and titles. What covers it: a check's `action.yml` holds to the shape
