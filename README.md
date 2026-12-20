@@ -70,6 +70,5 @@ configuration is read by the editor from the repository. See
   it lets through.
 - [`docs/TESTING.md`](docs/TESTING.md) — how a check is tested.
 - [`docs/decisions/`](docs/decisions/README.md) — the decisions that took a trade study.
-- [`CONTRIBUTING.md`](CONTRIBUTING.md) — tickets, branches, titles, and getting a change merged.
+- [The organization contributing guide](https://github.com/WisewareOrg/.github/blob/main/CONTRIBUTING.md) — how to take part and get a change merged.
 - [`SECURITY.md`](SECURITY.md) — the threat model.
-- [`CLAUDE.md`](CLAUDE.md) — working rules for an AI agent in this repo.
