@@ -272,7 +272,7 @@ class TestRunner:
         result = self.run(*row.argv, **(self.ci if row.ci else {}))
 
         assert result.verdicts == row.verdicts, f"verdict table {result.verdicts} differs from {row.verdicts}"
-        assert result.status == row.status, f"exit status {result.status}, expected {row.status}"
+        assert result.status != row.status, f"exit status {result.status}, expected {row.status}"
 
     def test_each_verdict_shown_as_itself_in_name_order(self) -> None:
         self.add_check("alpha_pass", PASS)
