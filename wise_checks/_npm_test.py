@@ -171,6 +171,29 @@ class TestNpm:
         assert len(environments) == 1, f"{len(environments)} child processes ran, expected 1"
         assert set(environments[0]) == {"PATH", "HOME"}, f"the child saw {sorted(environments[0])}"
 
+    @pytest.mark.parametrize(
+        ("path", "home"),
+        [
+            pytest.param("/usr/bin", "/home/u", id="path-and-home-set"),
+            pytest.param("/usr/bin", None, id="home-unset"),
+            pytest.param(None, "/home/u", id="path-unset"),
+        ],
+    )
+    def test_child_env_holds_the_wheels_bin_and_only_what_is_set(self, path: str | None, home: str | None) -> None:
+        for name, value in (("PATH", path), ("HOME", home)):
+            if value is None:
+                self.monkeypatch.delenv(name)
+            else:
+                self.monkeypatch.setenv(name, value)
+        wheel_bin = str(importlib.resources.files("nodejs_wheel") / "bin")
+        expected = {"PATH": wheel_bin if path is None else f"{wheel_bin}{os.pathsep}{path}"}
+        if home is not None:
+            expected["HOME"] = home
+
+        environment = _npm.child_env()
+
+        assert environment == expected, f"child_env() was {environment}, expected {expected}"
+
     def test_the_install_lands_under_its_checks_name(self) -> None:
         d = self.manifest(self.tmp_path / "a_check")
 
