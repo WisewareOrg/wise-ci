@@ -2,10 +2,11 @@
 
 **Status:** accepted
 **Decided:** 2026-11-22 (WiseGncDesign issue 19 discovery; wise-ci issue 93)
-**Rev:** 1
+**Rev:** 2
 
 ## Revisions
 
+- **rev 2** — 2026-12-23 — consumption, meaning how a repository takes and runs the Python checks, its one command and its required context included, superseded by ADR 0003 rev 1 (wise-ci issue 158 make wise-ci one entry that a repository pins once and runs once).
 - **rev 1** — 2026-11-22 — first written (wise-ci issue 93 build the org Python standard).
 
 ## Context
@@ -33,7 +34,7 @@ repository with no local entry point, so they drift. The constraints:
   tracked `ruff.toml`, `.ruff.toml` or `ty.toml` anywhere and a `[tool.ruff]` or `[tool.ty]` in a
   non-root `pyproject.toml`; a repository tracking Python has a root `pyproject.toml`; a repository
   tracking no Python passes. The values are
-  [`check-python-floor/README.md`](../../check-python-floor/README.md)'s.
+  [`wise_ci/python_floor/README.md`](../../wise_ci/python_floor/README.md)'s.
 - **Scope is every tracked `.py` file, with no exclusions.** interrogate and pydoclint receive
   `git ls-files '*.py'`; ruff and ty honour `.gitignore`.
 - **The type checker is ty**, on its default rules. It is beta

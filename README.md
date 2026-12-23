@@ -1,55 +1,100 @@
 # wise-ci
 
-The owner's authored CI checks, packaged as GitHub composite actions for other repositories to use.
-Each check lives in its own top-level folder with its `action.yml`; a check with a local form is
-also a uv workspace member whose console script the action runs.
+Authored CI checks, packaged as one distribution, `wise-ci`, for other repositories to
+depend on. Every check is a module of one package, `wise_ci/<check>/`, and one command,
+`uv run --locked wise-ci`, runs them all and prints a verdict for each. A repository pins wise-ci once,
+by commit, in its dev dependencies.
 
-## Consuming a check
+## Writing a check
 
-```yaml
-- uses: WisewareOrg/wise-ci/<check>@<sha>
-```
+A check is a directory directly under `wise_ci/` holding `__init__.py`, `check.py` and `README.md`.
+Every entry there whose name does not start with `_` or `.` must be one: the runner finds checks by
+listing the directory, and an entry that is not a check, or that fails to import or lacks the
+interface, is reported "not judged", naming it, while the rest still run and the run fails. A
+`_`-prefixed entry is shared code and is never a check. The check's `__init__.py` holds only a module
+docstring. Its `README.md` is the one home of the check's behaviour, its rulings and what it does not
+catch.
 
-That action's own `setup-uv` step adds its pinned `uv` to `PATH`, sets its environment variables
-and registers its problem matchers for the rest of the consumer's job, not only for that one step.
+`check.py` defines:
 
-Every check with a local form is also a uv dev dependency at the same commit:
+- `main() -> Verdict`, the check;
+- `GITHUB_API = True` when the check reads the GitHub API, which gives it `GITHUB_TOKEN` and runs it
+  only in CI; without it the token is left out of the check's environment (default `False`);
+- for a language check, `CODEQL`, a `{language, build-mode}` mapping, with `file_set()`; the CodeQL
+  matrix holds the language's leg when `file_set()` is not empty.
+
+`Verdict` is defined in `wise_ci/_runner.py`: `PASSED`, `FAILED`, `NOT_JUDGED` and
+`NOTHING_TO_JUDGE`, whose numeric values are the enum's. The runner reads a check's exit status as its verdict, and any other status,
+a signal included, is "not judged", naming the status, so a check that forgets to return a verdict
+fails closed. "Nothing to judge" is the check's own decision over tracked files, so a local run and
+CI agree. A check prints its own reasons; the runner prints only the verdict.
+
+The runner starts each check in its own process from the repository root, as
+`python -P -m wise_ci._runner wise_ci.<check>`. That form is the runner's, not a developer's entry:
+`uv run --locked wise-ci [CHECK ...]` is, and with names it runs only those checks.
+`wise-ci --codeql-matrix` prints the CodeQL matrix as one `matrix=<JSON>` line and runs no check.
+
+## Consuming the checks
+
+A repository enrols by adding wise-ci to its dev dependencies (a tooling-only `pyproject.toml` with
+`[tool.uv] package = false` and `requires-python = ">=3.12"` if it has no Python):
 
 ```toml
 [dependency-groups]
-dev = ["<check>"]
+dev = ["wise-ci"]
 
 [tool.uv.sources]
-<check> = { git = "https://github.com/WisewareOrg/wise-ci", subdirectory = "<check>", rev = "<sha>" }
+wise-ci = { git = "https://github.com/WisewareOrg/wise-ci", rev = "<sha>" }
 ```
 
-run with a recipe invoking `uv run --locked <check>`, with that check's own arguments and
-environment — see the check's own README § Run locally. `pr-title` and `repo-floor` have no local
-form: neither a pull-request title nor a repository ruleset exists locally, so each stays CI-only.
+then running `uv lock` and copying, whole, [`.github/workflows/wise-ci.yml`](.github/workflows/wise-ci.yml)
+at the commit its `rev` names. The copy is a one-time hand edit: nothing checks or rewrites it
+afterwards, and it does not move with the pin. It holds the `wise-ci` job, which runs
+`uv run --locked wise-ci`, the `codeql-matrix` job and the `codeql` job. The repository adds `wise-ci`
+to its ruleset's required status checks, deletes its own CodeQL legs for the languages the matrix
+covers, and keeps one CodeQL configuration per category. Its local `check` recipe is one line,
+`uv run --locked wise-ci`. While the `process-gates` ruleset requires those job names ([`docs/CI.md`](docs/CI.md)), its `check-branch`, `pr-title` and `repo-floor` jobs run
+`uv run --locked wise-ci branch`, `pr_title` and `repo_floor` under the same job names, each with the
+read grants its check needs (`pull-requests: read` for `pr_title`). Jobs no shared check covers stay
+the repository's own. The groups and extras the checks need are selected in the repository's own
+`[tool.uv]` and dependency groups.
 
-In CI, the action resolves against wise-ci's own `uv.lock`, so every package a check installs
-there is pinned exactly as that lock says, and `uv` itself is pinned by the action's own
-`setup-uv` step. Locally, a git dependency's own lock is not read: only a check's `==`-pinned
-packages carry a pin into the consumer's own resolution, and anything else resolves fresh there,
-with whichever `uv` the consumer's own job or machine runs. `git` and the Python interpreter come
-from the runner either way (`pyproject.toml`'s `python-preference = "only-system"`). A consumer
-pins only wise-ci's own commit, written twice — the `uses:` sha and the dev dependency's `rev` —
-both naming the same commit, moved together: wise-renovate's `wise-ci` group moves both in one
-pull request, so it is one version even though it is written twice. The live wise-renovate config
-disables its `github-actions` manager for wise-ci and bumps it instead through a custom manager in
-that group.
+**The `wise-ci` job's grant is the grant of every check.** The copied job holds read permissions only
+(see the file's `permissions`) and no secret. A repository that widens it gives that
+grant to every check wise-ci runs.
+
+**CodeQL.** The `codeql` job analyses each leg on every trigger the workflow has, and is not a required
+context: it fails only on an execution error. An alert stops a merge through the repository ruleset's
+`code_scanning` rule, where the ruleset carries it, and a dismissal is recorded on the alert with its
+reason. A green `codeql` leg means the analysis ran, never that the repository was clean.
+
+**Versions and the lock.** `uv run --locked` installs from the repository's own `uv.lock`, not
+wise-ci's: the checks' tools are `==`-pinned in wise-ci's `pyproject.toml`, but the rest of their
+runtime closure resolves in each repository's own lock, so the closure wise-ci tested can differ from
+the one a repository runs. A uv version the repository requires (`required-version`) that differs from
+the job's fails the step at once. Checks run under each repository's interpreter: wise-ci's code holds
+at every Python from 3.12, and a behaviour difference between interpreters above 3.12 is unmeasured.
+A container build that installs the project's environment uses `uv sync --no-dev`; otherwise every
+check tool, Node included, lands in the runtime image.
+
+A repository pins wise-ci's commit once, in `rev`; wise-renovate's `wise-ci` group moves `rev` and the
+lock in one pull request. Renovate's ordinary `github-actions` updates keep the action pins in each
+repository's copy of the workflow current.
 
 ## Versioning
 
-One version number covers the whole repository. The version tracks whether a consumer has to edit
-their workflow, not how strict a check is:
+wise-ci has no tags: a repository pins a merge commit, so each merge to `main` is a release, and each
+pull request states its level and its effect on repositories. The level tracks whether a repository must
+edit by hand what surrounds its pin, not how strict a check is:
 
-- **Major** — a check or an input is removed or renamed, or an input becomes required.
-- **Minor** — a new check, a new optional input, or a check catching more than it did.
+- **Major** — the form of the dev dependency changes.
+- **Minor** — a new check, or a check catching more than it did.
 - **Patch** — a fix.
 
-A stricter check is safe at minor: the consumer's Renovate pull request runs their CI, which goes
-red before the new version reaches their `main`.
+The level does not say whether a person reviews an update: every update is a digest update that
+Renovate merges on green.
+A stricter check is safe at minor: the repository's update pull request runs its CI, which goes red
+before the new version reaches its `main`.
 
 ## Maintained tools
 
@@ -57,10 +102,10 @@ A tool someone else maintains — zizmor, commitlint, and the like — is decide
 possible is centralised here, though many such tools carry configuration specific to each project.
 
 The org Python standard is the one tool set run from here: see
-[`check-python/README.md`](check-python/README.md) for the tools and
-[`check-python-floor/README.md`](check-python-floor/README.md) for the ruff floor, since ruff's
+[`wise_ci/python/README.md`](wise_ci/python/README.md) for the tools and
+[`wise_ci/python_floor/README.md`](wise_ci/python_floor/README.md) for the ruff floor, since ruff's
 configuration is read by the editor from the repository. See
-[ADR 0002 rev 1](docs/decisions/0002-org-python-standards-in-wise-ci.md).
+[ADR 0002 rev 2](docs/decisions/0002-org-python-standards-in-wise-ci.md).
 
 ## Documentation
 

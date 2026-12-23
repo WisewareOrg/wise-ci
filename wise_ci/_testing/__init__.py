@@ -1,0 +1,113 @@
+"""Test plumbing shared by the checks' tests; never shipped."""
+
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+
+_ISOLATION = {
+    "GIT_CONFIG_GLOBAL": "/dev/null",
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_CONFIG_COUNT": "2",
+    "GIT_CONFIG_KEY_0": "maintenance.auto",
+    "GIT_CONFIG_VALUE_0": "false",
+    "GIT_CONFIG_KEY_1": "gc.auto",
+    "GIT_CONFIG_VALUE_1": "0",
+}
+_IDENTITY = {
+    "GIT_AUTHOR_NAME": "wise-ci tests",
+    "GIT_AUTHOR_EMAIL": "wise-ci-tests@wise-ci.invalid",
+    "GIT_COMMITTER_NAME": "wise-ci tests",
+    "GIT_COMMITTER_EMAIL": "wise-ci-tests@wise-ci.invalid",
+}
+_KEPT_COVERAGE_PREFIX = "COVERAGE_PROCESS_"
+_DROPPED_PREFIXES = ("GIT_", "GITHUB_", "RUNNER_", "COVERAGE_")
+
+
+def _is_dropped(name: str) -> bool:
+    """Say whether an inherited variable must not reach a case.
+
+    Args:
+        name: The variable's name.
+
+    Returns:
+        True for git, GitHub, runner and coverage variables, except coverage's process-start ones.
+    """
+    return name.startswith(_DROPPED_PREFIXES) and not name.startswith(_KEPT_COVERAGE_PREFIX)
+
+
+def env(**overrides: str) -> dict[str, str]:
+    """Build the one environment every case and child runs under.
+
+    The machine's git configuration is shut out under a fixed identity, and every `GIT_*`, `GITHUB_*`,
+    `RUNNER_*` and `COVERAGE_*` variable the case does not set itself is dropped, `COVERAGE_PROCESS_*`
+    excepted so a measured run still reaches the children. Every other variable of the current
+    `os.environ` is kept, `XDG_CACHE_HOME` among them.
+
+    Args:
+        **overrides: Variables set over the isolated environment.
+
+    Returns:
+        The environment.
+    """
+    kept = {name: value for name, value in os.environ.items() if not _is_dropped(name)}
+    return {**kept, **_ISOLATION, **_IDENTITY, **overrides}
+
+
+def set_environ(monkeypatch: pytest.MonkeyPatch, environment: dict[str, str]) -> None:
+    """Make `os.environ` equal `environment` for the monkeypatch's lifetime.
+
+    Args:
+        monkeypatch: The patcher that undoes the change.
+        environment: The environment `os.environ` must equal.
+    """
+    for name in set(os.environ) - set(environment):
+        monkeypatch.delenv(name)
+    for name, value in environment.items():
+        monkeypatch.setenv(name, value)
+
+
+def decoy_path(directory: Path) -> str:
+    """Put a `node` that exits 1 first on a `PATH`, so a caller that finds `node` there fails.
+
+    Args:
+        directory: Where the decoy `node` is written; created when absent.
+
+    Returns:
+        `directory`, then `os.pathsep`, then the current `PATH`, for the caller to set.
+    """
+    directory.mkdir(parents=True, exist_ok=True)
+    node = directory / "node"
+    node.write_text("#!/bin/sh\nexit 1\n")
+    node.chmod(0o755)
+    return f"{directory}{os.pathsep}{os.environ['PATH']}"
+
+
+def record_child_environments(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, str]]:
+    """Put a recorder in place of `subprocess.run`; it answers success and starts nothing.
+
+    Args:
+        monkeypatch: The patcher that undoes the change.
+
+    Returns:
+        The `env` of each call, in order; a call made with no `env` records an empty mapping.
+    """
+    environments: list[dict[str, str]] = []
+
+    def record(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        """Record the `env` of one call.
+
+        Args:
+            args: The command.
+            **kwargs: The call's keyword arguments.
+
+        Returns:
+            A successful completed process.
+        """
+        env = kwargs.get("env")
+        environments.append(dict(env) if isinstance(env, dict) else {})
+        return subprocess.CompletedProcess(args, 0)
+
+    monkeypatch.setattr(subprocess, "run", record)
+    return environments

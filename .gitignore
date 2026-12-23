@@ -3,9 +3,6 @@ __pycache__/
 *.pyc
 .venv/
 
-# Node (pr-title/)
-node_modules/
-
 # Secrets and env
 .env
 .env.*

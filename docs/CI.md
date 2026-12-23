@@ -6,44 +6,55 @@ What CI does for this repository, and what it refuses to let through.
 this repository's own workflows and hygiene, never a running system. Adding or retiring a gate is an
 edit here and a change to the check, not a specification change.
 
+## The entry
+
+Every check runs through one command, `uv run --locked wise-ci`, in the `wise-ci` job of
+[`../.github/workflows/wise-ci.yml`](../.github/workflows/wise-ci.yml). Each check's own behaviour,
+the rulings made about it and what it does not catch are in `wise_ci/<check>/README.md`; this document
+states only what CI provides and what blocks a merge. The runner prints one verdict per check, and
+the job fails when any check failed or was not judged.
+
+[`../.github/workflows/ci.yml`](../.github/workflows/ci.yml) holds the jobs outside the entry, among them
+the repository's pytest jobs, which sit outside it for the reason [`TESTING.md`](TESTING.md) gives.
+
 ## First-party source scanning
 
-[`../.github/workflows/codeql.yml`](../.github/workflows/codeql.yml)'s `codeql` job runs CodeQL's
-default code-scanning suite over the project's own source. The wiring workflow calls it on every
-pull request, every push to `main`, and weekly (so a dormant branch is still covered)
-([`TESTING.md`](TESTING.md) § In CI).
-
-The CodeQL matrix carries one leg per language of first-party source in the tree; a change that adds
-a language adds its leg to the matrix.
+The `codeql` job of [`../.github/workflows/wise-ci.yml`](../.github/workflows/wise-ci.yml) runs
+CodeQL's default code-scanning suite over the project's own source, one leg per language the
+`codeql-matrix` job prints from `uv run --locked wise-ci --codeql-matrix`: the languages whose checks
+find files in the tree, and `actions`. The workflow runs on every pull request, every merge group,
+every push to `main`, and weekly (so a dormant branch is still covered). A change that adds a language
+adds a check that declares it, never an edit to the matrix.
 
 No `queries:` input: the action's own default is the code-scanning suite, so widening to a named
 suite later is a visible diff rather than a silent one.
 
-**Every check that exists blocks a merge into `main`.** Most do, through one required status
-check: the wiring workflow's final job ([`TESTING.md`](TESTING.md)). Every workflow this repository
-runs other than `process-gates.yml` is called by the wiring workflow, and that job fails if any of
-them failed — checked against the run's own job list, not only its hand-kept `needs:`
-([`TESTING.md`](TESTING.md) § In CI) — so adding a check or a CodeQL leg to the wiring workflow
-needs no change to branch protection. The exception is a bare required context: it is
-[`../.github/workflows/process-gates.yml`](../.github/workflows/process-gates.yml)'s top-level job
-of the same name, under the `process-gates` ruleset that `repo-floor` holds to the floor
-(`WisewareOrg/.github`'s `repository-floor.yml`, PROC-011).
-`gh api repos/WisewareOrg/wise-ci/rules/branches/main` reads the live set. The codeql leg fails only on
-an execution error — it is not where a CodeQL finding fails a merge. A finding gates through the
-ruleset's own `code_scanning` rule instead, configured for CodeQL at every alert severity. That rule
-is ruleset configuration rather than a tracked file, so no check here can assert it.
+**What blocks a merge into `main`** is the repository ruleset's required status checks, which
+`gh api repos/WisewareOrg/wise-ci/rules/branches/main` reads live; this document keeps no list of
+them. Every check the entry runs blocks through the one `wise-ci` job, so a new check needs no change
+to the ruleset. Each required context is a top-level job named for the context, since a
+reusable-workflow call reports as `<caller> / <called>`. Three checks block through their own contexts
+as well as through `wise-ci`: [`../.github/workflows/process-gates.yml`](../.github/workflows/process-gates.yml)
+holds three jobs that run `branch`, `pr_title` and `repo_floor` under the names the `process-gates` ruleset holds to
+the floor (`WisewareOrg/.github`'s `repository-floor.yml`, PROC-011). Those three jobs run checks the
+`wise-ci` job also runs; the duplication ends when the ruleset's required contexts no longer name them.
 
-Each of `process-gates.yml`'s jobs runs `uses: ./<check>` — each pull request's own copy of the
-action, not a pinned release — so a pull request that weakens one of these checks passes its own weakened copy of the gate
-it is meant to pass. This holds for every gate this repository defines over its own tree; it is
-accepted so that a pull request fixing a broken check can still merge.
+The `codeql` leg fails only on an execution error: it is not where a CodeQL finding fails a merge. A
+finding gates through the ruleset's own `code_scanning` rule instead, configured for CodeQL at every
+alert severity. That rule is ruleset configuration rather than a tracked file, so no check here can
+assert it.
+
+Each gate runs the tree's own copy of the code, not a pinned release, so a pull request that weakens a
+check passes its own weakened copy of the gate it is meant to pass. This holds for every gate this
+repository defines over its own tree; it is accepted so that a pull request fixing a broken check can
+still merge.
 
 This mechanises the security review a solo project has no second reader to perform.
 
 ## Workflow supply-chain and privilege audit
 
 The workflows are themselves a supply chain and themselves privileged. Audited from the files in the
-`workflow-audit` job ([`../.github/workflows/checks.yml`](../.github/workflows/checks.yml)), each tool
+`workflow-audit` job ([`../.github/workflows/ci.yml`](../.github/workflows/ci.yml)), each tool
 run from a digest-pinned official image: `zizmor` at the `pedantic` persona, with `--strict-collection`,
 over the `.github/workflows` input set, for what a workflow may do — action pinning, permission grants,
 credential persistence and template injection among its audit set — and `actionlint`, over the same
@@ -79,7 +90,7 @@ they are what the rule above constrains.
 
 ## Secret scanning
 
-A pull request, every push to the default branch, and the wiring workflow's weekly run are scanned
+A pull request, every push to the default branch, and `ci.yml`'s weekly run are scanned
 for committed credentials in the `secret-scan` job. A finding fails the merge on a pull request; on a
 push or the weekly run there is no merge to fail, so it fails that run instead.
 
@@ -96,132 +107,3 @@ second parent, because the walk follows first parents and skips merges; and the 
 than the event's own commit list. The scan is pattern-based besides, so it catches the credential
 shapes it holds rules for and nothing reports what it missed. It raises the cost of committing a
 credential; it is not an assertion that the repository holds none.
-
-## PR title
-
-The pull request title — the commit that reaches `main` under squash-merge — is a Conventional
-Commit, stated once in `WisewareOrg/.github`'s `PROCESS.md` (PROC-009) — what it checks, and what it
-does not catch, is [`../pr-title/README.md`](../pr-title/README.md)'s to state. The tool and the
-glue it runs through are a trade study
-([ADR 0001 rev 1](decisions/0001-pr-title-commitlint-python-handoff.md),
-ADR 0001 rev 1). The check runs as a required gate on wise-ci's own pull requests, in
-[`../.github/workflows/process-gates.yml`](../.github/workflows/process-gates.yml)'s `pr-title`
-job. [`../.github/workflows/pr-title.yml`](../.github/workflows/pr-title.yml)'s own
-`expected-failure` job passes the action a `title` input that violates PROC-009 and a non-exempt
-`branch` input, and asserts the action's own step outcome is `failure` ([`TESTING.md`](TESTING.md) § The action).
-
-## check-eol
-
-Every file git treats as text is LF-only, over the whole tracked tree — `.gitattributes` decides which
-files that is; what it checks, and what it does not catch, is
-[`../check-eol/README.md`](../check-eol/README.md)'s to state. The check runs as a required gate on
-wise-ci's own tree, in [`../.github/workflows/check-eol.yml`](../.github/workflows/check-eol.yml)'s
-`self-check` job, called by the wiring workflow like every other check ([`TESTING.md`](TESTING.md)).
-
-**What the gate deliberately lets through.** [`TESTING.md`](TESTING.md) § The action states the gap
-this leaves in check-eol's own action.
-
-## check-docs-index
-
-Every tracked Markdown file outside a top-level dot-directory is claimed by a row in
-[`README.md`](README.md)'s index — what it checks, and what it does not catch, is
-[`../check-docs-index/README.md`](../check-docs-index/README.md)'s to state. The check runs as a
-required gate on wise-ci's own tree, in
-[`../.github/workflows/check-docs-index.yml`](../.github/workflows/check-docs-index.yml)'s
-`self-check` job, called by the wiring workflow like every other check ([`TESTING.md`](TESTING.md)).
-
-**What the gate deliberately lets through.**
-[`../check-docs-index/README.md`](../check-docs-index/README.md) § What this does not catch states
-it. [`TESTING.md`](TESTING.md) § The action states the gap this leaves in check-docs-index's own
-action.
-
-## check-adrs
-
-`docs/decisions/` and its index table agree, and every citation of an ADR, anywhere in the tracked
-tree, pins that ADR's current rev, and no ADR is more than one rev past its rev on the default
-branch — what it checks, and what it does not catch, is
-[`../check-adrs/README.md`](../check-adrs/README.md)'s to state. The check runs as a required gate
-on wise-ci's own tree, in [`../.github/workflows/check-adrs.yml`](../.github/workflows/check-adrs.yml)'s
-`self-check` job, called by the wiring workflow like every other check ([`TESTING.md`](TESTING.md)).
-
-**What the gate deliberately lets through.** [`../check-adrs/README.md`](../check-adrs/README.md)
-§ What this does not catch states it. [`TESTING.md`](TESTING.md) § The action states the gap this
-leaves in check-adrs's own action.
-
-## check-arch
-
-The architecture model validates, its generated diagrams and the spliced `docs/ARCHITECTURE.md`
-regions are current and committed, the model and the requirements tree name each other
-completely, and each path link in the model points to a real path inside the repository, with
-LikeC4 pinned centrally — what it checks, and what it does not catch, is
-[`../check-arch/README.md`](../check-arch/README.md)'s to state. The check runs as a gate over a
-clean fixture repository generated at job time, in
-[`../.github/workflows/check-arch.yml`](../.github/workflows/check-arch.yml)'s `self-check` job,
-called by the wiring workflow like every other check ([`TESTING.md`](TESTING.md)), so the job blocks a
-merge through the wiring job. The same workflow's `expected-failure` job proves the gate fails on a
-bad fixture; [`TESTING.md`](TESTING.md) § The action states how.
-
-## check-branch
-
-Branch-shape, ticket-linkage and epic-membership rules, stated once in `WisewareOrg/.github`'s
-`PROCESS.md` (PROC-001, PROC-003 through PROC-008, and PROC-010) — what it checks, and what it
-does not catch, is [`../check-branch/README.md`](../check-branch/README.md)'s to state. The check
-runs as a required gate on wise-ci's own pull requests, in
-[`../.github/workflows/process-gates.yml`](../.github/workflows/process-gates.yml)'s `check-branch`
-job; `process-gates.yml` triggers on `pull_request` only, so the job never runs outside one, rather
-than running and being skipped.
-
-## check-reqs
-
-The shared Doorstop requirements-tree gate a repository runs over its own tree — what it checks, and
-what it does not catch, is [`../check-reqs/README.md`](../check-reqs/README.md)'s to state. wise-ci
-carries no requirements tree of its own, so the check runs as a required gate over a
-minimal tree built on the fly, in
-[`../.github/workflows/check-reqs.yml`](../.github/workflows/check-reqs.yml)'s `self-check` job,
-called by the wiring workflow like every other check ([`TESTING.md`](TESTING.md)) — that job proves
-the action over the minimal tree for the Doorstop-reading stages, not any content here. The action
-runs from the wise-ci root, so `check_skip_marker` reads wise-ci's own committed
-`.claude/.doorstop.skip-all`, not the one `minimal_tree.py` writes into the minimal tree.
-`check_citations`' Markdown-, YAML- and JSON-citation paths are the exception: they read wise-ci's
-own tracked Markdown, YAML and JSON for real, and pass while every citation in them resolves and
-carries its item's header (Markdown fenced blocks excepted). The same workflow's `expected-failure`
-job seeds a defect onto that tree and asserts the action's own step outcome is `failure`
-([`TESTING.md`](TESTING.md) § The action).
-
-## check-python
-
-The org Python standard, run by one command in CI and locally: ruff check, ruff format, interrogate,
-pydoclint and ty over a repository that is already synced — what it checks, and what it does not
-catch, is [`../check-python/README.md`](../check-python/README.md)'s to state, and why it is built
-this way is [ADR 0002 rev 1](decisions/0002-org-python-standards-in-wise-ci.md)'s. The
-check runs as a gate over a clean fixture repository generated at job time, in
-[`../.github/workflows/check-python.yml`](../.github/workflows/check-python.yml)'s `self-check` job,
-called by the wiring workflow like every other check ([`TESTING.md`](TESTING.md)). It also runs over
-wise-ci's own tree, in
-[`../.github/workflows/process-gates.yml`](../.github/workflows/process-gates.yml)'s `check-python` job.
-The same workflow's `expected-failure` job runs a fixture carrying one defect per tool and asserts the
-action's own step outcome is `failure`, and that each tool's failure marker is in the output. A
-consuming repository runs `check-python` in its own CI.
-
-## check-python-floor
-
-Holds a repository's `pyproject.toml` to the org Python floor (ADR 0002 rev 1) — what it checks, and
-what it does not catch, is [`../check-python-floor/README.md`](../check-python-floor/README.md)'s to
-state. wise-ci runs it over a conformant fixture repository generated at job time, in
-[`../.github/workflows/check-python-floor.yml`](../.github/workflows/check-python-floor.yml)'s
-`self-check` job, which also asserts the run did not take the "no Python" pass. It also runs over
-wise-ci's own tree, in
-[`../.github/workflows/process-gates.yml`](../.github/workflows/process-gates.yml)'s `check-python-floor`
-job. Its `expected-failure` job runs a fixture below the floor and asserts the action's own step outcome
-is `failure`.
-
-## repo-floor
-
-Compares a repository's live rulesets and repository settings against the floor stated once in
-`WisewareOrg/.github`'s `repository-floor.yml` (PROC-011) — what it checks, and what it does not
-catch, is [`../repo-floor/README.md`](../repo-floor/README.md)'s to state. The check runs
-as a required gate on wise-ci's own pull requests, in
-[`../.github/workflows/process-gates.yml`](../.github/workflows/process-gates.yml)'s `repo-floor`
-job. Its unit suite runs separately, in
-[`../.github/workflows/repo-floor.yml`](../.github/workflows/repo-floor.yml)'s `test` job, called
-by the wiring workflow like every other check ([`TESTING.md`](TESTING.md)).
