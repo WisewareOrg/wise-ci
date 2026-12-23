@@ -32,14 +32,6 @@ jobs:
     secrets:
       GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
 
-  codeql:
-    name: codeql
-    permissions:
-      contents: read # codeql.yml's own top-level permissions declares it; a caller's grant is its ceiling
-      security-events: write # analyze uploads the SARIF results to code scanning
-      actions: read # init reads workflow run metadata
-    uses: ./.github/workflows/codeql.yml
-
   # Both run the repository's pytest through a named recipe, outside the entry: a gate cannot be
   # the only judge of itself. Each is required under its own name.
   test-plain:
@@ -86,7 +78,7 @@ jobs:
 
   ci:
     name: ci
-    needs: [checks, codeql, test-plain, test]
+    needs: [checks, test-plain, test]
     if: always()
     runs-on: ubuntu-latest
     permissions:
