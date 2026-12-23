@@ -12,14 +12,15 @@ import os
 import re
 import shutil
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import NamedTuple, cast
 
 import pytest
 
-from wise_ci._testing.repo import FixtureRepo
+from wise_ci._testing.repo import FixtureRepo, Link, Untracked
 from wise_ci.arch import check_arch_model, fixtures, likec4
-from wise_ci.arch.fixtures import ARTIFACT, DOCUMENT, GENERATED, MODEL_FILE, Outcome
+from wise_ci.arch.fixtures import ARTIFACT, DOCUMENT, GENERATED, Outcome
 
 SYMLINK_OUT = object()
 DIRECTORY = object()
@@ -193,9 +194,7 @@ class TestSplice:
         for name, body in artifacts.items():
             path = f"docs/architecture/{name}"
             if body is SYMLINK_OUT:
-                self.repo.write("outside.mmd", "graph TB\n", tracked=False)
-                (self.repo.root / path).parent.mkdir(parents=True, exist_ok=True)
-                (self.repo.root / path).symlink_to(self.repo.root / "outside.mmd")
+                self.repo.seed({"outside.mmd": Untracked("graph TB\n"), path: Link(self.repo.root / "outside.mmd")})
             elif body is DIRECTORY:
                 (self.repo.root / path).mkdir(parents=True, exist_ok=True)
             else:
@@ -291,18 +290,6 @@ def do_nothing(repo: FixtureRepo) -> None:
     """
 
 
-def hand_edit_the_region_uncommitted(repo: FixtureRepo) -> None:
-    """Edit the document's region without staging or committing.
-
-    Args:
-        repo: The copy of the valid repository.
-    """
-    text = (repo.root / DOCUMENT).read_text()
-    edited = text.replace("```mermaid\n", "```mermaid\n%% hand edit\n", 1)
-    assert edited != text, "the document has no mermaid fence to edit"
-    repo.write(DOCUMENT, edited, tracked=False)
-
-
 def remove_generated_from_the_worktree(repo: FixtureRepo) -> None:
     """Delete generated/ from the worktree.
 
@@ -335,7 +322,7 @@ def remove_the_markers(repo: FixtureRepo) -> None:
 
 MODEL_STAGE_PASSES = [
     pytest.param(do_nothing, id="A17 an unseeded tree"),
-    pytest.param(hand_edit_the_region_uncommitted, id="A18 an uncommitted region edit"),
+    pytest.param(partial(fixtures.hand_edit_region, commit=False), id="A18 an uncommitted region edit"),
     pytest.param(remove_generated_from_the_worktree, id="G01 no generated/ directory"),
 ]
 
@@ -442,8 +429,7 @@ class TestModelStage:
 
     def test_an_invalid_model_fails_before_generated_is_touched(self) -> None:
         """P05: validate rejects an undefined relationship target, and `generated/` is as it was."""
-        model = (self.repo.root / MODEL_FILE).read_text().replace("a -> b", "a -> missing")
-        self.repo.write(MODEL_FILE, model, tracked=False)
+        fixtures.undefined_target(self.repo)
         self.repo.write(f"{GENERATED}/keep.mmd", "kept\n", tracked=False)
         generated = self.repo.root / GENERATED
         before = {path.name: path.read_bytes() for path in sorted(generated.iterdir())}

@@ -119,17 +119,50 @@ def _orphan(repo: FixtureRepo) -> None:
     assert f"{GENERATED}/stale.mmd" in repo.run("git", "ls-files").splitlines(), "orphan did not land"
 
 
+def edit(repo: FixtureRepo, path: str, old: str, new: str, commit: bool = True) -> None:
+    """Replace the first `old` in a file, committed or left unstaged.
+
+    Args:
+        repo: The repository to edit.
+        path: The file's path under the root.
+        old: The text to replace; it must occur.
+        new: The text to put in its place.
+        commit: Whether to commit the edit; otherwise the file is left modified and unstaged.
+    """
+    text = (repo.root / path).read_text()
+    edited = text.replace(old, new, 1)
+    assert edited != text, f"{path} has no {old!r} to edit"
+    repo.write(path, edited, tracked=commit)
+    if commit:
+        repo.commit()
+
+
+def hand_edit_region(repo: FixtureRepo, commit: bool = True) -> None:
+    """Edit the document's marker region by hand.
+
+    Args:
+        repo: The repository to edit.
+        commit: Whether to commit the edit.
+    """
+    edit(repo, DOCUMENT, "```mermaid\n", "```mermaid\n%% hand edit\n", commit)
+
+
+def undefined_target(repo: FixtureRepo) -> None:
+    """Make the model reference an undefined relationship target, unstaged.
+
+    Args:
+        repo: The repository to edit.
+    """
+    edit(repo, MODEL_FILE, "a -> b", "a -> missing", commit=False)
+
+
 def _stale_doc(repo: FixtureRepo) -> None:
     """Seed: a committed hand edit inside the document's marker region.
 
     Args:
         repo: The repository to seed.
     """
-    text = (repo.root / DOCUMENT).read_text()
-    edited = text.replace("```mermaid\n", "```mermaid\n%% hand edit\n", 1)
-    assert edited != text, "stale-doc found no mermaid fence to edit"
-    repo.write(DOCUMENT, edited)
-    repo.commit()
+    hand_edit_region(repo)
     assert "hand edit" in committed(repo, DOCUMENT), "stale-doc did not land"
 
 
@@ -139,12 +172,9 @@ def _trace(repo: FixtureRepo) -> None:
     Args:
         repo: The repository to seed.
     """
-    text = (repo.root / MODEL_FILE).read_text()
-    edited = text.replace(f"  tag {requirements_tree.SRS_UID}\n", f"  tag {requirements_tree.SRS_UID}\n  tag SYS999\n")
-    edited = edited.replace("b = system 'B'\n", "b = system 'B' {\n    #SYS999\n  }\n")
-    assert edited.count("SYS999") == 2, "trace found nowhere to put the tag"
-    repo.write(MODEL_FILE, edited)
-    repo.commit()
+    tag = f"  tag {requirements_tree.SRS_UID}\n"
+    edit(repo, MODEL_FILE, tag, f"{tag}  tag SYS999\n", commit=False)
+    edit(repo, MODEL_FILE, "b = system 'B'\n", "b = system 'B' {\n    #SYS999\n  }\n")
     assert "#SYS999" in committed(repo, MODEL_FILE), "trace did not land"
 
 
@@ -154,12 +184,8 @@ def _link(repo: FixtureRepo) -> None:
     Args:
         repo: The repository to seed.
     """
-    text = (repo.root / MODEL_FILE).read_text()
     anchor = f"    #{requirements_tree.SYS_UID}\n"
-    edited = text.replace(anchor, f"{anchor}    link ./missing\n", 1)
-    assert edited != text, "link found nowhere to put the link"
-    repo.write(MODEL_FILE, edited)
-    repo.commit()
+    edit(repo, MODEL_FILE, anchor, f"{anchor}    link ./missing\n")
     assert "link ./missing" in committed(repo, MODEL_FILE), "link did not land"
     assert not (repo.root / MODEL_DIR / "missing").exists(), "link target exists"
 
