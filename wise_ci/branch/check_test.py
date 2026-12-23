@@ -182,34 +182,19 @@ class TestBranch:
             self.monkeypatch.setenv("GITHUB_TOKEN", token)
         return check.main()
 
-    def assert_failed(self, verdict: Verdict, *needles: str) -> str:
-        """Assert the verdict is `FAILED` and standard error holds every needle.
+    def assert_verdict(self, verdict: Verdict, expected: Verdict, *needles: str) -> str:
+        """Assert the verdict is the expected one and standard error holds every needle.
 
         Args:
             verdict: What `main` returned.
+            expected: The verdict `main` must have returned.
             *needles: The substrings standard error must hold.
 
         Returns:
             Standard error.
         """
         stderr = self.capsys.readouterr().err
-        assert verdict == Verdict.FAILED, f"verdict was {verdict!r}, expected FAILED; stderr: {stderr!r}"
-        for needle in needles:
-            assert needle in stderr, f"stderr was {stderr!r}, expected it to hold {needle!r}"
-        return stderr
-
-    def assert_not_judged(self, verdict: Verdict, *needles: str) -> str:
-        """Assert the verdict is `NOT_JUDGED` and standard error holds every needle.
-
-        Args:
-            verdict: What `main` returned.
-            *needles: The substrings standard error must hold.
-
-        Returns:
-            Standard error.
-        """
-        stderr = self.capsys.readouterr().err
-        assert verdict == Verdict.NOT_JUDGED, f"verdict was {verdict!r}, expected NOT_JUDGED; stderr: {stderr!r}"
+        assert verdict == expected, f"verdict was {verdict!r}, expected {expected.name}; stderr: {stderr!r}"
         for needle in needles:
             assert needle in stderr, f"stderr was {stderr!r}, expected it to hold {needle!r}"
         return stderr
@@ -233,7 +218,7 @@ class TestBranch:
         """
         verdict = self.run(branch)
 
-        self.assert_failed(verdict, "PROC-001")
+        self.assert_verdict(verdict, Verdict.FAILED, "PROC-001")
         assert self.github.calls == [], f"the API was called: {self.github.calls}"
 
     @pytest.mark.parametrize("branch_type", ["task", "bug", "design", "process"])
@@ -262,7 +247,7 @@ class TestBranch:
         """PROC-001: `main` gets no special treatment when the default branch is another name."""
         verdict = self.run("main", default_branch="trunk")
 
-        self.assert_failed(verdict, "PROC-001")
+        self.assert_verdict(verdict, Verdict.FAILED, "PROC-001")
 
     def test_renovate_prefixed_branch_is_exempt(self) -> None:
         """PROC-001: a `renovate/` branch is exempt whatever its shape."""
@@ -282,7 +267,7 @@ class TestBranch:
         """PROC-001: only the default branch, `renovate/*` and `dependabot/*` are exempt."""
         verdict = self.run("snyk/x")
 
-        self.assert_failed(verdict, "PROC-001")
+        self.assert_verdict(verdict, Verdict.FAILED, "PROC-001")
 
     # PROC-003 (open issue, not a pull request, in the same repository)
 
@@ -292,15 +277,15 @@ class TestBranch:
 
         verdict = self.run()
 
-        self.assert_failed(verdict, "PROC-003", "does not exist")
+        self.assert_verdict(verdict, Verdict.FAILED, "PROC-003", "does not exist")
 
-    def test_issue_lookup_other_non_200_fails(self) -> None:
-        """PROC-003: a non-404, non-200 status for the issue lookup is also a lookup failure."""
+    def test_issue_lookup_other_non_200_is_not_judged(self) -> None:
+        """PROC-003: a non-404, non-200 status for the issue lookup is also a lookup the check cannot complete."""
         self.answer(f"{API}/issues/42", 500, None)
 
         verdict = self.run()
 
-        self.assert_not_judged(verdict, "PROC-003", "GitHub API returned 500")
+        self.assert_verdict(verdict, Verdict.NOT_JUDGED, "PROC-003", "GitHub API returned 500")
 
     def test_issue_number_names_a_pull_request_fails(self) -> None:
         """PROC-003: the branch's number resolving to a pull request, which shares the issue counter, fails."""
@@ -308,7 +293,7 @@ class TestBranch:
 
         verdict = self.run()
 
-        self.assert_failed(verdict, "PROC-003", "is a pull request, not an issue")
+        self.assert_verdict(verdict, Verdict.FAILED, "PROC-003", "is a pull request, not an issue")
 
     def test_closed_issue_fails(self) -> None:
         """PROC-003: the issue must be open."""
@@ -316,7 +301,7 @@ class TestBranch:
 
         verdict = self.run()
 
-        self.assert_failed(verdict, "PROC-003", "not open")
+        self.assert_verdict(verdict, Verdict.FAILED, "PROC-003", "not open")
 
     def test_issue_transferred_to_another_repository_fails(self) -> None:
         """PROC-003: an issue whose repository is another repository fails."""
@@ -324,7 +309,7 @@ class TestBranch:
 
         verdict = self.run()
 
-        self.assert_failed(verdict, "PROC-003")
+        self.assert_verdict(verdict, Verdict.FAILED, "PROC-003")
 
     def test_fully_conforming_branch_passes_case_insensitively_on_repository(self) -> None:
         """PROC-003: the same-repository comparison ignores case."""
@@ -344,7 +329,7 @@ class TestBranch:
 
         verdict = self.run()
 
-        self.assert_failed(verdict, "PROC-004", "is not labeled")
+        self.assert_verdict(verdict, Verdict.FAILED, "PROC-004", "is not labeled")
 
     def test_two_type_labels_fails(self) -> None:
         """PROC-004: a second type label makes the type ambiguous even with the branch's own among them."""
@@ -352,7 +337,7 @@ class TestBranch:
 
         verdict = self.run()
 
-        self.assert_failed(verdict, "PROC-004", "carries 2 type labels")
+        self.assert_verdict(verdict, Verdict.FAILED, "PROC-004", "carries 2 type labels")
 
     def test_companion_non_type_label_passes(self) -> None:
         """PROC-004: a label outside the ticket types is permitted beside the matching one."""
@@ -370,7 +355,7 @@ class TestBranch:
 
         verdict = self.run()
 
-        self.assert_failed(verdict, "PROC-005", "has no milestone")
+        self.assert_verdict(verdict, Verdict.FAILED, "PROC-005", "has no milestone")
 
     def test_closed_milestone_fails(self) -> None:
         """PROC-005: a closed milestone fails, not only a missing one."""
@@ -378,30 +363,30 @@ class TestBranch:
 
         verdict = self.run()
 
-        self.assert_failed(verdict, "PROC-005")
+        self.assert_verdict(verdict, Verdict.FAILED, "PROC-005")
 
     # PROC-006 (Development link), and the transport and auth faults met on the way to it
 
-    def test_pull_request_lookup_non_200_fails(self) -> None:
+    def test_pull_request_lookup_non_200_is_not_judged(self) -> None:
         """PROC-006: the pull request whose Development field is checked must be fetchable."""
         self.give_issue()
         self.answer(f"{API}/pulls/7", 500, None)
 
         verdict = self.run()
 
-        self.assert_not_judged(verdict, "PROC-006", "GitHub API returned 500")
+        self.assert_verdict(verdict, Verdict.NOT_JUDGED, "PROC-006", "GitHub API returned 500")
 
-    def test_no_token_fails_without_a_proc_tag(self) -> None:
+    def test_no_token_is_not_judged_without_a_proc_tag(self) -> None:
         """A missing token is an auth fault of the check, not a PROC violation, so it carries no PROC tag."""
         self.give_issue()
         self.give_pull(base_ref=BASE_BRANCH)
 
         verdict = self.run(token=None)
 
-        stderr = self.assert_not_judged(verdict, "branch:", "needs GraphQL auth")
+        stderr = self.assert_verdict(verdict, Verdict.NOT_JUDGED, "branch:", "needs GraphQL auth")
         self.assert_no_proc_tag(stderr)
 
-    def test_graphql_non_200_fails(self) -> None:
+    def test_graphql_non_200_is_not_judged(self) -> None:
         """PROC-006: the GraphQL call must itself succeed."""
         self.give_issue()
         self.give_pull(base_ref=BASE_BRANCH)
@@ -409,9 +394,9 @@ class TestBranch:
 
         verdict = self.run()
 
-        self.assert_not_judged(verdict, "PROC-006", "GitHub GraphQL returned 502")
+        self.assert_verdict(verdict, Verdict.NOT_JUDGED, "PROC-006", "GitHub GraphQL returned 502")
 
-    def test_graphql_errors_field_fails(self) -> None:
+    def test_graphql_errors_field_is_not_judged(self) -> None:
         """PROC-006: a 200 GraphQL reply can still carry an `errors` array."""
         self.give_issue()
         self.give_pull(base_ref=BASE_BRANCH)
@@ -419,7 +404,7 @@ class TestBranch:
 
         verdict = self.run()
 
-        self.assert_not_judged(verdict, "PROC-006", "GitHub GraphQL errors")
+        self.assert_verdict(verdict, Verdict.NOT_JUDGED, "PROC-006", "GitHub GraphQL errors")
 
     def test_issue_not_linked_from_a_pr_targeting_the_default_branch_fails(self) -> None:
         """PROC-006: the branch's issue absent from the Development field fails."""
@@ -429,7 +414,7 @@ class TestBranch:
 
         verdict = self.run()
 
-        self.assert_failed(verdict, "PROC-006", "does not link")
+        self.assert_verdict(verdict, Verdict.FAILED, "PROC-006", "does not link")
 
     def test_issue_not_linked_from_a_pr_targeting_an_integration_branch_fails(self) -> None:
         """PROC-006: the link check runs before PROC-007 and PROC-008, so an unrelated base does not skip it."""
@@ -439,7 +424,7 @@ class TestBranch:
 
         verdict = self.run()
 
-        self.assert_failed(verdict, "PROC-006")
+        self.assert_verdict(verdict, Verdict.FAILED, "PROC-006")
 
     def test_development_link_to_the_same_number_in_another_repository_fails(self) -> None:
         """PROC-006: a closing reference to the same number in another repository does not satisfy the link."""
@@ -449,7 +434,7 @@ class TestBranch:
 
         verdict = self.run()
 
-        self.assert_failed(verdict, "PROC-006")
+        self.assert_verdict(verdict, Verdict.FAILED, "PROC-006")
 
     def test_development_link_passes_alongside_unrelated_extra_links(self) -> None:
         """PROC-006: other linked issues are permitted when the branch's own appears among them."""
@@ -463,7 +448,7 @@ class TestBranch:
 
     # The check's own fault over a GraphQL reply whose `parent` it cannot read: no PROC tag
 
-    def test_parent_keyed_databaseid_instead_of_number_fails(self) -> None:
+    def test_parent_keyed_databaseid_instead_of_number_is_not_judged(self) -> None:
         """A `parent` with no `number` is not read as no parent, and carries no PROC tag."""
         self.give_issue()
         self.give_pull(base_ref=BASE_BRANCH)
@@ -471,10 +456,12 @@ class TestBranch:
 
         verdict = self.run()
 
-        stderr = self.assert_not_judged(verdict, "branch:", "a check that reads nothing must not report success")
+        stderr = self.assert_verdict(
+            verdict, Verdict.NOT_JUDGED, "branch:", "a check that reads nothing must not report success"
+        )
         self.assert_no_proc_tag(stderr)
 
-    def test_parent_missing_repository_field_fails(self) -> None:
+    def test_parent_missing_repository_field_is_not_judged(self) -> None:
         """A `parent` with a `number` and no `repository` is not read as a repository match, and carries no PROC tag."""
         self.give_issue()
         self.give_pull(base_ref=BASE_BRANCH)
@@ -482,7 +469,9 @@ class TestBranch:
 
         verdict = self.run()
 
-        stderr = self.assert_not_judged(verdict, "branch:", "a check that reads nothing must not report success")
+        stderr = self.assert_verdict(
+            verdict, Verdict.NOT_JUDGED, "branch:", "a check that reads nothing must not report success"
+        )
         self.assert_no_proc_tag(stderr)
 
     # PROC-007 (default-branch parent)
@@ -495,7 +484,7 @@ class TestBranch:
 
         verdict = self.run()
 
-        self.assert_failed(verdict, "PROC-007", "targets the default branch")
+        self.assert_verdict(verdict, Verdict.FAILED, "PROC-007", "targets the default branch")
 
     # PROC-008 (integration-branch parent)
 
@@ -507,7 +496,7 @@ class TestBranch:
 
         verdict = self.run()
 
-        self.assert_failed(verdict, "PROC-008", "neither the default branch")
+        self.assert_verdict(verdict, Verdict.FAILED, "PROC-008", "neither the default branch")
 
     def test_integration_base_with_no_parent_fails(self) -> None:
         """PROC-008: an unparented issue is no sub-issue of the integration branch's anchor."""
@@ -517,7 +506,7 @@ class TestBranch:
 
         verdict = self.run()
 
-        self.assert_failed(verdict, "PROC-008", "has no parent")
+        self.assert_verdict(verdict, Verdict.FAILED, "PROC-008", "has no parent")
 
     def test_integration_base_with_wrong_parent_number_fails(self) -> None:
         """PROC-008: the parent's number must be the integration branch's anchor number."""
@@ -527,7 +516,7 @@ class TestBranch:
 
         verdict = self.run()
 
-        self.assert_failed(verdict, "PROC-008", "anchored at")
+        self.assert_verdict(verdict, Verdict.FAILED, "PROC-008", "anchored at")
 
     def test_integration_base_with_parent_in_another_repository_fails(self) -> None:
         """PROC-008: a parent with the right number in another repository does not satisfy the sub-issue requirement."""
@@ -540,7 +529,7 @@ class TestBranch:
 
         verdict = self.run()
 
-        self.assert_failed(verdict, "PROC-008")
+        self.assert_verdict(verdict, Verdict.FAILED, "PROC-008")
 
     def test_integration_base_with_correct_parent_passes(self) -> None:
         """PROC-008: a parent matching the anchor by number and repository passes."""
@@ -558,14 +547,14 @@ class TestBranch:
         """PROC-001: an empty head ref fails on shape before any API call."""
         verdict = self.run("")
 
-        self.assert_failed(verdict, "PROC-001")
+        self.assert_verdict(verdict, Verdict.FAILED, "PROC-001")
         assert self.github.calls == [], f"the API was called: {self.github.calls}"
 
     def test_empty_head_ref_and_default_branch_is_not_exempt(self) -> None:
         """PROC-001: an empty head ref is not exempt by equalling an empty default branch."""
         verdict = self.run("", default_branch="")
 
-        self.assert_failed(verdict, "PROC-001")
+        self.assert_verdict(verdict, Verdict.FAILED, "PROC-001")
 
     # An event with no pull request
 

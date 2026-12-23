@@ -204,8 +204,8 @@ class TestPrTitle:
         assert verdict is Verdict.FAILED, f"the title {title!r} was judged {verdict.name}"
         assert self.capfd.readouterr().err.strip() == "pr_title: the pull request title is empty"
 
-    def test_an_api_error_fetching_the_title_is_not_a_pass(self) -> None:
-        """An API error fetching the title is no pass; only that it fails closed is pinned."""
+    def test_an_api_error_fetching_the_title_is_not_judged(self) -> None:
+        """An API error fetching the title is not judged."""
         verdict = self.judge((500, None))
 
         assert verdict is Verdict.NOT_JUDGED, f"an API error was judged {verdict.name}"

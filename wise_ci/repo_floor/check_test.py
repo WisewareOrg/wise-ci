@@ -1416,7 +1416,7 @@ class TestRepoFloor:
         ids=["root_404", "server_error"],
     )
     def test_contents_read_failure_is_broken(self, reply: Reply) -> None:
-        """A root listing that cannot be read fails the run as broken, never as a pass.
+        """A root listing that cannot be read is not judged, never a pass.
 
         Args:
             reply: The root listing's reply.
