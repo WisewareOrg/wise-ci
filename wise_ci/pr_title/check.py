@@ -8,6 +8,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any, cast
 
 from wise_ci import _github, _npm
 from wise_ci._runner import Verdict
@@ -50,7 +51,7 @@ def main() -> Verdict:
     status, _, body = _github.request(url)
     if status != 200:
         return fail(f"GitHub API returned {status} for {url}")
-    title = body.get("title") or ""
+    title = cast("dict[str, Any]", body).get("title") or ""
     if not title.strip():
         return fail("the pull request title is empty")
 

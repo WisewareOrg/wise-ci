@@ -252,7 +252,11 @@ def _codeql_matrix(checks: Sequence[Check]) -> str:
     Returns:
         The line `matrix=<JSON>`.
     """
-    include = [dict(check.codeql) for check in checks if check.codeql is not None and check.file_set()]
+    include = [
+        dict(check.codeql)
+        for check in checks
+        if check.codeql is not None and check.file_set is not None and check.file_set()
+    ]
     include.append({"language": "actions", "build-mode": "none"})
     return f"matrix={json.dumps({'include': include})}"
 

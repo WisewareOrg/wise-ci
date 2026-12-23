@@ -4,6 +4,7 @@ import json
 import os
 import re
 import sys
+from typing import Any, cast
 
 from wise_ci import _github
 from wise_ci._runner import Verdict
@@ -90,7 +91,8 @@ def main() -> Verdict:
     repo = os.environ.get("GITHUB_REPOSITORY", "")
     api_base = f"https://api.github.com/repos/{repo}"
 
-    status, _, issue = _github.request(f"{api_base}/issues/{number}")
+    status, _, body = _github.request(f"{api_base}/issues/{number}")
+    issue = cast("dict[str, Any]", body)
     if status == 404:
         return fail(f"issue #{number} does not exist in {repo}", proc="PROC-003")
     if status != 200:
@@ -133,7 +135,8 @@ def main() -> Verdict:
 
     print(f"Branch '{branch}' links open issue #{number} ('{issue.get('title')}', labeled '{branch_type}').")
 
-    status, _, pr = _github.request(f"{api_base}/pulls/{pr_number}")
+    status, _, body = _github.request(f"{api_base}/pulls/{pr_number}")
+    pr = cast("dict[str, Any]", body)
     if status != 200:
         return fail(f"GitHub API returned {status} for {api_base}/pulls/{pr_number}", proc="PROC-006")
     base_ref = pr["base"]["ref"]
@@ -158,7 +161,8 @@ def main() -> Verdict:
             "variables": {"owner": owner, "repo": name, "number": pr_number, "issue": number},
         }
     ).encode()
-    status, _, reply = _github.request("https://api.github.com/graphql", payload)
+    status, _, body = _github.request("https://api.github.com/graphql", payload)
+    reply = cast("dict[str, Any]", body)
     if status != 200:
         return fail(f"GitHub GraphQL returned {status}", proc="PROC-006")
     if "errors" in reply:

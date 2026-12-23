@@ -4,7 +4,7 @@ import base64
 import os
 import re
 import sys
-from typing import NoReturn
+from typing import Any, NoReturn, cast
 
 import yaml
 
@@ -264,7 +264,7 @@ def main() -> Verdict:
     if status != 200:
         broken(f"floor fetch returned {status} for {floor_url}")
     try:
-        content = base64.b64decode(body["content"]).decode()
+        content = base64.b64decode(cast("dict[str, Any]", body)["content"]).decode()
     except (TypeError, KeyError, ValueError) as e:
         broken(f"floor response could not be decoded: {e}")
     try:
@@ -280,7 +280,7 @@ def main() -> Verdict:
         status, headers, page = _github.request(url)
         if status != 200:
             broken(f"rulesets list fetch returned {status} for {url}")
-        live_entries.extend(page)
+        live_entries.extend(cast("list[dict[str, Any]]", page))
         url = _github.next_page(headers)
 
     any_shortfall = False
@@ -301,7 +301,7 @@ def main() -> Verdict:
         if status != 200:
             broken(f"ruleset detail fetch returned {status} for {detail_url}")
 
-        if not compare_ruleset(name, entry, live):
+        if not compare_ruleset(name, entry, cast("dict[str, Any]", live)):
             any_shortfall = True
         # Bypass is never verifiable with a workflow token, so every floor ruleset found live
         # is reported this way regardless of how it compared.
