@@ -24,7 +24,7 @@ dev = ["<check>"]
 ```
 
 run with a recipe invoking `uv run --locked <check>`, with that check's own arguments and
-environment — see the check's own README § Run locally. `pr-title` and `repo-floor` have no local
+environment — see the check's own README § Run locally. `pr_title` and `repo_floor` have no local
 form: neither a pull-request title nor a repository ruleset exists locally, so each stays CI-only.
 
 In CI, the action resolves against wise-ci's own `uv.lock`, so every package a check installs

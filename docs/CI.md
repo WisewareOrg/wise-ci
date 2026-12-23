@@ -26,7 +26,7 @@ them failed — checked against the run's own job list, not only its hand-kept `
 ([`TESTING.md`](TESTING.md) § In CI) — so adding a check or a CodeQL leg to the wiring workflow
 needs no change to branch protection. The exception is a bare required context: it is
 [`../.github/workflows/process-gates.yml`](../.github/workflows/process-gates.yml)'s top-level job
-of the same name, under the `process-gates` ruleset that `repo-floor` holds to the floor
+of the same name, under the `process-gates` ruleset that `repo_floor` holds to the floor
 (`WisewareOrg/.github`'s `repository-floor.yml`, PROC-011).
 `gh api repos/WisewareOrg/wise-ci/rules/branches/main` reads the live set. The codeql leg fails only on
 an execution error — it is not where a CodeQL finding fails a merge. A finding gates through the
@@ -96,37 +96,3 @@ second parent, because the walk follows first parents and skips merges; and the 
 than the event's own commit list. The scan is pattern-based besides, so it catches the credential
 shapes it holds rules for and nothing reports what it missed. It raises the cost of committing a
 credential; it is not an assertion that the repository holds none.
-
-## PR title
-
-The pull request title — the commit that reaches `main` under squash-merge — is a Conventional
-Commit, stated once in `WisewareOrg/.github`'s `PROCESS.md` (PROC-009) — what it checks, and what it
-does not catch, is [`../pr-title/README.md`](../pr-title/README.md)'s to state. The tool and the
-glue it runs through are a trade study
-([ADR 0001 rev 1](decisions/0001-pr-title-commitlint-python-handoff.md),
-ADR 0001 rev 1). The check runs as a required gate on wise-ci's own pull requests, in
-[`../.github/workflows/process-gates.yml`](../.github/workflows/process-gates.yml)'s `pr-title`
-job. [`../.github/workflows/pr-title.yml`](../.github/workflows/pr-title.yml)'s own
-`expected-failure` job passes the action a `title` input that violates PROC-009 and a non-exempt
-`branch` input, and asserts the action's own step outcome is `failure` ([`TESTING.md`](TESTING.md) § The action).
-
-## check-branch
-
-Branch-shape, ticket-linkage and epic-membership rules, stated once in `WisewareOrg/.github`'s
-`PROCESS.md` (PROC-001, PROC-003 through PROC-008, and PROC-010) — what it checks, and what it
-does not catch, is [`../check-branch/README.md`](../check-branch/README.md)'s to state. The check
-runs as a required gate on wise-ci's own pull requests, in
-[`../.github/workflows/process-gates.yml`](../.github/workflows/process-gates.yml)'s `check-branch`
-job; `process-gates.yml` triggers on `pull_request` only, so the job never runs outside one, rather
-than running and being skipped.
-
-## repo-floor
-
-Compares a repository's live rulesets and repository settings against the floor stated once in
-`WisewareOrg/.github`'s `repository-floor.yml` (PROC-011) — what it checks, and what it does not
-catch, is [`../repo-floor/README.md`](../repo-floor/README.md)'s to state. The check runs
-as a required gate on wise-ci's own pull requests, in
-[`../.github/workflows/process-gates.yml`](../.github/workflows/process-gates.yml)'s `repo-floor`
-job. Its unit suite runs separately, in
-[`../.github/workflows/repo-floor.yml`](../.github/workflows/repo-floor.yml)'s `test` job, called
-by the wiring workflow like every other check ([`TESTING.md`](TESTING.md)).

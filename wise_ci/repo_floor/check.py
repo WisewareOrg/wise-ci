@@ -1,103 +1,58 @@
-#!/usr/bin/env python3
-"""Enforces PROCESS.md's PROC-011 and PROC-020; see repo-floor/README.md.
-
-Dependencies: PyYAML.
-"""
+"""Enforces PROCESS.md's PROC-011 and PROC-020; see README.md."""
 
 import base64
-import json
 import os
 import re
 import sys
-import urllib.error
-import urllib.request
-from email.message import Message
 from typing import NoReturn
 
 import yaml
 
+from wise_ci import _github
+from wise_ci._runner import Verdict
+
+GITHUB_API = True
+NAME = __name__.split(".")[1]
+
 FLOOR_OWNER_REPO = "WisewareOrg/.github"
 FLOOR_PATH = "repository-floor.yml"
-
-LINK_NEXT_RE = re.compile(r'<([^>]+)>\s*;\s*rel="next"')
 
 CONTRIBUTING_DIRS = ("", "docs", ".github")
 CONTRIBUTING_RE = re.compile(r"contributing(\..*)?", re.IGNORECASE)
 
 # Stands in for a key absent from the live side, so it never equals a floor null
-# (repo-floor/README.md).
+# (README.md).
 _ABSENT = object()
 
 
 def broken(message: str) -> NoReturn:
-    """Print a `repo-floor: broken:` line to stderr and exit 1.
+    """Print a `repo_floor: broken:` line to stderr and exit failed.
 
     Args:
         message: The text printed after the tag.
     """
-    print(f"repo-floor: broken: {message}", file=sys.stderr)
-    sys.exit(1)
+    print(f"{NAME}: broken: {message}", file=sys.stderr)
+    sys.exit(Verdict.FAILED)
 
 
 def shortfall(ruleset_name: str, message: str):
-    """Print a `repo-floor: shortfall:` line to stderr.
+    """Print a `repo_floor: shortfall:` line to stderr.
 
     Args:
         ruleset_name: The floor ruleset's name.
         message: The text printed after the tag.
     """
-    print(f"repo-floor: shortfall: {ruleset_name}: {message}", file=sys.stderr)
+    print(f"{NAME}: shortfall: {ruleset_name}: {message}", file=sys.stderr)
 
 
 def not_verified(name: str, key_path: str):
-    """Print a `repo-floor: not verified:` line to stderr.
+    """Print a `repo_floor: not verified:` line to stderr.
 
     Args:
         name: The ruleset's name.
         key_path: The settings key's path.
     """
-    print(f"repo-floor: not verified: {name}: {key_path}", file=sys.stderr)
-
-
-def api_get(url: str, token: str | None):
-    """Make a single-page GitHub REST call.
-
-    The body is returned unparsed; each caller decodes it and reports its own decode failure.
-
-    Args:
-        url: The request URL.
-        token: The bearer token; an empty token sends no `Authorization` header.
-
-    Returns:
-        The status, the headers and the raw body text.
-    """
-    headers = {"Accept": "application/vnd.github+json"}
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-    request = urllib.request.Request(url, headers=headers)
-    try:
-        with urllib.request.urlopen(request) as response:
-            return response.status, response.headers, response.read().decode()
-    except urllib.error.HTTPError as e:
-        return e.code, e.headers, e.read().decode()
-    except urllib.error.URLError as e:
-        broken(f"cannot reach {url}: {e.reason}")
-
-
-def next_link(headers: Message):
-    """Read the `rel="next"` page URL from a `Link` header.
-
-    Args:
-        headers: The response headers.
-
-    Returns:
-        The next page's URL, or None when there is none.
-    """
-    link = headers.get("Link")
-    if not link:
-        return None
-    match = LINK_NEXT_RE.search(link)
-    return match.group(1) if match else None
+    print(f"{NAME}: not verified: {name}: {key_path}", file=sys.stderr)
 
 
 def _canonicalize(value: object):
@@ -256,13 +211,12 @@ def compare_ruleset(name: str, floor_entry: dict, live: dict):
     return ok
 
 
-def own_contributing_guides(api_url: str, repo: str, token: str | None, ref: str | None):
+def own_contributing_guides(api_url: str, repo: str, ref: str | None):
     """List the contributing guides a repository carries of its own (PROC-020).
 
     Args:
         api_url: The GitHub REST base URL.
         repo: The repository, as owner/name.
-        token: The bearer token; an empty token sends no `Authorization` header.
         ref: The commit to read, or None for the default branch.
 
     Returns:
@@ -275,15 +229,11 @@ def own_contributing_guides(api_url: str, repo: str, token: str | None, ref: str
         url = f"{api_url}/repos/{repo}/contents/{directory}"
         if ref:
             url += f"?ref={ref}"
-        status, _headers, body = api_get(url, token)
+        status, _headers, entries = _github.request(url)
         if status == 404 and directory:
             continue
         if status != 200:
             broken(f"contents fetch returned {status} for {url}")
-        try:
-            entries = json.loads(body)
-        except json.JSONDecodeError as e:
-            broken(f"contents response could not be decoded: {e}")
         if not isinstance(entries, list):
             continue
         found.extend(
@@ -294,25 +244,28 @@ def own_contributing_guides(api_url: str, repo: str, token: str | None, ref: str
     return found
 
 
-def main() -> None:
-    """Fetch the floor and the live rulesets, compare them, and report."""
+def main() -> Verdict:
+    """Fetch the floor and the live rulesets, compare them, and report.
+
+    Returns:
+        FAILED on a shortfall, else PASSED; a broken floor or reply exits FAILED.
+    """
     repo = os.environ.get("GITHUB_REPOSITORY", "")
-    event_name = os.environ.get("GITHUB_EVENT_NAME", "")
     api_url = os.environ.get("GITHUB_API_URL") or "https://api.github.com"
-    token = os.environ.get("GITHUB_TOKEN", "")
-    pr_head_sha = os.environ.get("PR_HEAD_SHA")
+    pull = _github.pull_request()
+    pr_head_sha = pull.head_sha if pull else None
 
     # .github's own pull requests read the floor at their head commit, so a floor change is
     # tested against itself before it merges; every other case reads main.
-    ref = pr_head_sha if event_name == "pull_request" and repo.lower() == FLOOR_OWNER_REPO.lower() else "main"
+    ref = pr_head_sha if pull and repo.lower() == FLOOR_OWNER_REPO.lower() else "main"
 
     floor_url = f"{api_url}/repos/{FLOOR_OWNER_REPO}/contents/{FLOOR_PATH}?ref={ref}"
-    status, _headers, body = api_get(floor_url, token)
+    status, _headers, body = _github.request(floor_url)
     if status != 200:
         broken(f"floor fetch returned {status} for {floor_url}")
     try:
-        content = base64.b64decode(json.loads(body)["content"]).decode()
-    except (json.JSONDecodeError, TypeError, KeyError, ValueError) as e:
+        content = base64.b64decode(body["content"]).decode()
+    except (TypeError, KeyError, ValueError) as e:
         broken(f"floor response could not be decoded: {e}")
     try:
         floor = yaml.safe_load(content)
@@ -324,15 +277,11 @@ def main() -> None:
     live_entries = []
     url = f"{api_url}/repos/{repo}/rulesets?per_page=100"
     while url:
-        status, headers, body = api_get(url, token)
+        status, headers, page = _github.request(url)
         if status != 200:
             broken(f"rulesets list fetch returned {status} for {url}")
-        try:
-            page = json.loads(body)
-        except json.JSONDecodeError as e:
-            broken(f"rulesets list response could not be decoded: {e}")
         live_entries.extend(page)
-        url = next_link(headers)
+        url = _github.next_page(headers)
 
     any_shortfall = False
     for entry in floor["rulesets"]:
@@ -348,42 +297,31 @@ def main() -> None:
             continue
 
         detail_url = f"{api_url}/repos/{repo}/rulesets/{matches[0]['id']}"
-        status, _headers, body = api_get(detail_url, token)
+        status, _headers, live = _github.request(detail_url)
         if status != 200:
             broken(f"ruleset detail fetch returned {status} for {detail_url}")
-        try:
-            live = json.loads(body)
-        except json.JSONDecodeError as e:
-            broken(f"ruleset detail response could not be decoded: {e}")
 
         if not compare_ruleset(name, entry, live):
             any_shortfall = True
         # Bypass is never verifiable with a workflow token, so every floor ruleset found live
         # is reported this way regardless of how it compared.
-        print(f"repo-floor: bypass not verified: {name}", file=sys.stderr)
+        print(f"{NAME}: bypass not verified: {name}", file=sys.stderr)
 
     if floor.get("repository"):
         settings_url = f"{api_url}/repos/{repo}"
-        status, _headers, body = api_get(settings_url, token)
+        status, _headers, live_settings = _github.request(settings_url)
         if status != 200:
             broken(f"repository fetch returned {status} for {settings_url}")
-        try:
-            live_settings = json.loads(body)
-        except json.JSONDecodeError as e:
-            broken(f"repository response could not be decoded: {e}")
         if not compare_fields("repository", floor["repository"], live_settings, absent_not_verified=True):
             any_shortfall = True
 
     if repo.lower() != FLOOR_OWNER_REPO.lower():
-        contents_ref = pr_head_sha if event_name == "pull_request" else None
-        for path in own_contributing_guides(api_url, repo, token, contents_ref):
+        contents_ref = pr_head_sha
+        for path in own_contributing_guides(api_url, repo, contents_ref):
             shortfall("contents", f"{path}: a repository carries no contributing guide of its own (PROC-020)")
             any_shortfall = True
 
     if any_shortfall:
-        sys.exit(1)
-    print("repo-floor: repository meets the floor")
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+        return Verdict.FAILED
+    print(f"{NAME}: repository meets the floor")
+    return Verdict.PASSED

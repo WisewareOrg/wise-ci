@@ -1,4 +1,4 @@
-# repo-floor
+# repo_floor
 
 Compares a repository's live rulesets and repository settings against the floor stated once in
 [`WisewareOrg/.github`'s `repository-floor.yml`](https://github.com/WisewareOrg/.github/blob/main/repository-floor.yml)
@@ -34,8 +34,7 @@ repository itself, under the names `GET /repos/{owner}/{repo}` returns them. The
 (type-strict, a nested mapping recurses, a shortfall names the full key path, a live `null` is a
 value). A floor key the live response omits, at any depth, is reported "not verified" and never
 counts as a shortfall or a pass. A floor without `repository:`, or with an empty one, makes no
-settings fetch; a `repository:` that is not a mapping, a non-200 response and a body that is not
-JSON fail the run as "broken".
+settings fetch; a `repository:` that is not a mapping, a non-200 response fails the run as "broken".
 
 **Contributing guide.** The root, `docs/` and `.github/` listings must hold no entry other than a directory (a file, symlink or submodule) named
 `CONTRIBUTING`, with any extension and in any letter case; each one found is a shortfall. On a pull
@@ -49,24 +48,27 @@ found live is reported "bypass not verified" regardless of who can actually bypa
 failure — a fetch error, a 404, a rate limit, a floor file that is empty or malformed — fails the
 run as "broken", never as a shortfall and never as a pass.
 
-The floor's location (`WisewareOrg/.github`, `repository-floor.yml`, `main`) is fixed in the
-script, not an input: `WisewareOrg/.github`'s own pull requests are the one exception, reading the
+The floor's location (`WisewareOrg/.github`, `repository-floor.yml`, `main`) is fixed in
+`check.py`, not an input: `WisewareOrg/.github`'s own pull requests are the one exception, reading the
 floor at that pull request's head commit instead, so a floor change is tested against itself before
 it merges.
 
-## Inputs
+`contents: read` is the only permission this needs. On a pull request the check reads the head commit
+from the event payload at `GITHUB_EVENT_PATH`; any other event reads the default branch.
 
-See [`action.yml`](action.yml) for the one input's description and default.
+## Run locally
 
-`contents: read` is the only permission this needs. See [`../README.md`](../README.md) §
-Consuming a check for how to reference this action. The action runs a Python script with
-[uv](https://docs.astral.sh/uv/): the caller's runner needs a system Python meeting
-`pyproject.toml`'s `requires-python`; its absence fails the step itself, not as a shortfall.
+A repository's live rulesets are read through the GitHub API, so this check is CI-only; the command a
+job runs is:
+
+```sh
+uv run --locked wise-ci repo_floor
+```
 
 ## What this does not catch
 
 **Bypass.** `bypass_actors` and `current_user_can_bypass` are both absent from the ruleset-detail
-response under a workflow token, so repo-floor can never confirm who can bypass a floor-named
+response under a workflow token, so repo_floor can never confirm who can bypass a floor-named
 ruleset — only that the ruleset itself exists and matches. "Bypass not verified" is reported for
 every floor ruleset found live, on every run, pass or fail.
 
@@ -79,7 +81,7 @@ enforced — each is reported "not verified" — and a floor key misspelled unde
 reads "not verified" on every run rather than failing. The check enforces every setting the
 token it runs with can read, whatever token that is.
 
-**A repository that never calls this action.** repo-floor only checks a repository that adopts it
+**A repository that never runs this check.** repo_floor only checks a repository that adopts it
 as a gate; a repository short of the floor that never runs this check stays unnoticed.
 
 **A required-status-check context satisfied by the wrong job.** This floor pins `integration_id`
@@ -89,12 +91,12 @@ though, not wise-ci specifically: any GitHub Actions job in the calling reposito
 context satisfies it, whether or not it is the job the floor intends.
 
 **A caller's job not named for its context.** A required-status-check context is satisfied by a
-top-level job literally named that in the calling repository's workflow — not by whatever a
-composite-action step inside it is called. A caller whose job wraps this action under a different
+top-level job literally named that in the calling repository's workflow — not by whatever the
+step inside it that runs this check is called. A caller whose job wraps this check under a different
 top-level name produces a different context than the floor names, and the live repository then falls
-short of the floor repo-floor is itself checking.
+short of the floor repo_floor is itself checking.
 
 **A GitHub response of the wrong shape.** A REST response that is valid JSON but the wrong shape
-for its endpoint — an object where a list is expected, or the reverse — crashes repo-floor rather
+for its endpoint — an object where a list is expected, or the reverse — crashes repo_floor rather
 than reporting it "broken", though the run still exits non-zero. Accepted: GitHub does not send a
 200 response in that shape.

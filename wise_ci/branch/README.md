@@ -1,36 +1,29 @@
-# check-branch
+# branch
 
 Enforces the branch-shape, ticket-linkage and epic-membership rules stated once in
 [`WisewareOrg/.github`'s `PROCESS.md`](https://github.com/WisewareOrg/.github/blob/main/PROCESS.md)
 (PROC-001, PROC-003 through PROC-008, and PROC-010). **This restates no requirement** — this
 check is one of the gates that enforces them.
 
-Runs only inside a pull request: outside one, the check fails closed rather than falling back to a
-local lookup.
-
-## Inputs
-
-See [`action.yml`](action.yml) for each input's description and default. `branch` is overridable
-for a workflow that needs to check a branch other than the triggering PR's own head.
+Reads the pull request from the event payload at `GITHUB_EVENT_PATH`. An event that holds no pull
+request has nothing to judge.
 
 `contents: read` is the only permission this needs on a public repository — every REST and GraphQL
 call it makes reads data a public repository exposes to an unauthenticated or read-scoped token. A
-private consumer additionally needs `issues: read` and `pull-requests: read`. See
-[`../README.md`](../README.md) § Consuming a check for how to reference this action.
+private consumer additionally needs `issues: read` and `pull-requests: read`.
 
 ## Run locally
 
-Install the distribution as described in [`../README.md`](../README.md) § Consuming a check. This
-check runs only inside a pull request and needs a token that can read it; it takes no argv, reading
-everything from the environment:
+From the repository root, with the distribution installed as [`../../README.md`](../../README.md)
+§ Consuming the checks describes:
 
-- `HEAD_REF` — the branch name to check.
-- `PR_NUMBER` — the pull request number.
-- `DEFAULT_BRANCH` — the repository's default branch name.
-- `GITHUB_TOKEN` — a token that can read the pull request and its linked issue.
-- `GITHUB_REPOSITORY` — `owner/repo`.
+```sh
+uv run --locked wise-ci branch
+```
 
-No recipe is given here: a consumer derives these five from its own pull-request context.
+No arguments. The check runs only for a pull request: it reads the event payload at
+`GITHUB_EVENT_PATH`, `GITHUB_REPOSITORY` (`owner/repo`) and `GITHUB_TOKEN`, a token that can read the
+pull request and its linked issue.
 
 ## History
 
