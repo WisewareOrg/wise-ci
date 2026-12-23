@@ -21,8 +21,9 @@ tracked .py files.` and no tool runs, as `python_floor` does.
 uv sync first`**, makes the check not judged, and the other four tools still run. ty is never left to find an
 interpreter itself, which would silently resolve against the wrong environment.
 
-**What this does not catch:** anything ty cannot see without a build. A repository with compiled or
-generated modules must build them before running this check, or ty reports them unresolved.
+**What this does not catch:** anything ty cannot see without a build. ty and ruff see what
+`uv run --locked` syncs. A module the project's build backend builds is built by that sync; a module
+any other build makes is unresolved.
 
 ## Run locally
 
