@@ -1,10 +1,10 @@
 """Checks the repository at the working directory against the org Python floor.
 
-A repository tracking no `.py` file passes with a "no Python" line and its pyproject.toml is not
+A repository tracking no `.py` file has nothing to judge: it prints a "no Python" line and its pyproject.toml is not
 read. Otherwise a root pyproject.toml must exist and meet the allowlist constants below (`src` is
 read but never judged). A tracked `ruff.toml`, `.ruff.toml` or `ty.toml`, and a `[tool.ruff]` or
 `[tool.ty]` in a non-root pyproject.toml, are violations too. One stderr line per violation, in a
-fixed order; exit 1 if any.
+fixed order; the verdict is failed if any.
 """
 
 import json
@@ -14,6 +14,9 @@ import sys
 import tomllib
 from pathlib import Path
 
+from wise_checks._runner import Verdict
+
+NAME = __name__.split(".")[1]
 LINE_LENGTH = 120
 SELECT = ["E", "F", "W", "I", "UP", "B", "SIM", "D", "D417"]
 CONVENTION = "google"
@@ -180,16 +183,16 @@ def violations(pyproject: dict) -> list[str]:
     return lines
 
 
-def main() -> int:
+def main() -> Verdict:
     """Print the verdict.
 
     Returns:
-        The exit status: 1 if any violation was printed.
+        NOTHING_TO_JUDGE with no tracked Python, FAILED if any violation was printed, else PASSED.
     """
     tracked = _tracked("*.py")
     if not tracked:
-        print("check-python-floor: no Python — no tracked .py files.")
-        return 0
+        print(f"{NAME}: no Python — no tracked .py files.")
+        return Verdict.NOTHING_TO_JUDGE
     path = Path("pyproject.toml")
     if not path.is_file():
         found = [f"pyproject.toml: missing at the repository root, but {len(tracked)} tracked .py file(s)"]
@@ -200,7 +203,7 @@ def main() -> int:
             found = [f"pyproject.toml: not valid TOML: {error}"]
     found += _stray_configuration()
     if not found:
-        print("check-python-floor: pyproject.toml meets the floor.")
-        return 0
+        print(f"{NAME}: pyproject.toml meets the floor.")
+        return Verdict.PASSED
     print("\n".join(found), file=sys.stderr)
-    return 1
+    return Verdict.FAILED

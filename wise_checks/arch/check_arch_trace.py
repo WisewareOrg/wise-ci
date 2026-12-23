@@ -20,6 +20,8 @@ import yaml
 
 from .likec4 import run, validate
 
+NAME = __name__.split(".")[1]
+
 _UID = re.compile(r"^(?:SYS|SRS|TST)\d{3}$")
 # Matched case-insensitively so a mis-cased identifier is reported rather than skipped.
 _UID_ANY_CASE = re.compile(_UID.pattern, re.IGNORECASE)
@@ -93,7 +95,7 @@ class Model(NamedTuple):
 
 
 def _fail(message: str) -> int:
-    """Print a `check-arch:` failure message to stderr.
+    """Print an `arch:` failure message to stderr.
 
     Args:
         message: The failure message.
@@ -101,7 +103,7 @@ def _fail(message: str) -> int:
     Returns:
         1, the failing exit status.
     """
-    print(f"check-arch: {message}", file=sys.stderr)
+    print(f"{NAME}: {message}", file=sys.stderr)
     return 1
 
 
@@ -151,12 +153,12 @@ def read_tree(requirements: Path) -> Tree:
             try:
                 data = yaml.safe_load(path.read_text(encoding="utf-8"))
             except yaml.YAMLError:
-                sys.exit(f"check-arch: {shown}: not valid YAML")
+                sys.exit(f"{NAME}: {shown}: not valid YAML")
             if not isinstance(data, dict):
-                sys.exit(f"check-arch: {shown}: not a YAML mapping")
+                sys.exit(f"{NAME}: {shown}: not a YAML mapping")
             active = data.get("active", True)
             if not isinstance(active, bool):
-                sys.exit(f"check-arch: {shown}: active is not true or false")
+                sys.exit(f"{NAME}: {shown}: active is not true or false")
             items.append(
                 Item(
                     tier,
@@ -317,12 +319,12 @@ def judge(model: Model, tree: Tree, link_problems: Sequence[str]) -> int:
         return _fail("no item is accepted and active, so nothing here judged allocation")
 
     if problems:
-        print(f"check-arch: {len(problems)} tag(s) do not resolve:", file=sys.stderr)
+        print(f"{NAME}: {len(problems)} tag(s) do not resolve:", file=sys.stderr)
         for problem in problems:
             print("  " + problem, file=sys.stderr)
     if unplaceable:
         print(
-            f"check-arch: {len(unplaceable)} item(s) this rule cannot place, leaving "
+            f"{NAME}: {len(unplaceable)} item(s) this rule cannot place, leaving "
             f"{len(population)} in the population it judged:",
             file=sys.stderr,
         )
@@ -330,14 +332,13 @@ def judge(model: Model, tree: Tree, link_problems: Sequence[str]) -> int:
             print("  " + problem, file=sys.stderr)
     if unbound:
         print(
-            f"check-arch: {len(unbound)} of {len(population)} accepted, active item(s) are "
-            "tagged nowhere in the model:",
+            f"{NAME}: {len(unbound)} of {len(population)} accepted, active item(s) are tagged nowhere in the model:",
             file=sys.stderr,
         )
         for item in sorted(unbound, key=lambda item: item.uid):
             print(f"  {item.uid}: {item.header}", file=sys.stderr)
     if link_problems:
-        print(f"check-arch: {len(link_problems)} link(s) do not resolve:", file=sys.stderr)
+        print(f"{NAME}: {len(link_problems)} link(s) do not resolve:", file=sys.stderr)
         for problem in link_problems:
             print("  " + problem, file=sys.stderr)
     if problems or unplaceable or unbound or link_problems:
@@ -345,20 +346,20 @@ def judge(model: Model, tree: Tree, link_problems: Sequence[str]) -> int:
 
     applications = sum(len(where) for where in model.applied.values())
     print(
-        f"check-arch: architecture → requirements holds: {applications} tag application(s) on "
+        f"{NAME}: architecture → requirements holds: {applications} tag application(s) on "
         f"{model.tagged_subject_count} of {model.subject_count} element(s) and relationship(s), "
         f"naming {len(model.declared | model.applied.keys())} accepted item(s).",
         flush=True,
     )
     print(
-        f"check-arch: requirements → architecture holds: all {len(population)} accepted, active "
+        f"{NAME}: requirements → architecture holds: all {len(population)} accepted, active "
         f"item(s) in an obliging tier are tagged, of {len(tree.items)} item(s) in the tree — "
         f"{proposed} proposed, {retired} retired and {verification} verification item(s) are "
         "outside the population.",
         flush=True,
     )
     print(
-        f"check-arch: architecture links hold: {len(model.links)} path link(s) resolve inside the repository.",
+        f"{NAME}: architecture links hold: {len(model.links)} path link(s) resolve inside the repository.",
         flush=True,
     )
     return 0

@@ -13,12 +13,14 @@ from pathlib import Path
 
 from .likec4 import run, validate
 
+NAME = __name__.split(".")[1]
+
 _MARKER = re.compile(r"<!-- arch-export:(begin|end) (\S+) -->")
 _FENCE = re.compile(r"^\s*```", re.MULTILINE)
 
 
 def _fail(message: str) -> int:
-    """Print a `check-arch:` failure message to stderr.
+    """Print an `arch:` failure message to stderr.
 
     Args:
         message: The failure message.
@@ -26,7 +28,7 @@ def _fail(message: str) -> int:
     Returns:
         1, the failing exit status.
     """
-    print(f"check-arch: {message}", file=sys.stderr)
+    print(f"{NAME}: {message}", file=sys.stderr)
     return 1
 
 
@@ -79,7 +81,7 @@ def splice(root: Path) -> int:
     if out != text:
         target.write_bytes(out.encode("utf-8"))
     print(
-        f"check-arch: Spliced {len(markers) // 2} generated diagram(s) into docs/ARCHITECTURE.md"
+        f"{NAME}: Spliced {len(markers) // 2} generated diagram(s) into docs/ARCHITECTURE.md"
         f"{' (already current)' if out == text else ''}.",
         flush=True,
     )
