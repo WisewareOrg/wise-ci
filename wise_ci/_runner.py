@@ -17,7 +17,14 @@ _PROG = "wise-ci"
 
 
 class Verdict(IntEnum):
-    """What a check's `main` returns; the runner reads it as the child's exit status."""
+    """What a check's `main` returns; the runner reads it as the child's exit status.
+
+    Attributes:
+        PASSED: The check judged and found nothing wrong.
+        FAILED: The check judged and found a defect.
+        NOT_JUDGED: The check could not judge.
+        NOTHING_TO_JUDGE: The check had nothing to judge.
+    """
 
     PASSED = 10
     FAILED = 11
@@ -159,9 +166,6 @@ def words(status: int) -> str:
 
     Returns:
         The words.
-
-    Raises:
-        ValueError: When the status is the number of a signal `signal.Signals` does not name.
     """
     if status in iter(Verdict):
         return {
