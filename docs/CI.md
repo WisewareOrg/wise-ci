@@ -36,7 +36,8 @@ to the ruleset. Each required context is a top-level job named for the context, 
 reusable-workflow call reports as `<caller> / <called>`. The exception is a bare required context kept
 by [`../.github/workflows/process-gates.yml`](../.github/workflows/process-gates.yml), whose three
 jobs run `branch`, `pr_title` and `repo_floor` under the names the `process-gates` ruleset holds to
-the floor (`WisewareOrg/.github`'s `repository-floor.yml`, PROC-011).
+the floor (`WisewareOrg/.github`'s `repository-floor.yml`, PROC-011). Those three jobs run checks the
+`wise-ci` job also runs; the duplication ends when the ruleset's required contexts no longer name them.
 
 The `codeql` leg fails only on an execution error: it is not where a CodeQL finding fails a merge. A
 finding gates through the ruleset's own `code_scanning` rule instead, configured for CodeQL at every

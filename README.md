@@ -53,7 +53,7 @@ afterwards, and it does not move with the pin. It holds the `wise-ci` job, which
 `uv run --locked wise-ci`, the `codeql-matrix` job and the `codeql` job. The repository adds `wise-ci`
 to its ruleset's required status checks, deletes its own CodeQL legs for the languages the matrix
 covers, and keeps one CodeQL configuration per category. Its local `check` recipe is one line,
-`uv run --locked wise-ci`. Until the language-checks change moves them into the entry, its `check-branch`, `pr-title` and `repo-floor` jobs run
+`uv run --locked wise-ci`. While the `process-gates` ruleset requires those job names ([`docs/CI.md`](docs/CI.md)), its `check-branch`, `pr-title` and `repo-floor` jobs run
 `uv run --locked wise-ci branch`, `pr_title` and `repo_floor` under the same job names, each with the
 read grants its check needs (`pull-requests: read` for `pr_title`). Jobs no shared check covers stay
 the repository's own.
@@ -86,9 +86,8 @@ wise-ci has no tags: a repository pins a merge commit, so each merge to `main` i
 pull request states its level and its effect on repositories. The level tracks whether a repository must
 edit by hand what surrounds its pin, not how strict a check is:
 
-- **Major** — the form of the dev dependency changes, or a `wise-ci.toml` key is added as required,
-  removed or renamed.
-- **Minor** — a new check, a new optional key, or a check catching more than it did.
+- **Major** — the form of the dev dependency changes, or a repository must otherwise edit what surrounds its pin.
+- **Minor** — a new check, or a check catching more than it did.
 - **Patch** — a fix.
 
 The level does not say whether a person reviews an update: every update is a digest update that
