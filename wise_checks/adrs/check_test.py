@@ -857,6 +857,10 @@ REVS_PASSES = [
         id="a-utf-8-bom-before-the-title",
     ),
     pytest.param({"NOTES.md": "scratch\n"}, id="an-untracked-file-once-tracked"),
+    pytest.param(
+        {"LINKS.md": '[ref]: docs/guide.md\n\nSee <a href="docs/other.md">the other guide</a>.\n'},
+        id="a-reference-style-link-and-a-raw-a-href-to-non-adr-files",
+    ),
     # The wrap pattern's tail matches a line ending in the three letters, but the next line opens with prose, not a
     # digit, so nothing is reported; nothing else on either line forms a citation on its own.
     pytest.param(
