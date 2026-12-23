@@ -12,14 +12,13 @@ reports for the same title is not asserted away, since this suite pins one id pe
 """
 
 import json
-from email.message import Message
 from pathlib import Path
 
 import pytest
 
-from wise_ci import _github, _npm, _testing
+from wise_ci import _npm, _testing
 from wise_ci._runner import Verdict
-from wise_ci._testing.github import Call, GithubMock
+from wise_ci._testing.github import Call, install, merge_group_event, pull_request_event, push_event, reply, write_event
 from wise_ci.pr_title import check
 
 REPO = "WisewareOrg/wise-ci"
@@ -28,8 +27,8 @@ PULL_URL = f"https://api.github.com/repos/{REPO}/pulls/{PULL_NUMBER}"
 FEATURE_BRANCH = "task_7-a_branch"
 
 NO_PULL_REQUEST_EVENTS = [
-    pytest.param({"ref": "refs/heads/main", "repository": {"default_branch": "main"}}, id="push"),
-    pytest.param({"merge_group": {"head_ref": "gh-readonly-queue/main/pr-7"}}, id="merge_group"),
+    pytest.param(push_event(), id="push"),
+    pytest.param(merge_group_event(), id="merge_group"),
 ]
 
 MUST_PASS_TITLES = [
@@ -82,39 +81,22 @@ class TestPrTitle:
         self.tmp_path = tmp_path
         self.monkeypatch = monkeypatch
         self.capfd = capfd
-        self.github = GithubMock({})
         monkeypatch.chdir(tmp_path)
         monkeypatch.setenv("GITHUB_REPOSITORY", REPO)
 
-    def write_event(self, event: dict[str, object]) -> None:
-        """Write an event payload and point `GITHUB_EVENT_PATH` at it.
+    def judge(self, answer: tuple[int, object] | None, head_ref: str = FEATURE_BRANCH) -> Verdict:
+        """Run `main` on a pull request event whose endpoint answers `answer`.
 
         Args:
-            event: The payload.
-        """
-        path = self.tmp_path / "event.json"
-        path.write_text(json.dumps(event))
-        self.monkeypatch.setenv("GITHUB_EVENT_PATH", str(path))
-
-    def judge(self, reply: tuple[int, object] | None, head_ref: str = FEATURE_BRANCH) -> Verdict:
-        """Run `main` on a pull request event whose endpoint answers `reply`.
-
-        Args:
-            reply: The pull request endpoint's status and body, or None for no answer at all.
+            answer: The pull request endpoint's status and body, or None for no answer at all.
             head_ref: The pull request's head branch.
 
         Returns:
             What `main` returned.
         """
-        answers = {} if reply is None else {PULL_URL: (reply[0], Message(), reply[1])}
-        self.github = GithubMock(answers)
-        self.monkeypatch.setattr(_github, "request", self.github.request)
-        self.write_event(
-            {
-                "pull_request": {"number": PULL_NUMBER, "head": {"ref": head_ref, "sha": "abc123"}},
-                "repository": {"default_branch": "main"},
-            }
-        )
+        answers = {} if answer is None else {PULL_URL: reply(answer[1], answer[0])}
+        self.github = install(self.monkeypatch, answers)
+        write_event(self.tmp_path, self.monkeypatch, pull_request_event(number=PULL_NUMBER, head_ref=head_ref))
         return check.main()
 
     def judge_title(self, title: str, head_ref: str = FEATURE_BRANCH) -> Verdict:
@@ -177,8 +159,8 @@ class TestPrTitle:
         Args:
             event: The payload.
         """
-        self.monkeypatch.setattr(_github, "request", self.github.request)
-        self.write_event(event)
+        self.github = install(self.monkeypatch, {})
+        write_event(self.tmp_path, self.monkeypatch, event)
 
         verdict = check.main()
 

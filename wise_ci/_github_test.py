@@ -1,7 +1,6 @@
 """Specifies the GitHub client: `request`, `next_page` and the event reader `pull_request`."""
 
 import io
-import json
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -13,13 +12,10 @@ import pytest
 
 from wise_ci import _github
 from wise_ci._runner import Verdict
+from wise_ci._testing.github import pull_request_event, push_event, write_event
 
 URL = "https://api.github.com/repos/x/y"
 TOKEN = "tok-secret-123"
-PULL_REQUEST_EVENT = {
-    "pull_request": {"number": 7, "head": {"ref": "task_7-a_branch", "sha": "abc123"}},
-    "repository": {"default_branch": "main"},
-}
 
 
 class Reply:
@@ -153,16 +149,6 @@ class TestGithub:
         self.requests.append(request)
         return self.answer(request)
 
-    def write_event(self, text: str) -> None:
-        """Write the event payload and point `GITHUB_EVENT_PATH` at it.
-
-        Args:
-            text: The payload file's text.
-        """
-        path = self.tmp_path / "event.json"
-        path.write_text(text)
-        self.monkeypatch.setenv("GITHUB_EVENT_PATH", str(path))
-
     def test_a_200_returns_status_headers_and_parsed_body(self) -> None:
         """A 200 returns its status, its headers and its parsed body."""
         headers = Message()
@@ -261,6 +247,16 @@ class TestGithub:
         assert TOKEN not in printed.out, "the token reached standard output"
         assert TOKEN not in printed.err, "the token reached standard error"
 
+    def test_a_payload_is_sent_as_the_request_body(self) -> None:
+        """A `payload` is sent as the body of a `POST` request."""
+        payload = b'{"query": "x"}'
+
+        _github.request(URL, payload)
+
+        sent = self.requests[0]
+        assert sent.data == payload, f"the request body was {sent.data!r}, expected {payload!r}"
+        assert sent.get_method() == "POST", f"the request method was {sent.get_method()}, expected POST"
+
     @pytest.mark.parametrize(
         ("link", "expected"),
         [
@@ -286,7 +282,7 @@ class TestGithub:
 
     def test_a_pull_request_payload_gives_the_pull_request(self) -> None:
         """A `pull_request` payload gives the pull request's number, head ref, head SHA and default branch."""
-        self.write_event(json.dumps(PULL_REQUEST_EVENT))
+        write_event(self.tmp_path, self.monkeypatch, pull_request_event())
 
         found = _github.pull_request()
 
@@ -296,7 +292,7 @@ class TestGithub:
 
     def test_a_payload_without_a_pull_request_gives_none(self) -> None:
         """A payload with no `pull_request` gives None."""
-        self.write_event(json.dumps({"ref": "refs/heads/main", "repository": {"default_branch": "main"}}))
+        write_event(self.tmp_path, self.monkeypatch, push_event())
 
         assert _github.pull_request() is None, "a push payload gave a pull request"
 
@@ -310,7 +306,7 @@ class TestGithub:
         if event == "missing-file":
             self.monkeypatch.setenv("GITHUB_EVENT_PATH", str(self.tmp_path / "no-such-event.json"))
         if event == "not-json":
-            self.write_event("not json")
+            write_event(self.tmp_path, self.monkeypatch, "not json")
 
         with pytest.raises(SystemExit) as stop:
             _github.pull_request()
