@@ -1,0 +1,43 @@
+"""Test plumbing shared by the checks' tests; never shipped."""
+
+import os
+
+_ISOLATION = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
+_IDENTITY = {
+    "GIT_AUTHOR_NAME": "wise-checks tests",
+    "GIT_AUTHOR_EMAIL": "wise-checks-tests@wise-ci.invalid",
+    "GIT_COMMITTER_NAME": "wise-checks tests",
+    "GIT_COMMITTER_EMAIL": "wise-checks-tests@wise-ci.invalid",
+}
+_KEPT_COVERAGE_PREFIX = "COVERAGE_PROCESS_"
+_DROPPED_PREFIXES = ("GIT_", "GITHUB_", "RUNNER_", "COVERAGE_")
+
+
+def _is_dropped(name: str) -> bool:
+    """Say whether an inherited variable must not reach a case.
+
+    Args:
+        name: The variable's name.
+
+    Returns:
+        True for git, GitHub, runner and coverage variables, except coverage's process-start ones.
+    """
+    return name.startswith(_DROPPED_PREFIXES) and not name.startswith(_KEPT_COVERAGE_PREFIX)
+
+
+def env(**overrides: str) -> dict[str, str]:
+    """Build the one environment every case and child runs under.
+
+    The machine's git configuration is shut out under a fixed identity, and every `GIT_*`, `GITHUB_*`,
+    `RUNNER_*` and `COVERAGE_*` variable the case does not set itself is dropped, `COVERAGE_PROCESS_*`
+    excepted so a measured run still reaches the children. Every other variable of the current
+    `os.environ` is kept, `XDG_CACHE_HOME` among them.
+
+    Args:
+        **overrides: Variables set over the isolated environment.
+
+    Returns:
+        The environment.
+    """
+    kept = {name: value for name, value in os.environ.items() if not _is_dropped(name)}
+    return {**kept, **_ISOLATION, **_IDENTITY, **overrides}
