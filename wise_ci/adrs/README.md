@@ -39,7 +39,7 @@ On success it prints the ADR count. A git call is never made. A tracked `docs/de
 out of the check uncaught, the same traceback Python prints for one left to crash on its own,
 naming the missing path, and the check is not judged.
 
-### `check_adr_revs` ([`check_adrs/check_adr_revs.py`](check_adr_revs.py))
+### `check_adr_revs` ([`check_adr_revs.py`](check_adr_revs.py))
 
 The ADR set is read from `docs/decisions/` directly, the same as the index check, so an uncommitted
 ADR is judged; the citation scan reads the tracked set instead (`git ls-files`), and fails outright
@@ -89,7 +89,7 @@ are all documented false positives (a test pins the year). There is no fence
 blanking here (see Known rejections above), so this paragraph names the rule without spelling a
 real wrap: this check reads its own README too.
 
-### `check_adr_release` ([`check_adrs/check_adr_release.py`](check_adr_release.py))
+### `check_adr_release` ([`check_adr_release.py`](check_adr_release.py))
 
 Runs last, so a failure to reach `origin` cannot keep the other two stages from reporting. The rule
 is [`../docs/decisions/README.md`](../docs/decisions/README.md)'s: a rev is burned once it reaches

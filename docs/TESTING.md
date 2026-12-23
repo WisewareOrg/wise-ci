@@ -56,7 +56,7 @@ measure, so a stray `.py` file with no test fails the floor.
 `just --list` shows every recipe. `just test-plain` runs `uv run --locked pytest`: every test in the
 tree, no coverage, nothing excluded. `just test` runs `uv run --locked pytest -n auto --ignore=system
 --cov`: the same suite in parallel, the system tier left out, with the 100% floor from
-`pyproject.toml` (`[tool.pytest]`, `[tool.coverage.run]`, `[tool.coverage.report]`). Both are the
+`pyproject.toml` (its `[tool.pytest]` and `coverage` tables). Both are the
 same locally and in CI.
 
 The tests of `arch` and `pr_title` run the real LikeC4 and commitlint, which the session's `npm_cache`
