@@ -4,10 +4,7 @@ requires-python = ">=3.12"
 
 [manifest]
 members = [
-    "check-arch",
     "check-branch",
-    "check-python",
-    "check-python-floor",
     "wise-checks",
 ]
 
@@ -170,44 +167,9 @@ wheels = [
 ]
 
 [[package]]
-name = "check-arch"
-version = "0"
-source = { editable = "check-arch" }
-dependencies = [
-    { name = "pyyaml" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "pyyaml" }]
-
-[[package]]
 name = "check-branch"
 version = "0"
 source = { editable = "check-branch" }
-
-[[package]]
-name = "check-python"
-version = "0"
-source = { editable = "check-python" }
-dependencies = [
-    { name = "interrogate" },
-    { name = "pydoclint" },
-    { name = "ruff" },
-    { name = "ty" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "interrogate", specifier = "==1.7.0" },
-    { name = "pydoclint", specifier = "==0.12.0" },
-    { name = "ruff", specifier = "==0.17.8" },
-    { name = "ty", specifier = "==0.0.115" },
-]
-
-[[package]]
-name = "check-python-floor"
-version = "0"
-source = { editable = "check-python-floor" }
 
 [[package]]
 name = "click"
@@ -761,8 +723,12 @@ source = { editable = "." }
 default-groups = ["test"]
 dependencies = [
     { name = "doorstop" },
+    { name = "interrogate" },
     { name = "nodejs-wheel-binaries" },
+    { name = "pydoclint" },
     { name = "pyyaml" },
+    { name = "ruff" },
+    { name = "ty" },
 ]
 
 [package.dev-dependencies]
@@ -776,8 +742,12 @@ test = [
 [package.metadata]
 requires-dist = [
     { name = "doorstop", specifier = "==3.2" },
+    { name = "interrogate", specifier = "==1.7.0" },
     { name = "nodejs-wheel-binaries", specifier = "==24.19.0" },
+    { name = "pydoclint", specifier = "==0.12.0" },
     { name = "pyyaml", specifier = "==6.0.5" },
+    { name = "ruff", specifier = "==0.17.8" },
+    { name = "ty", specifier = "==0.0.115" },
 ]
 
 [package.metadata.requires-dev]

@@ -6,12 +6,17 @@ requires-python = ">=3.12"
 # repository that installs the distribution runs.
 dependencies = [
   "doorstop==3.2",
+  "interrogate==1.7.0",
   "nodejs-wheel-binaries==24.19.0",
+  "pydoclint==0.12.0",
   "PyYAML==6.0.5",
+  "ruff==0.17.8",
+  "ty==0.0.115",
 ]
 
 [project.scripts]
 wise-checks = "wise_checks._runner:main"
+likec4 = "wise_checks.arch.likec4:main"
 
 [build-system]
 requires = ["uv_build==0.14.0"]

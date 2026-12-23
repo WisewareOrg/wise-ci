@@ -46,24 +46,6 @@ jobs:
       contents: read
     uses: ./.github/workflows/check-branch.yml
 
-  check-arch:
-    name: check-arch
-    permissions:
-      contents: read
-    uses: ./.github/workflows/check-arch.yml
-
-  check-python:
-    name: check-python
-    permissions:
-      contents: read
-    uses: ./.github/workflows/check-python.yml
-
-  check-python-floor:
-    name: check-python-floor
-    permissions:
-      contents: read
-    uses: ./.github/workflows/check-python-floor.yml
-
   repo-floor:
     name: repo-floor
     permissions:
@@ -122,7 +104,7 @@ jobs:
 
   ci:
     name: ci
-    needs: [checks, codeql, check-branch, check-arch, check-python, check-python-floor, repo-floor, pr-title, test-plain, test]
+    needs: [checks, codeql, check-branch, repo-floor, pr-title, test-plain, test]
     if: always()
     runs-on: ubuntu-latest
     permissions:
