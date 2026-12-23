@@ -310,32 +310,43 @@ class TestRunner:
         assert "d_nothing" in result.verdicts, "the check after the failure did not run"
         assert result.status == 1, f"exit status {result.status}, expected 1 with a failed and a not judged check"
 
-    def test_an_unknown_name_fails_before_anything_runs(self) -> None:
-        """An unknown check name exits 2 naming it, before any check runs or any output is written."""
+    @pytest.mark.parametrize(
+        ("argv", "tree", "last_line"),
+        [
+            pytest.param(("nosuch",), {}, "wise-ci: error: not a check: nosuch", id="an unknown name"),
+            pytest.param(
+                ("_shared",),
+                {"_shared/__init__.py": INIT},
+                "wise-ci: error: not a check: _shared",
+                id="a shared package",
+            ),
+            pytest.param(
+                ("--codeql-matrix", "fail_a"),
+                {},
+                "wise-ci: error: argument CHECK: not allowed with argument --codeql-matrix",
+                id="a check name with --codeql-matrix",
+            ),
+        ],
+    )
+    def test_a_refused_invocation_exits_2_before_anything_runs(
+        self, argv: tuple[str, ...], tree: dict[str, str], last_line: str
+    ) -> None:
+        """An unknown name, a shared package or a check name beside `--codeql-matrix` exits 2 and runs nothing.
+
+        Args:
+            argv: The arguments given to the runner.
+            tree: Any extra files written into the package.
+            last_line: The line standard error ends with.
+        """
         self.add_check("pass_a", PASS)
         self.add_check("fail_a", WRITE_MARKER_AND_FAIL)
+        self.write_tree(tree)
 
-        result = self.run("nosuch", env=self.ci)
-
-        assert result.status == 2, f"exit status {result.status}, expected argparse's usage error 2"
-        assert result.stderr.rstrip().endswith("wise-ci: error: not a check: nosuch"), (
-            f"standard error was {result.stderr!r}"
-        )
-        assert not (self.repo.root / "marker").exists(), "a check ran before the unknown name was refused"
-        assert result.output == "", f"standard output was {result.output!r}, expected no header or table"
-        assert result.summary is None, "a step summary was written for a refused run"
-
-    def test_a_shared_package_is_not_a_check(self) -> None:
-        """A shared package is not a check and is refused as an unknown name."""
-        self.add_check("pass_a", PASS)
-        self.write_tree({"_shared/__init__.py": INIT})
-
-        result = self.run("_shared", env=self.ci)
+        result = self.run(*argv, env=self.ci)
 
         assert result.status == 2, f"exit status {result.status}, expected argparse's usage error 2"
-        assert result.stderr.rstrip().endswith("wise-ci: error: not a check: _shared"), (
-            f"standard error was {result.stderr!r}"
-        )
+        assert result.stderr.rstrip().endswith(last_line), f"standard error was {result.stderr!r}"
+        assert not (self.repo.root / "marker").exists(), "a check ran before the invocation was refused"
         assert result.output == "", f"standard output was {result.output!r}, expected no header or table"
         assert result.summary is None, "a step summary was written for a refused run"
 
