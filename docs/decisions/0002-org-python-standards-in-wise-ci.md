@@ -2,10 +2,11 @@
 
 **Status:** accepted
 **Decided:** 2026-11-22 (WiseGncDesign issue 19 discovery; wise-ci issue 93)
-**Rev:** 1
+**Rev:** 2
 
 ## Revisions
 
+- **rev 2** — 2026-12-23 — consumption, meaning how a repository takes and runs the Python checks, its one command and its required context included, superseded by ADR 0003 rev 1 (wise-ci issue 158 make wise-ci one entry that a repository pins once and runs once).
 - **rev 1** — 2026-11-22 — first written (wise-ci issue 93 build the org Python standard).
 
 ## Context

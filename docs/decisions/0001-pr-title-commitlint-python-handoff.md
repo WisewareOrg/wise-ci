@@ -2,10 +2,11 @@
 
 **Status:** accepted
 **Decided:** 2026-10-14 (wise-ci issue 28 discovery)
-**Rev:** 1
+**Rev:** 2
 
 ## Revisions
 
+- **rev 2** — 2026-12-23 — how the check is packaged, called and run, its pull-request-only wiring included, superseded by ADR 0003 rev 1 (wise-ci issue 158 make wise-ci one entry that a repository pins once and runs once).
 - **rev 1** — 2026-10-14 — first written (#28 make the pr-title check callable by every repository).
 
 ## Context
