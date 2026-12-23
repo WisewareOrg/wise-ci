@@ -1,6 +1,6 @@
 """Fails unless `.claude/.doorstop.skip-all` is a file at the working directory.
 
-Presence only: whether git tracks the file is not checked. See check-reqs/README.md §
+Presence only: whether git tracks the file is not checked. See README.md §
 check_skip_marker for why.
 """
 

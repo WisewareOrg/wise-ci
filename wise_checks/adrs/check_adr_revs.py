@@ -1,6 +1,6 @@
 """Every citation of an ADR, anywhere in the tracked tree, pins that ADR's current rev.
 
-See check-adrs/README.md.
+See README.md.
 
 An ADR is a versioned document (`docs/decisions/README.md`): merged text is revisable, and a
 correction is a new rev. A citation names the rev it was written against, so revving an ADR reaches
@@ -190,8 +190,6 @@ def changelog_revs(text: str):
 def current_revs(decisions: Path, problems: list[str]):
     """Each ADR's number and the rev its own head declares, and the numbers carried by two files.
 
-    A missing `decisions` is the empty ADR set (check-adrs/README.md § check_adr_revs).
-
     Args:
         decisions: The `docs/decisions` directory.
         problems: The problem lines collected so far; findings are appended to it.
@@ -200,8 +198,6 @@ def current_revs(decisions: Path, problems: list[str]):
         Each ADR's rev keyed by number, and the numbers two files carry.
     """
     revs, carriers, collided = {}, {}, set()
-    if not decisions.exists():
-        return revs, collided
     for path in sorted(decisions.iterdir()):
         match = ADR_FILE.match(path.name)
         if not match:
@@ -447,11 +443,10 @@ def check_citations(
         )
     # The mirror of the guard in current_revs, and per mechanism rather than over the total: the
     # tree exercises both, so either falling to zero means that reader stopped seeing its citations
-    # while the other kept the run green. Skipped for the same missing-decisions/ case as above.
-    if decisions.exists():
-        for mechanism, count in judged.items():
-            if not count:
-                problems.append(f"no {mechanism} citation was judged — that spelling or this parser is wrong")
+    # while the other kept the run green.
+    for mechanism, count in judged.items():
+        if not count:
+            problems.append(f"no {mechanism} citation was judged — that spelling or this parser is wrong")
     return sum(judged.values())
 
 
@@ -520,9 +515,8 @@ def main(root: Path) -> int:
     judged = 0
     if revs:
         check_index(index, revs, problems)
-    # A present directory with no ADR at all leaves every citation unjudged; only a missing
-    # directory is the empty-ADR-set case check_citations judges (check-adrs/README.md § check_adr_revs).
-    if revs or not decisions.exists():
+    # A directory with no ADR at all leaves every citation unjudged.
+    if revs:
         judged = check_citations(cwd, decisions, index, revs, collided, problems)
     if problems:
         return fail(sorted(problems))

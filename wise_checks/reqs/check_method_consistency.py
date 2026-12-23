@@ -85,7 +85,7 @@ def main(root: Path) -> int:
             "\nEvery item argues why it is verified the way it is: why this method, and why that"
             "\nmethod is sound for this item (below `test`, what blocks a mechanical check). What"
             "\nits verification leaves unproven belongs in `rationale`, not here"
-            "\n(check-reqs/README.md § check_method_consistency).",
+            "\n(README.md § check_method_consistency).",
             file=sys.stderr,
         )
 
@@ -96,7 +96,7 @@ def main(root: Path) -> int:
         print(
             "\nAn unrecognised value ranks as nothing, so the rule above cannot judge the item and"
             "\nwould pass it in silence. Spell the method as one of the four"
-            "\n(check-reqs/README.md § check_method_consistency).",
+            "\n(README.md § check_method_consistency).",
             file=sys.stderr,
         )
 
@@ -109,7 +109,7 @@ def main(root: Path) -> int:
             "\ncan be no more decidable than the least. Promote the lagging child, split the parent so"
             "\neach clause sits at its own honest method, or - where the parent holds a residue no child"
             "\ncarries - record a verification-justification"
-            "\n(check-reqs/README.md § check_method_consistency).",
+            "\n(README.md § check_method_consistency).",
             file=sys.stderr,
         )
 

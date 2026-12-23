@@ -3,11 +3,11 @@
 The index is docs/README.md's. One rendered path carries one row; a row names a tracked document, or a
 directory holding one; every row's link resolves to a tracked file; and no Guarantees or Excludes cell
 is empty. A row rendering with a trailing slash claims the subtree beneath it. See
-check-docs-index/README.md.
+README.md.
 
 No dependencies: Python stdlib only, plain text scanning.
 
-The repository is the working directory: an action's script runs from the consumer's checkout.
+The repository root is the working directory.
 """
 
 import posixpath
@@ -16,6 +16,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+from wise_checks._runner import Verdict
+
+NAME = __name__.split(".")[1]
 INDEX = "docs/README.md"
 
 
@@ -37,11 +40,11 @@ def from_docs(path: str):
     return normalized
 
 
-def main() -> int:
+def main() -> Verdict:
     """Check that every tracked document has an index row.
 
     Returns:
-        1 if any stage failed, else 0.
+        FAILED if any stage failed, else PASSED.
     """
     root = Path.cwd()
     problems = []
@@ -73,7 +76,10 @@ def main() -> int:
     claimed = set()
     rows = 0
 
-    for line in (root / INDEX).read_text(encoding="utf-8").split("\n"):
+    index = root / INDEX
+    if not index.is_file():
+        problems.append(f"{INDEX}: missing, but every repository keeps it")
+    for line in index.read_text(encoding="utf-8").split("\n") if index.is_file() else []:
         if not line.startswith("|"):
             continue
         cells = [cell.strip() for cell in line.split("|")[1:-1]]
@@ -118,8 +124,8 @@ def main() -> int:
                 problems.append(f"{INDEX}: row '{rendered}' names no tracked document")
 
     # Independently sourced — the git index against the index file — so a parse that stops
-    # matching cannot take both to zero at once. See check-docs-index/README.md.
-    if not rows:
+    # matching cannot take both to zero at once. See README.md.
+    if not rows and index.is_file():
         problems.append(f"{INDEX}: no index row parsed — the table's shape has moved")
     if not tracked:
         problems.append("git ls-files reported no tracked Markdown file")
@@ -139,15 +145,15 @@ def main() -> int:
 
     if problems:
         print(
-            f"check-docs-index: the documentation set and its index disagree ({len(problems)}):",
+            f"{NAME}: the documentation set and its index disagree ({len(problems)}):",
             file=sys.stderr,
         )
         for problem in problems:
             print("  " + problem, file=sys.stderr)
-        return 1
-    # Names every machinery directory skipped (check-docs-index/README.md § What this does not catch).
+        return Verdict.FAILED
+    # Names every machinery directory skipped (README.md § What this does not catch).
     print(
         f"every tracked document is claimed: {rows} index row(s), {len(tracked)} document(s).\n"
         f"machinery, claimed by nothing: {' '.join(sorted(machinery)) or 'none'}"
     )
-    return 0
+    return Verdict.PASSED

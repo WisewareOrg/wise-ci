@@ -27,18 +27,6 @@ MARKDOWN = ("*.md",)
 STRUCTURED = ("*.yaml", "*.yml", "*.json")
 
 
-def in_git_working_copy() -> bool:
-    """True when the working directory is inside a git working copy.
-
-    The precondition this stage's own `git ls-files` calls need before they can run without crashing.
-
-    Returns:
-        True when the working directory is inside a git working copy.
-    """
-    result = subprocess.run(["git", "rev-parse", "--is-inside-work-tree"], capture_output=True, text=True)
-    return result.returncode == 0 and result.stdout.strip() == "true"
-
-
 def load_tree() -> Tree:
     """Build the Doorstop tree rooted at the working directory.
 
@@ -64,7 +52,7 @@ def items(tree: Tree) -> list:
 def tree_files(tree: Tree, tree_items: list) -> set[str]:
     """The requirements tree's own files, as working-directory-relative POSIX paths.
 
-    These are every item file and every loaded document's `.doorstop.yml` (check-reqs/README.md §
+    These are every item file and every loaded document's `.doorstop.yml` (README.md §
     check_citations).
 
     Args:
@@ -154,7 +142,7 @@ def item_sources(tree_items: list) -> Iterator[tuple[str, str, int]]:
     """Each item's explanatory fields, with the line their first content line sits on.
 
     An offset within a block-scalar value is an offset within the file; an offset within a short, plain-scalar
-    value is not (check-reqs/README.md § Known gaps).
+    value is not (README.md § Known gaps).
 
     Args:
         tree_items: The items whose fields are read.

@@ -1,6 +1,6 @@
 """No ADR is more than one rev past the rev its number has on the repository's default branch.
 
-See check-adrs/README.md; the rule is `docs/decisions/README.md`'s.
+See README.md; the rule is `docs/decisions/README.md`'s.
 """
 
 import subprocess
@@ -89,11 +89,10 @@ def main(root: Path) -> int:
     revs, _ = current_revs(decisions, [])
 
     carriers = {}
-    if decisions.exists():
-        for path in sorted(decisions.iterdir()):
-            match = ADR_FILE.match(path.name)
-            if match:
-                carriers.setdefault(match.group(1), []).append(path.name)
+    for path in sorted(decisions.iterdir()):
+        match = ADR_FILE.match(path.name)
+        if match:
+            carriers.setdefault(match.group(1), []).append(path.name)
 
     problems = []
     for number, rev in sorted(revs.items()):
