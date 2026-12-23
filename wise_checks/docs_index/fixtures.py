@@ -42,8 +42,9 @@ def index(*rows: str, preamble: str = "# Index\n\n") -> str:
 def _rows(tracked: list[str]) -> list[str]:
     """Derive one row for every tracked Markdown file the check reads.
 
-    A file under `docs/<directory>/` is claimed by one subtree row for that directory, linking its first file; any
-    other file has a file row. The index itself and top-level dot-directories hold no row.
+    A file under `docs/<directory>/` is claimed by one subtree row for that directory, linking its `README.md` when
+    tracked and its first file otherwise; any other file has a file row.
+    The index itself and top-level dot-directories hold no row.
 
     Args:
         tracked: Every tracked Markdown path, in order.
@@ -57,7 +58,8 @@ def _rows(tracked: list[str]) -> list[str]:
             continue
         parts = path.split("/")
         if parts[0] == "docs" and len(parts) > 2:
-            rows.setdefault(parts[1] + "/", row(parts[1] + "/", f"{parts[1]}/{'/'.join(parts[2:])}"))
+            target = path if f"docs/{parts[1]}/README.md" not in tracked else f"docs/{parts[1]}/README.md"
+            rows.setdefault(parts[1] + "/", row(parts[1] + "/", posixpath.relpath(target, "docs")))
         else:
             relative = posixpath.relpath(path, "docs")
             rows[relative] = row(relative, relative)
