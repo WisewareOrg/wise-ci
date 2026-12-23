@@ -286,7 +286,9 @@ class TestChildEnvironment:
         Returns:
             A successful completed process.
         """
-        self.environments.append(dict(kwargs["env"]))
+        env = kwargs["env"]
+        assert isinstance(env, dict), f"subprocess.run was called with env={env!r}, expected a mapping"
+        self.environments.append(dict(env))
         return subprocess.CompletedProcess(args, 0)
 
     def record_exec(self, file: str, args: list[str], env: dict[str, str]) -> None:
@@ -313,5 +315,6 @@ class TestChildEnvironment:
         received = [sorted(environment) for environment in self.environments]
         expected = sorted(_npm.child_env())
         assert self.environments == [_npm.child_env()], (
-            f"{drive.__name__} started children with the variables {received}, expected one with {expected}"
+            f"{getattr(drive, '__name__', drive)} started children with the variables {received}, "
+            f"expected one with {expected}"
         )

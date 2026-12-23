@@ -224,7 +224,9 @@ class TestPrTitle:
             Returns:
                 A successful completed process.
             """
-            environments.append(dict(kwargs["env"]))
+            env = kwargs["env"]
+            assert isinstance(env, dict), f"subprocess.run was called with env={env!r}, expected a mapping"
+            environments.append(dict(env))
             return subprocess.CompletedProcess(args, 0)
 
         self.monkeypatch.setattr(subprocess, "run", record_run)

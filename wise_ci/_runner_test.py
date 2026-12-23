@@ -4,7 +4,7 @@ import importlib
 import itertools
 import json
 import sys
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import ExitStack
 from pathlib import Path
 from typing import NamedTuple
@@ -149,24 +149,27 @@ class TestRunner:
             tree[f"{name}/README.md"] = README
         self.write_tree(tree)
 
-    def run(self, *argv: str, cwd: Path | None = None, package: str | None = None, **env: str) -> RunResult:
+    def run(
+        self, *argv: str, cwd: Path | None = None, package: str | None = None, env: Mapping[str, str] | None = None
+    ) -> RunResult:
         """Call the runner in-process and read what it did.
 
         Args:
             *argv: The runner's arguments.
             cwd: Where the run starts; the repository's root when None.
             package: The package to walk; the case's mock package when None.
-            **env: Variables set in `os.environ` for the call.
+            env: Variables set in `os.environ` for the call, none when None.
 
         Returns:
             The status, the verdict table, both streams and the step summary.
         """
-        for name, value in env.items():
+        for name, value in (env or {}).items():
             self.monkeypatch.setenv(name, value)
         self.monkeypatch.chdir(cwd or self.repo.root)
         try:
             status = _runner.main(list(argv), package=package or self.package)
         except SystemExit as stop:
+            assert isinstance(stop.code, int), f"the runner exited with {stop.code!r}, expected an integer status"
             status = stop.code
         captured = self.capfd.readouterr()
         summary = self.summary_path.read_text() if self.summary_path.exists() else None
@@ -271,15 +274,21 @@ class TestRunner:
 
     @pytest.mark.parametrize("row", VERDICT_ROWS)
     def test_verdicts_and_selection(self, row: Row) -> None:
+        """Each row's mock checks and arguments give its verdict table and exit status.
+
+        Args:
+            row: The mock checks, the arguments, whether the run is in CI, and the expected verdicts and status.
+        """
         for name, body, github_api, readme in row.mocks:
             self.add_check(name, body, github_api=github_api or None, readme=readme)
 
-        result = self.run(*row.argv, **(self.ci if row.ci else {}))
+        result = self.run(*row.argv, env=self.ci if row.ci else None)
 
         assert result.verdicts == row.verdicts, f"verdict table {result.verdicts} differs from {row.verdicts}"
         assert result.status == row.status, f"exit status {result.status}, expected {row.status}"
 
     def test_each_verdict_shown_as_itself_in_name_order(self) -> None:
+        """Each verdict is shown as itself in name order, under its header, and the checks after a failure run."""
         self.add_check("alpha_pass", PASS)
         self.add_check("b_fail", FAIL)
         self.add_check("c_notjudged", NOT_JUDGED)
@@ -302,10 +311,11 @@ class TestRunner:
         assert result.status == 1, f"exit status {result.status}, expected 1 with a failed and a not judged check"
 
     def test_an_unknown_name_fails_before_anything_runs(self) -> None:
+        """An unknown check name exits 2 naming it, before any check runs or any output is written."""
         self.add_check("pass_a", PASS)
         self.add_check("fail_a", WRITE_MARKER_AND_FAIL)
 
-        result = self.run("nosuch", **self.ci)
+        result = self.run("nosuch", env=self.ci)
 
         assert result.status == 2, f"exit status {result.status}, expected argparse's usage error 2"
         assert result.stderr.rstrip().endswith("wise-ci: error: not a check: nosuch"), (
@@ -316,10 +326,11 @@ class TestRunner:
         assert result.summary is None, "a step summary was written for a refused run"
 
     def test_a_shared_package_is_not_a_check(self) -> None:
+        """A shared package is not a check and is refused as an unknown name."""
         self.add_check("pass_a", PASS)
         self.write_tree({"_shared/__init__.py": INIT})
 
-        result = self.run("_shared", **self.ci)
+        result = self.run("_shared", env=self.ci)
 
         assert result.status == 2, f"exit status {result.status}, expected argparse's usage error 2"
         assert result.stderr.rstrip().endswith("wise-ci: error: not a check: _shared"), (
@@ -329,6 +340,7 @@ class TestRunner:
         assert result.summary is None, "a step summary was written for a refused run"
 
     def test_a_package_with_no_check_fails_closed(self) -> None:
+        """A package holding no check exits 1 with one line naming the package."""
         result = self.run()
 
         assert result.status == 1, f"exit status {result.status}, expected 1"
@@ -351,6 +363,7 @@ class TestRunner:
         return json.loads(lines[0].removeprefix("matrix="))["include"]
 
     def test_the_codeql_matrix_option_runs_no_check(self) -> None:
+        """`--codeql-matrix` runs no check and prints no verdict."""
         self.add_check("fail_a", WRITE_MARKER_AND_FAIL)
 
         result = self.run("--codeql-matrix")
@@ -361,6 +374,7 @@ class TestRunner:
         assert result.verdicts == {}, f"a verdict table was printed: {result.verdicts}"
 
     def test_the_codeql_matrix_lists_each_declared_language_with_files_then_actions(self) -> None:
+        """The matrix lists each declared language that has files, then `actions`."""
         self.add_check("a_lang", PASS, codeql={"language": "a", "build-mode": "none"}, file_set=["x.a"])
         self.add_check("b_lang", PASS, codeql={"language": "b", "build-mode": "none"}, file_set=[])
         self.add_check("c_lang", PASS, codeql={"language": "c", "build-mode": "none"}, file_set=["x.c"])
@@ -378,6 +392,7 @@ class TestRunner:
         assert result.status == 0, f"exit status {result.status}, expected 0"
 
     def test_the_real_python_declaration_reaches_the_matrix(self) -> None:
+        """`python`'s own declaration reaches the matrix through the real package."""
         self.repo.write("module.py", "")
         self.repo.commit()
 
@@ -399,15 +414,22 @@ class TestRunner:
         ],
     )
     def test_a_child_sees_the_token_only_when_it_declares_the_api(self, github_api: bool | None, expected: str) -> None:
+        """A child sees `GITHUB_TOKEN` only when it declares `GITHUB_API`.
+
+        Args:
+            github_api: The mock's `GITHUB_API` declaration, none when undeclared.
+            expected: What the mock observed.
+        """
         self.add_check(
             "observer", 'print("token=" + str(os.environ.get("GITHUB_TOKEN"))); return Verdict.PASSED', github_api
         )
 
-        result = self.run(GITHUB_TOKEN="tok-123", **self.ci)
+        result = self.run(env={"GITHUB_TOKEN": "tok-123", **self.ci})
 
         assert expected in result.output.splitlines(), f"standard output was {result.output!r}"
 
     def test_a_child_does_not_import_from_the_working_directory(self) -> None:
+        """A child does not import a module from the working directory."""
         self.repo.write("json.py", 'raise RuntimeError("the working directory was imported")\n')
         self.add_check("importer", "import json; return Verdict.PASSED")
 
@@ -416,6 +438,7 @@ class TestRunner:
         assert result.verdicts == {"importer": "passed"}, f"verdicts were {result.verdicts}"
 
     def test_a_child_starts_at_the_repository_root(self) -> None:
+        """A child starts at the repository's root even when the runner starts below it."""
         self.repo.write("sub/file.txt", "x\n")
         self.add_check("locator", 'print("cwd=" + os.getcwd()); return Verdict.PASSED')
 
@@ -425,6 +448,7 @@ class TestRunner:
         assert Path(printed.removeprefix("cwd=")).resolve() == self.repo.root.resolve(), f"child printed {printed}"
 
     def test_ci_groups_each_check_and_appends_its_summary_row(self) -> None:
+        """In CI each check's output is grouped and its row is appended to the step summary."""
         self.add_check("a_pass", 'print("hello from a_pass"); return Verdict.PASSED')
         self.add_check(
             "b_reads",
@@ -432,7 +456,7 @@ class TestRunner:
             'print("SUMMARY<<" + summary + ">>SUMMARY"); return Verdict.PASSED',
         )
 
-        result = self.run(**self.ci)
+        result = self.run(env=self.ci)
 
         lines = result.output.splitlines()
         group, hello, end = (
@@ -450,9 +474,10 @@ class TestRunner:
         assert result.status == 0, f"exit status {result.status}, expected 0"
 
     def test_outside_ci_there_are_no_groups_and_no_summary(self) -> None:
+        """Outside CI there are no group markers and no step summary."""
         self.add_check("a_pass", PASS)
 
-        result = self.run(GITHUB_STEP_SUMMARY=str(self.summary_path))
+        result = self.run(env={"GITHUB_STEP_SUMMARY": str(self.summary_path)})
 
         assert "::group::" not in result.output, f"a log group was opened outside CI: {result.output!r}"
         assert "::endgroup::" not in result.output, f"a log group was closed outside CI: {result.output!r}"
@@ -540,6 +565,13 @@ class TestRunner:
 
     @pytest.mark.parametrize(("tree", "checks", "reported"), DISCOVERY_ROWS)
     def test_discovery(self, tree: dict[str, str], checks: dict[str, bool], reported: dict[str, str]) -> None:
+        """Discovery finds a check, ignores a non-check or reports why an entry is broken.
+
+        Args:
+            tree: The files written under the package.
+            checks: The checks found, each with its `GITHUB_API` flag.
+            reported: The entries reported, each with its reason.
+        """
         self.write_tree(tree)
 
         discovery = _runner.discover(self.package)
@@ -549,6 +581,7 @@ class TestRunner:
 
     @pytest.mark.usefixtures("npm_cache")
     def test_the_composed_valid_repository_passes_every_check(self) -> None:
+        """The composed valid repository passes every check, and each `GITHUB_API` check is not run."""
         composed = compose(self.package_dir.parent / "composed")
         discovery = _runner.discover(_runner.PACKAGE)
 

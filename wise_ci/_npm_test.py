@@ -100,7 +100,18 @@ class TestNpm:
         environments: list[dict[str, str]] = []
 
         def record(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
-            environments.append(dict(kwargs["env"]))
+            """Record the `env` of a child start; answer success.
+
+            Args:
+                args: The command.
+                **kwargs: The call's keyword arguments.
+
+            Returns:
+                A successful completed process.
+            """
+            env = kwargs["env"]
+            assert isinstance(env, dict), f"subprocess.run was called with env={env!r}, expected a mapping"
+            environments.append(dict(env))
             return subprocess.CompletedProcess(args, 0)
 
         self.monkeypatch.setattr(subprocess, "run", record)
@@ -108,6 +119,12 @@ class TestNpm:
 
     @pytest.mark.parametrize(("lock", "expected"), CACHE_KEYS)
     def test_cache_key_is_the_sha256_of_the_lock_then_platform_and_machine(self, lock: bytes, expected: str) -> None:
+        """The cache key is the lock's SHA-256, then the platform and the machine.
+
+        Args:
+            lock: The lock's bytes.
+            expected: The key.
+        """
         self.monkeypatch.setattr(sys, "platform", "plan9")
         self.monkeypatch.setattr(platform, "machine", lambda: "zz9")
 
@@ -117,11 +134,18 @@ class TestNpm:
 
     @pytest.mark.parametrize(("environ", "expected"), CACHE_BASES)
     def test_cache_base_follows_xdg_cache_home_else_home(self, environ: dict[str, str], expected: Path) -> None:
+        """The cache base follows `XDG_CACHE_HOME`, else `HOME`.
+
+        Args:
+            environ: The environment.
+            expected: The cache base.
+        """
         base = _npm.cache_base(environ)
 
         assert base == expected, f"cache_base({environ}) was {base}, expected {expected}"
 
     def test_install_runs_under_the_pinned_node_not_the_callers(self) -> None:
+        """The install runs under the wheel's Node even with a failing `node` first on `PATH`."""
         d = self.manifest(self.tmp_path / "a_check")
         self.monkeypatch.setenv("PATH", _testing.decoy_path(self.tmp_path / "decoy"))
 
@@ -134,6 +158,7 @@ class TestNpm:
         )
 
     def test_a_cache_hit_runs_nothing(self) -> None:
+        """A second install of the same lock runs no child."""
         d = self.manifest(self.tmp_path / "a_check")
         self.monkeypatch.setenv("PATH", _testing.decoy_path(self.tmp_path / "decoy"))
         first = _npm.install(d)
@@ -145,6 +170,7 @@ class TestNpm:
         assert environments == [], f"a cache hit ran {len(environments)} child process(es)"
 
     def test_a_failed_npm_ci_is_not_judged_and_leaves_nothing(self) -> None:
+        """A failed `npm ci` exits not judged and leaves no install behind."""
         d = self.manifest(self.tmp_path / "a_check", packages=("left-pad",))
         final = _npm.cache_base(os.environ) / d.name / _npm.cache_key((d / "package-lock.json").read_bytes())
 
@@ -161,6 +187,7 @@ class TestNpm:
         assert not left.exists() or not list(left.iterdir()), f"the failed install left {list(left.iterdir())}"
 
     def test_each_child_process_sees_only_the_allowlisted_environment(self) -> None:
+        """Each child process sees only `PATH` and `HOME`, with secrets in the caller's environment."""
         d = self.manifest(self.tmp_path / "a_check")
         self.monkeypatch.setenv("GITHUB_TOKEN", "ghp_kept_out")
         self.monkeypatch.setenv("UNRELATED", "kept-out")
@@ -180,6 +207,12 @@ class TestNpm:
         ],
     )
     def test_child_env_holds_the_wheels_bin_and_only_what_is_set(self, path: str | None, home: str | None) -> None:
+        """The child environment holds the wheel's bin directory first and only the variables that are set.
+
+        Args:
+            path: The caller's `PATH`, none when unset.
+            home: The caller's `HOME`, none when unset.
+        """
         for name, value in (("PATH", path), ("HOME", home)):
             if value is None:
                 self.monkeypatch.delenv(name)
@@ -195,6 +228,7 @@ class TestNpm:
         assert environment == expected, f"child_env() was {environment}, expected {expected}"
 
     def test_the_install_lands_under_its_checks_name(self) -> None:
+        """The install lands under the check's name and the lock's key."""
         d = self.manifest(self.tmp_path / "a_check")
 
         installed = _npm.install(d)

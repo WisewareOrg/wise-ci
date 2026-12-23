@@ -1111,7 +1111,7 @@ class TestReleaseStage(Fixture):
     def test_the_success_line_counts_the_default_branchs_adrs_not_the_trees(self) -> None:
         """The default branch carries three ADRs; the tree carries a fourth, new at rev 1."""
         three = with_adr("0003", "0003-gamma.md")
-        four = {
+        four: Files = {
             "docs/decisions/0003-gamma.md": adr_text("0003"),
             "docs/decisions/0004-delta.md": adr_text("0004"),
             "docs/decisions/README.md": index(

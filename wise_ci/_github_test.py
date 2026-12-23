@@ -148,6 +148,7 @@ class TestGithub:
         self.monkeypatch.setenv("GITHUB_EVENT_PATH", str(path))
 
     def test_a_200_returns_status_headers_and_parsed_body(self) -> None:
+        """A 200 returns its status, its headers and its parsed body."""
         headers = Message()
         headers["ETag"] = "abc"
         self.answer = lambda _request: Reply(200, b'{"ok": true}', headers)
@@ -170,6 +171,12 @@ class TestGithub:
     def test_a_non_200_returns_its_status_and_no_body(
         self, answer: Callable[[urllib.request.Request], Reply], expected_status: int
     ) -> None:
+        """A non-200 returns its status, its headers and no body, and does not exit.
+
+        Args:
+            answer: What `urlopen` does for the request.
+            expected_status: The status the client returns.
+        """
         self.answer = answer
 
         status, _headers, body = _github.request(URL)
@@ -181,6 +188,12 @@ class TestGithub:
     def test_a_failed_call_exits_not_judged_naming_the_cause(
         self, answer: Callable[[urllib.request.Request], Reply], message: str
     ) -> None:
+        """A reply that does not parse, or a host that cannot be reached, exits not judged and names the cause.
+
+        Args:
+            answer: What `urlopen` does for the request.
+            message: The line the client prints.
+        """
         self.answer = answer
 
         with pytest.raises(SystemExit) as stop:
@@ -198,6 +211,12 @@ class TestGithub:
         ],
     )
     def test_the_token_decides_the_authorization_header(self, token: str, authorization: str | None) -> None:
+        """A token is sent as a bearer and an empty token sends no `Authorization` header.
+
+        Args:
+            token: The token in the environment.
+            authorization: The `Authorization` header sent, none when absent.
+        """
         self.monkeypatch.setenv("GITHUB_TOKEN", token)
 
         _github.request(URL)
@@ -210,6 +229,12 @@ class TestGithub:
     def test_a_failed_call_never_prints_the_token(
         self, answer: Callable[[urllib.request.Request], Reply], _message: str
     ) -> None:
+        """With a token set, a failed call prints the token on neither stream.
+
+        Args:
+            answer: What `urlopen` does for the request.
+            _message: The line the client prints, unused here.
+        """
         self.monkeypatch.setenv("GITHUB_TOKEN", TOKEN)
         self.answer = answer
 
@@ -232,12 +257,19 @@ class TestGithub:
         ],
     )
     def test_next_page_reads_the_link_header(self, link: str, expected: str | None) -> None:
+        """A `Link` header with `rel="next"` gives its URL, and one without gives None.
+
+        Args:
+            link: The `Link` header's value.
+            expected: The URL the reader returns, none when absent.
+        """
         headers = Message()
         headers["Link"] = link
 
         assert _github.next_page(headers) == expected, f"next_page of {link!r} was not {expected!r}"
 
     def test_a_pull_request_payload_gives_the_pull_request(self) -> None:
+        """A `pull_request` payload gives the pull request's number, head ref, head SHA and default branch."""
         self.write_event(json.dumps(PULL_REQUEST_EVENT))
 
         found = _github.pull_request()
@@ -247,12 +279,18 @@ class TestGithub:
         ), f"pull_request() was {found}"
 
     def test_a_payload_without_a_pull_request_gives_none(self) -> None:
+        """A payload with no `pull_request` gives None."""
         self.write_event(json.dumps({"ref": "refs/heads/main", "repository": {"default_branch": "main"}}))
 
         assert _github.pull_request() is None, "a push payload gave a pull request"
 
     @pytest.mark.parametrize("event", ["unset", "missing-file", "not-json"])
     def test_an_unreadable_event_exits_not_judged(self, event: str) -> None:
+        """An event that is unset, missing or not JSON exits not judged.
+
+        Args:
+            event: How the event is unreadable.
+        """
         if event == "missing-file":
             self.monkeypatch.setenv("GITHUB_EVENT_PATH", str(self.tmp_path / "no-such-event.json"))
         if event == "not-json":

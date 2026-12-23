@@ -3,7 +3,7 @@
 import importlib
 import shutil
 import subprocess
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import NamedTuple
@@ -156,7 +156,7 @@ class FixtureRepo:
         return copied
 
     @contextmanager
-    def builder(self, name: str) -> Iterator[None]:
+    def builder(self, name: str) -> Generator[None]:
         """Attribute every write inside the block to one builder.
 
         Args:
