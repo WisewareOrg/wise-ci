@@ -20,17 +20,42 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Every job's `name:` equals its id, except the reusable-workflow calls below, whose own jobs
-  # report to branch protection as `<this job> / <their job>` — none of those composite names is
-  # itself required. A bare required context comes from `process-gates.yml`'s top-level job of the
-  # same name, not from these reusable-workflow calls (docs/CI.md § First-party source scanning).
-  checks:
-    name: checks
+  # Every job's `name:` equals its id, and each is a required status-check context under that bare
+  # name, so each is a top-level job and none a reusable-workflow call, which GitHub reports as
+  # `<caller> / <called>`.
+  workflow-audit:
+    name: workflow-audit
+    runs-on: ubuntu-latest
     permissions:
       contents: read
-    uses: ./.github/workflows/checks.yml
-    secrets:
-      GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Workflow supply-chain and privilege audit (zizmor, pedantic persona, offline audit set)
+        uses: docker://ghcr.io/zizmorcore/zizmor@sha256:863026d54f91271b10b60b67ad8054cb37120167e162482597db102b3026a284 # 1.29.0
+        with:
+          args: --strict-collection --persona=pedantic .github/workflows
+
+      - name: Workflow schema and expression lint (actionlint)
+        uses: docker://rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 # 1.7.12
+
+  secret-scan:
+    name: secret-scan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the scan walks a commit range, which a shallow clone does not carry
+      - name: gitleaks
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
 
   # Both run the repository's pytest through a named recipe, outside the entry: a gate cannot be
   # the only judge of itself. Each is required under its own name.
@@ -75,45 +100,3 @@ jobs:
 
       - name: Distribution tests, line and branch coverage at 100%
         run: just test
-
-  ci:
-    name: ci
-    needs: [checks, test-plain, test]
-    if: always()
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      actions: read # lists every job in this run, so one left out of needs: cannot hide
-    steps:
-      # A job skipped because a dependency failed reads green by default; this asserts success
-      # explicitly instead (docs/TESTING.md § In CI).
-      - name: Require every called workflow to have succeeded
-        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
-        run: exit 1
-
-      # needs: above is hand-kept; this checks the run's own job list instead of trusting that
-      # list to stay in sync with it, so a job added to this workflow without being added to
-      # needs: cannot run unwatched (docs/TESTING.md § In CI). An empty job list — a failed API
-      # call, a wrong run id — fails loudly rather than reading as "nothing failed".
-      - name: Require every job in this run to have succeeded
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          RUN_ID: ${{ github.run_id }}
-        run: |
-          set -euo pipefail
-
-          gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" --paginate --jq '.jobs[]' \
-            > "$RUNNER_TEMP/run-jobs.json"
-
-          count="$(jq -s 'length' "$RUNNER_TEMP/run-jobs.json")"
-          if [ "$count" -eq 0 ]; then
-            echo "the run's job list came back empty" >&2
-            exit 1
-          fi
-
-          unfinished="$(jq -s -r '[.[] | select(.name != "ci") | select(.status != "completed" or .conclusion != "success") | .name] | .[]' "$RUNNER_TEMP/run-jobs.json")"
-          if [ -n "$unfinished" ]; then
-            echo "$unfinished"
-            exit 1
-          fi
