@@ -17,6 +17,15 @@ the job fails when any check failed or was not judged.
 [`../.github/workflows/ci.yml`](../.github/workflows/ci.yml) holds the jobs outside the entry, among them
 the repository's pytest jobs, which sit outside it for the reason [`TESTING.md`](TESTING.md) gives.
 
+## Tools
+
+Every job that runs a tool sets it up with `jdx/mise-action`, which installs the versions
+[`../mise.toml`](../mise.toml) pins (uv and just); no job installs a tool by a `setup-*` action, a
+download or a package manager, so a tool has one version, in the mise file. The action runs with its
+cache off and its shims off the `PATH`. Renovate moves the pins in `mise.toml` through its own `mise`
+manager, and the mise version in each workflow's step through the pattern in
+[`../renovate.json`](../renovate.json), which reads a step whose `with:` block opens with `version:`.
+
 ## First-party source scanning
 
 The `codeql` job of [`../.github/workflows/wise-ci.yml`](../.github/workflows/wise-ci.yml) runs

@@ -45,6 +45,12 @@ credential, the `GITLEAKS_LICENSE` key gitleaks-action requires of an organizati
 to the repository or its secrets, and the workflows themselves are audited
 ([`docs/CI.md`](docs/CI.md)).
 
+**A job fetches a tool at run time.** Each job's `jdx/mise-action` step installs the tools the
+repository's mise file pins, from their publishers' release downloads, at the job's start. What covers it:
+the action is pinned to a commit, the mise version and every tool version are exact and Renovate-managed,
+and the job holds read permissions only ([`docs/CI.md`](docs/CI.md), Tools). What is not covered:
+`mise.toml` carries no lockfile, so a release asset is not checked against a recorded checksum.
+
 **A caller's job fetches a package at run time.** The consumer's job runs `uv run --locked wise-ci`,
 which installs the distribution's dependencies from PyPI. What covers it: every package is pinned to
 an exact version by `==` in wise-ci's `pyproject.toml`, Renovate-managed like every other pin in this

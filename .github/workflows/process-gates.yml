@@ -28,10 +28,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: "0.14.0"
-          enable-cache: false
+          version: 2026.12.15
+          add_shims_to_path: false
+          cache: false
 
       - name: branch
         env:
@@ -49,10 +50,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: "0.14.0"
-          enable-cache: false
+          version: 2026.12.15
+          add_shims_to_path: false
+          cache: false
 
       - name: pr_title
         env:
@@ -69,10 +71,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: "0.14.0"
-          enable-cache: false
+          version: 2026.12.15
+          add_shims_to_path: false
+          cache: false
 
       - name: repo_floor
         env:
