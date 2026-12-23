@@ -19,7 +19,7 @@ from wise_ci._testing.github import GithubMock
 from wise_ci.branch import check
 
 REPO = "WisewareOrg/wise-ci"
-DEFAULT_BRANCH = "main"
+BASE_BRANCH = "main"
 API = f"https://api.github.com/repos/{REPO}"
 GRAPHQL_URL = "https://api.github.com/graphql"
 TOKEN = "test-token-abc123"  # noqa: S105 -- a fixture value, never a real credential
@@ -101,7 +101,7 @@ class TestBranch:
             body["pull_request"] = {"url": f"{API}/pulls/{number}"}
         self.answer(f"{API}/issues/{number}", 200, body)
 
-    def give_pull(self, *, number: int = 7, base_ref: str = DEFAULT_BRANCH) -> None:
+    def give_pull(self, *, number: int = 7, base_ref: str = BASE_BRANCH) -> None:
         """Make the API answer the pull request lookup, with no `base.repo` since the event names the default branch.
 
         Args:
@@ -137,7 +137,7 @@ class TestBranch:
             labels: The issue's label names.
         """
         self.give_issue(labels=labels)
-        self.give_pull(base_ref=DEFAULT_BRANCH)
+        self.give_pull(base_ref=BASE_BRANCH)
         self.give_graphql(closing=((42, REPO),), parent=None)
 
     def write_event(self, event: dict[str, object]) -> None:
@@ -154,7 +154,7 @@ class TestBranch:
         self,
         head_ref: str = BRANCH,
         *,
-        default_branch: str = DEFAULT_BRANCH,
+        default_branch: str = BASE_BRANCH,
         number: int = 7,
         token: str | None = TOKEN,
     ) -> Verdict:
@@ -312,7 +312,7 @@ class TestBranch:
     def test_fully_conforming_branch_passes_case_insensitively_on_repository(self) -> None:
         """PROC-003: the same-repository comparison ignores case."""
         self.give_issue(repository="WisewareOrg/Wise-CI")
-        self.give_pull(base_ref=DEFAULT_BRANCH)
+        self.give_pull(base_ref=BASE_BRANCH)
         self.give_graphql(closing=((42, REPO),), parent=None)
 
         verdict = self.run()
@@ -377,7 +377,7 @@ class TestBranch:
     def test_no_token_fails_without_a_proc_tag(self) -> None:
         """A missing token is an auth fault of the check, not a PROC violation, so it carries no PROC tag."""
         self.give_issue()
-        self.give_pull(base_ref=DEFAULT_BRANCH)
+        self.give_pull(base_ref=BASE_BRANCH)
 
         verdict = self.run(token=None)
 
@@ -387,7 +387,7 @@ class TestBranch:
     def test_graphql_non_200_fails(self) -> None:
         """PROC-006: the GraphQL call must itself succeed."""
         self.give_issue()
-        self.give_pull(base_ref=DEFAULT_BRANCH)
+        self.give_pull(base_ref=BASE_BRANCH)
         self.answer(GRAPHQL_URL, 502, None)
 
         verdict = self.run()
@@ -397,7 +397,7 @@ class TestBranch:
     def test_graphql_errors_field_fails(self) -> None:
         """PROC-006: a 200 GraphQL reply can still carry an `errors` array."""
         self.give_issue()
-        self.give_pull(base_ref=DEFAULT_BRANCH)
+        self.give_pull(base_ref=BASE_BRANCH)
         self.answer(GRAPHQL_URL, 200, {"errors": [{"message": "field not found"}]})
 
         verdict = self.run()
@@ -407,7 +407,7 @@ class TestBranch:
     def test_issue_not_linked_from_a_pr_targeting_the_default_branch_fails(self) -> None:
         """PROC-006: the branch's issue absent from the Development field fails."""
         self.give_issue()
-        self.give_pull(base_ref=DEFAULT_BRANCH)
+        self.give_pull(base_ref=BASE_BRANCH)
         self.give_graphql(closing=(), parent=None)
 
         verdict = self.run()
@@ -427,7 +427,7 @@ class TestBranch:
     def test_development_link_to_the_same_number_in_another_repository_fails(self) -> None:
         """PROC-006: a closing reference to the same number in another repository does not satisfy the link."""
         self.give_issue()
-        self.give_pull(base_ref=DEFAULT_BRANCH)
+        self.give_pull(base_ref=BASE_BRANCH)
         self.give_graphql(closing=((42, "OtherOrg/other-repo"),), parent=None)
 
         verdict = self.run()
@@ -437,7 +437,7 @@ class TestBranch:
     def test_development_link_passes_alongside_unrelated_extra_links(self) -> None:
         """PROC-006: other linked issues are permitted when the branch's own appears among them."""
         self.give_issue()
-        self.give_pull(base_ref=DEFAULT_BRANCH)
+        self.give_pull(base_ref=BASE_BRANCH)
         self.give_graphql(closing=((42, REPO), (999, "OtherOrg/other-repo"), (13, REPO)), parent=None)
 
         verdict = self.run()
@@ -449,7 +449,7 @@ class TestBranch:
     def test_parent_keyed_databaseid_instead_of_number_fails(self) -> None:
         """A `parent` with no `number` is not read as no parent, and carries no PROC tag."""
         self.give_issue()
-        self.give_pull(base_ref=DEFAULT_BRANCH)
+        self.give_pull(base_ref=BASE_BRANCH)
         self.give_graphql(closing=((42, REPO),), parent={"databaseId": 10, "repository": {"nameWithOwner": REPO}})
 
         verdict = self.run()
@@ -460,7 +460,7 @@ class TestBranch:
     def test_parent_missing_repository_field_fails(self) -> None:
         """A `parent` with a `number` and no `repository` is not read as a repository match, and carries no PROC tag."""
         self.give_issue()
-        self.give_pull(base_ref=DEFAULT_BRANCH)
+        self.give_pull(base_ref=BASE_BRANCH)
         self.give_graphql(closing=((42, REPO),), parent={"number": 10})
 
         verdict = self.run()
@@ -473,7 +473,7 @@ class TestBranch:
     def test_parented_issue_targeting_default_branch_fails(self) -> None:
         """PROC-007: a pull request targeting the default branch must come from an issue with no parent."""
         self.give_issue()
-        self.give_pull(base_ref=DEFAULT_BRANCH)
+        self.give_pull(base_ref=BASE_BRANCH)
         self.give_graphql(closing=((42, REPO),), parent={"number": 10, "repository": {"nameWithOwner": REPO}})
 
         verdict = self.run()

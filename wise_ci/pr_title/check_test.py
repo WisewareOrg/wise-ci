@@ -24,8 +24,8 @@ from wise_ci._testing.github import Call, GithubMock
 from wise_ci.pr_title import check
 
 REPO = "WisewareOrg/wise-ci"
-PR_NUMBER = 7
-PULL_URL = f"https://api.github.com/repos/{REPO}/pulls/{PR_NUMBER}"
+PULL_NUMBER = 7
+PULL_URL = f"https://api.github.com/repos/{REPO}/pulls/{PULL_NUMBER}"
 FEATURE_BRANCH = "task_7-a_branch"
 
 NO_PULL_REQUEST_EVENTS = [
@@ -112,7 +112,7 @@ class TestPrTitle:
         self.monkeypatch.setattr(_github, "request", self.github.request)
         self.write_event(
             {
-                "pull_request": {"number": PR_NUMBER, "head": {"ref": head_ref, "sha": "abc123"}},
+                "pull_request": {"number": PULL_NUMBER, "head": {"ref": head_ref, "sha": "abc123"}},
                 "repository": {"default_branch": "main"},
             }
         )
