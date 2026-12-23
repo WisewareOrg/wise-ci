@@ -5,6 +5,7 @@ import shutil
 import subprocess
 from collections.abc import Generator
 from contextlib import contextmanager
+from copy import copy as shallow_copy
 from pathlib import Path
 from typing import NamedTuple
 
@@ -143,9 +144,8 @@ class FixtureRepo:
         Returns:
             The copy, at `base / "repo"`.
         """
-        copied = object.__new__(FixtureRepo)
+        copied = shallow_copy(self)
         copied.root = base / "repo"
-        copied.env = self.env
         copied._origin = base / "origin.git"
         copied._writers = dict(self._writers)
         copied._builder = None
