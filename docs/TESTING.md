@@ -110,8 +110,5 @@ check's folder name, and collects only `<check>/tests` and measures coverage ove
 (`--cov=<check> <check>/tests`), so one check's tests are not failed by another, untested check's
 source.
 
-`pr-title/tests` run the real commitlint: `npm --prefix pr-title ci --ignore-scripts` installs it
-and must run before `just test pr-title`.
-
 `check-arch/tests` run the real LikeC4, which the runner installs on first use: they need `node`, `npm` and
 `git` on `PATH`, and the npm registry at a session's first install.
