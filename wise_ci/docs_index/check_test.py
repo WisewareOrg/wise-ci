@@ -344,7 +344,7 @@ class TestDocsIndex:
         run = self.repo.launch("docs_index")
 
         assert run.verdict == "failed", f"verdict was {run.verdict!r}, expected 'failed': {run.stderr}"
-        assert "docs/README.md" in run.stderr, f"stderr does not name the missing index: {run.stderr}"
+        assert "docs/README.md: missing" in run.stderr, f"stderr does not report the missing index: {run.stderr}"
         assert PASSED not in run.output, f"stdout claims every document is claimed: {run.output}"
 
     def test_success_counts_rows_and_documents(self) -> None:

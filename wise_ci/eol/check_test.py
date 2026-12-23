@@ -37,12 +37,12 @@ class Untracked(NamedTuple):
     Attributes:
         tracked: The committed files' paths and text.
         loose: The untracked files' paths and text.
-        stdout_has: The tracked file output must name, or empty for none.
+        stdout: The check's exact standard output, empty when no tracked file is found.
     """
 
     tracked: dict[str, str]
     loose: dict[str, str]
-    stdout_has: str = ""
+    stdout: str = ""
 
 
 class TestEol:
@@ -169,7 +169,7 @@ class TestEol:
         pytest.param(Untracked({}, {"bad.txt": CRLF}), id="untracked-crlf"),
         pytest.param(Untracked({}, {"clean.txt": LF}), id="untracked-all-lf"),
         pytest.param(
-            Untracked({"tracked.txt": CRLF}, {"loose.txt": "other\n"}, stdout_has="tracked.txt"),
+            Untracked({"tracked.txt": CRLF}, {"loose.txt": "other\n"}, stdout="tracked.txt\n"),
             id="untracked-beside-tracked-crlf",
         ),
     ]
@@ -190,7 +190,7 @@ class TestEol:
         assert UNTRACKED_MSG in run.stderr, f"standard error {run.stderr!r} lacks the untracked message"
         for path in seed.loose:
             assert path in run.stderr, f"standard error {run.stderr!r} does not list {path}"
-        assert seed.stdout_has in run.output, f"standard output {run.output!r} does not name {seed.stdout_has!r}"
+        assert run.output == seed.stdout, f"standard output was {run.output!r}, expected {seed.stdout!r}"
         assert CLEAN_MSG not in run.output, "the clean message was printed beside a finding"
 
     PASSING = [
@@ -252,6 +252,7 @@ class TestEol:
 
         assert run.verdict == "not judged", f"verdict was {run.verdict!r}, expected 'not judged'"
         assert run.output == "", f"standard output was {run.output!r}, expected none"
+        assert "not a git repository" in run.stderr, f"standard error {run.stderr!r} lacks git's reason"
 
     def test_git_grep_itself_failing_is_distinct_from_outside_a_repository(self) -> None:
         """Git grep failing alone is not judged, with no untracked or clean message."""
@@ -264,6 +265,7 @@ class TestEol:
         run = self.repo.launch("eol")
 
         assert run.verdict == "not judged", f"verdict was {run.verdict!r}, expected 'not judged'"
+        assert "bad grep.patterntype argument: bogus" in run.stderr, f"standard error {run.stderr!r} lacks git's reason"
         assert UNTRACKED_MSG not in run.stderr, "the untracked message was printed for a git grep failure"
         assert CLEAN_MSG not in run.output, "the clean message was printed for a git grep failure"
 

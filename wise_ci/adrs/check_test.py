@@ -189,7 +189,7 @@ def assert_no_traceback(run: Run) -> None:
 
 
 def assert_fails_at(run: Run, stage: str, needles: str | tuple[str, ...] = ()) -> None:
-    """Assert a run failed at one stage, with every needle in its output.
+    """Assert a run failed at one stage, with every needle in that stage's own part of standard error.
 
     Args:
         run: The launched check.
@@ -202,8 +202,14 @@ def assert_fails_at(run: Run, stage: str, needles: str | tuple[str, ...] = ()) -
         assert stage_header(each) in run.output, f"the header of {each} is missing; stdout:\n{run.output}"
     assert FAIL_HEADER[stage] in run.stderr, f"the failure header of {stage} is missing; stderr:\n{run.stderr}"
     assert PASSED[stage] not in run.output, f"{stage} printed its pass line; stdout:\n{run.output}"
+    start = run.stderr.index(FAIL_HEADER[stage])
+    after = STAGES[STAGES.index(stage) + 1 :]
+    later = [at for other in after if (at := run.stderr.find(FAIL_HEADER[other], start)) >= 0]
+    own = run.stderr[start : min(later, default=len(run.stderr))]
     for needle in wanted:
-        assert needle in run.stderr, f"{needle!r} is missing from stderr; stdout:\n{run.output}\nstderr:\n{run.stderr}"
+        assert needle in own, (
+            f"{needle!r} is missing from {stage}'s stderr; stdout:\n{run.output}\nstderr:\n{run.stderr}"
+        )
     assert_no_traceback(run)
 
 
@@ -547,6 +553,7 @@ class TestIndexStage(Fixture):
         assert INDEX_PASSED in run.output, f"the index stage did not pass; stdout:\n{run.output}"
         assert run.verdict == "failed", f"expected the verdict failed, got {run.verdict}"
         assert "notes.txt" in run.stderr, f"the revs stage did not name the entry; stderr:\n{run.stderr}"
+        assert "assets" in run.stderr, f"the revs stage did not name the subdirectory; stderr:\n{run.stderr}"
 
 
 # check_adr_revs
@@ -934,9 +941,7 @@ class TestRevsStage(Fixture):
 
         assert run.verdict == "failed", f"expected the verdict failed, got {run.verdict}"
         assert "both carry number 0001" in run.stderr, f"the collision was not reported; stderr:\n{run.stderr}"
-        assert f"pins {cite('0001')}" not in run.stderr, (
-            f"a citation of a colliding number was judged; stderr:\n{run.stderr}"
-        )
+        assert "CITATIONS.md" not in run.stderr, f"a citation of a colliding number was judged; stderr:\n{run.stderr}"
 
 
 # check_adr_release

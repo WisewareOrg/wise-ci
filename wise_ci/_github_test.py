@@ -97,7 +97,23 @@ def not_found(request: urllib.request.Request) -> NoReturn:
     Raises:
         urllib.error.HTTPError: Always.
     """
-    raise urllib.error.HTTPError(request.full_url, 404, "Not Found", Message(), io.BytesIO(b'{"message": "x"}'))
+    headers = Message()
+    headers["X-Answer"] = "an-http-error-status"
+    raise urllib.error.HTTPError(request.full_url, 404, "Not Found", headers, io.BytesIO(b'{"message": "x"}'))
+
+
+def other_success(_request: urllib.request.Request) -> Reply:
+    """Answer 204 with a body that is not JSON.
+
+    Args:
+        _request: The request.
+
+    Returns:
+        The reply.
+    """
+    headers = Message()
+    headers["X-Answer"] = "a-success-status-other-than-200"
+    return Reply(204, b"<html>not json</html>", headers)
 
 
 FAILURES = [
@@ -160,28 +176,28 @@ class TestGithub:
         assert body == {"ok": True}, f"body was {body}"
 
     @pytest.mark.parametrize(
-        ("answer", "expected_status"),
+        ("answer", "expected_status", "expected_header"),
         [
-            pytest.param(not_found, 404, id="an-http-error-status"),
-            pytest.param(
-                lambda _request: Reply(204, b"<html>not json</html>"), 204, id="a-success-status-other-than-200"
-            ),
+            pytest.param(not_found, 404, "an-http-error-status", id="an-http-error-status"),
+            pytest.param(other_success, 204, "a-success-status-other-than-200", id="a-success-status-other-than-200"),
         ],
     )
     def test_a_non_200_returns_its_status_and_no_body(
-        self, answer: Callable[[urllib.request.Request], Reply], expected_status: int
+        self, answer: Callable[[urllib.request.Request], Reply], expected_status: int, expected_header: str
     ) -> None:
         """A non-200 returns its status, its headers and no body, and does not exit.
 
         Args:
             answer: What `urlopen` does for the request.
             expected_status: The status the client returns.
+            expected_header: The `X-Answer` header the reply carries.
         """
         self.answer = answer
 
-        status, _headers, body = _github.request(URL)
+        status, headers, body = _github.request(URL)
 
         assert status == expected_status, f"status was {status}, expected {expected_status}"
+        assert headers["X-Answer"] == expected_header, f"headers were {headers}, expected X-Answer {expected_header}"
         assert body is None, f"body was {body}, expected None for a non-200"
 
     @pytest.mark.parametrize(("answer", "message"), FAILURES)

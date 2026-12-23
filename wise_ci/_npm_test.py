@@ -187,7 +187,7 @@ class TestNpm:
         assert not left.exists() or not list(left.iterdir()), f"the failed install left {list(left.iterdir())}"
 
     def test_each_child_process_sees_only_the_allowlisted_environment(self) -> None:
-        """Each child process sees only `PATH` and `HOME`, with secrets in the caller's environment."""
+        """Each child process sees exactly `child_env()`, with secrets in the caller's environment."""
         d = self.manifest(self.tmp_path / "a_check")
         self.monkeypatch.setenv("GITHUB_TOKEN", "ghp_kept_out")
         self.monkeypatch.setenv("UNRELATED", "kept-out")
@@ -196,7 +196,7 @@ class TestNpm:
         _npm.install(d)
 
         assert len(environments) == 1, f"{len(environments)} child processes ran, expected 1"
-        assert set(environments[0]) == {"PATH", "HOME"}, f"the child saw {sorted(environments[0])}"
+        assert environments == [_npm.child_env()], f"the child saw {environments}, expected exactly child_env()"
 
     @pytest.mark.parametrize(
         ("path", "home"),
