@@ -110,19 +110,6 @@ job. [`../.github/workflows/pr-title.yml`](../.github/workflows/pr-title.yml)'s 
 `expected-failure` job passes the action a `title` input that violates PROC-009 and a non-exempt
 `branch` input, and asserts the action's own step outcome is `failure` ([`TESTING.md`](TESTING.md) § The action).
 
-## check-arch
-
-The architecture model validates, its generated diagrams and the spliced `docs/ARCHITECTURE.md`
-regions are current and committed, the model and the requirements tree name each other
-completely, and each path link in the model points to a real path inside the repository, with
-LikeC4 pinned centrally — what it checks, and what it does not catch, is
-[`../check-arch/README.md`](../check-arch/README.md)'s to state. The check runs as a gate over a
-clean fixture repository generated at job time, in
-[`../.github/workflows/check-arch.yml`](../.github/workflows/check-arch.yml)'s `self-check` job,
-called by the wiring workflow like every other check ([`TESTING.md`](TESTING.md)), so the job blocks a
-merge through the wiring job. The same workflow's `expected-failure` job proves the gate fails on a
-bad fixture; [`TESTING.md`](TESTING.md) § The action states how.
-
 ## check-branch
 
 Branch-shape, ticket-linkage and epic-membership rules, stated once in `WisewareOrg/.github`'s
@@ -132,33 +119,6 @@ runs as a required gate on wise-ci's own pull requests, in
 [`../.github/workflows/process-gates.yml`](../.github/workflows/process-gates.yml)'s `check-branch`
 job; `process-gates.yml` triggers on `pull_request` only, so the job never runs outside one, rather
 than running and being skipped.
-
-## check-python
-
-The org Python standard, run by one command in CI and locally: ruff check, ruff format, interrogate,
-pydoclint and ty over a repository that is already synced — what it checks, and what it does not
-catch, is [`../check-python/README.md`](../check-python/README.md)'s to state, and why it is built
-this way is [ADR 0002 rev 1](decisions/0002-org-python-standards-in-wise-ci.md)'s. The
-check runs as a gate over a clean fixture repository generated at job time, in
-[`../.github/workflows/check-python.yml`](../.github/workflows/check-python.yml)'s `self-check` job,
-called by the wiring workflow like every other check ([`TESTING.md`](TESTING.md)). It also runs over
-wise-ci's own tree, in
-[`../.github/workflows/process-gates.yml`](../.github/workflows/process-gates.yml)'s `check-python` job.
-The same workflow's `expected-failure` job runs a fixture carrying one defect per tool and asserts the
-action's own step outcome is `failure`, and that each tool's failure marker is in the output. A
-consuming repository runs `check-python` in its own CI.
-
-## check-python-floor
-
-Holds a repository's `pyproject.toml` to the org Python floor (ADR 0002 rev 1) — what it checks, and
-what it does not catch, is [`../check-python-floor/README.md`](../check-python-floor/README.md)'s to
-state. wise-ci runs it over a conformant fixture repository generated at job time, in
-[`../.github/workflows/check-python-floor.yml`](../.github/workflows/check-python-floor.yml)'s
-`self-check` job, which also asserts the run did not take the "no Python" pass. It also runs over
-wise-ci's own tree, in
-[`../.github/workflows/process-gates.yml`](../.github/workflows/process-gates.yml)'s `check-python-floor`
-job. Its `expected-failure` job runs a fixture below the floor and asserts the action's own step outcome
-is `failure`.
 
 ## repo-floor
 
