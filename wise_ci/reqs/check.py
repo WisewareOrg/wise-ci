@@ -5,7 +5,7 @@ The tree is the fixed `docs/requirements/`; with no file tracked under it there 
 The stages are check_skip_marker, check_unreviewed, check_suspect_links, doorstop, then
 check_method_consistency, check_text_citations, check_headers, check_citations, and report_proposed. A
 `reqs: <stage>` header precedes each stage's own output; a stage whose precondition failed prints `not judged —
-<reason>` instead of running it. Exits 1 if any stage failed or was not judged.
+<reason>` instead of running it. The check fails if any stage failed or was not judged.
 
 Two preconditions: `doorstop` on `check_unreviewed` itself failing; `check_suspect_links`,
 `check_text_citations`, `check_headers` and `check_citations` on the requirements tree failing to

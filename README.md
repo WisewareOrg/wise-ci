@@ -1,6 +1,6 @@
 # wise-ci
 
-The owner's authored CI checks, packaged as one distribution, `wise-ci`, for other repositories to
+Authored CI checks, packaged as one distribution, `wise-ci`, for other repositories to
 depend on. Every check is a module of one package, `wise_ci/<check>/`, and one command,
 `uv run --locked wise-ci`, runs them all and prints a verdict for each. A repository pins wise-ci once,
 by commit, in its dev dependencies.
@@ -23,8 +23,8 @@ catch.
 - for a language check, `CODEQL`, a `{language, build-mode}` mapping, with `file_set()`; the CodeQL
   matrix holds the language's leg when `file_set()` is not empty.
 
-`Verdict` is defined in `wise_ci/_runner.py`: `PASSED` (10), `FAILED` (11), `NOT_JUDGED` (12) and
-`NOTHING_TO_JUDGE` (13). The runner reads a check's exit status as its verdict, and any other status,
+`Verdict` is defined in `wise_ci/_runner.py`: `PASSED`, `FAILED`, `NOT_JUDGED` and
+`NOTHING_TO_JUDGE`, whose numeric values are the enum's. The runner reads a check's exit status as its verdict, and any other status,
 a signal included, is "not judged", naming the status, so a check that forgets to return a verdict
 fails closed. "Nothing to judge" is the check's own decision over tracked files, so a local run and
 CI agree. A check prints its own reasons; the runner prints only the verdict.
@@ -53,13 +53,13 @@ afterwards, and it does not move with the pin. It holds the `wise-ci` job, which
 `uv run --locked wise-ci`, the `codeql-matrix` job and the `codeql` job. The repository adds `wise-ci`
 to its ruleset's required status checks, deletes its own CodeQL legs for the languages the matrix
 covers, and keeps one CodeQL configuration per category. Its local `check` recipe is one line,
-`uv run --locked wise-ci`. Its `check-branch`, `pr-title` and `repo-floor` jobs run
+`uv run --locked wise-ci`. Until the language-checks change moves them into the entry, its `check-branch`, `pr-title` and `repo-floor` jobs run
 `uv run --locked wise-ci branch`, `pr_title` and `repo_floor` under the same job names, each with the
 read grants its check needs (`pull-requests: read` for `pr_title`). Jobs no shared check covers stay
 the repository's own.
 
 **The `wise-ci` job's grant is the grant of every check.** The copied job holds read permissions only
-(`contents`, `pull-requests`, `security-events`) and no secret. A repository that widens it gives that
+(see the file's `permissions`) and no secret. A repository that widens it gives that
 grant to every check wise-ci runs.
 
 **CodeQL.** The `codeql` job analyses each leg on every trigger the workflow has, and is not a required

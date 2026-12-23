@@ -20,7 +20,7 @@ wise-ci change reaches those consumers as soon as it merges. What covers it:
   update pull request before it reaches that consumer's `main`.
 
 What is not covered: wise-ci has one maintainer, so that account is the single point of failure —
-whoever holds it can merge a change that automerges everywhere, and that one dependency now reaches
+whoever holds it can merge a change that automerges everywhere, and that one dependency reaches
 every check of every repository. Tag creation is unrestricted.
 
 **A repository widens its copy of the workflow.** A consumer's `wise-ci` job is its own copy of
@@ -48,8 +48,9 @@ to the repository or its secrets, and the workflows themselves are audited
 
 **A caller's job fetches a package at run time.** The consumer's job runs `uv run --locked wise-ci`,
 which installs the distribution's dependencies from PyPI. What covers it: every package is pinned to
-an exact version in `uv.lock`, Renovate-managed like every other pin in this repository, and
-`--locked` refuses to install anything the lock does not already pin.
+an exact version by `==` in wise-ci's `pyproject.toml`, Renovate-managed like every other pin in this
+repository; the closure a consumer runs is fixed by the consumer's own `uv.lock`, and `--locked`
+refuses to install anything that lock does not already pin ([`README.md`](README.md), Versions and the lock).
 
 **A run installs Node packages at run time.** `arch`'s first LikeC4 call and `pr_title`'s first
 commitlint call install the check's pinned packages with `npm ci --ignore-scripts` from the npm

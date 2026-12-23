@@ -14,9 +14,8 @@ the rulings made about it and what it does not catch are in `wise_ci/<check>/REA
 states only what CI provides and what blocks a merge. The runner prints one verdict per check, and
 the job fails when any check failed or was not judged.
 
-[`../.github/workflows/ci.yml`](../.github/workflows/ci.yml) holds the jobs outside the entry:
-`workflow-audit` and `secret-scan`, and `test-plain` and `test`, which run the repository's pytest
-because a gate cannot be the only judge of itself ([`TESTING.md`](TESTING.md)).
+[`../.github/workflows/ci.yml`](../.github/workflows/ci.yml) holds the jobs outside the entry, among them
+the repository's pytest jobs, which sit outside it for the reason [`TESTING.md`](TESTING.md) gives.
 
 ## First-party source scanning
 

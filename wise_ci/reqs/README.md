@@ -259,7 +259,7 @@ file. A consumer's own gate runs the checks the tree references.
 The requirements root resolves against the working directory (`Path.cwd() / "docs/requirements"`). The
 Doorstop project root is always the working directory, never that directory —
 `references[].path` and `Item._hash_reference` resolve against it — so a consumer runs `wise-ci reqs`
-from its repository root, exactly as it would run bare `doorstop` there today.
+from its repository root, exactly as it would run bare `doorstop` there.
 
 ## Run locally
 

@@ -29,7 +29,7 @@ Criteria, fixed before any option was evaluated:
 
 ## Options
 
-- **A. Per-check composite actions, each with a per-check dev dependency** (how checks are consumed today).
+- **A. Per-check composite actions, each with a per-check dev dependency** (how checks are consumed at c3e4dcf).
 - **B. One composite action for CI, plus a local recipe** that runs the same checks.
 - **C. One called reusable workflow in wise-ci** for CI, plus a dev dependency for the local run.
 - **D. One dev-dependency entry run by `uv run --locked`**, the same command in a workflow and on a machine; the entry
@@ -43,7 +43,7 @@ GitHub's and uv's documentation and wise-ci's source as read, and one measuremen
 
 ## Evidence
 
-- **A, today** (read at
+- **A, at c3e4dcf** (read at
   [`README.md` lines 7 to 40, c3e4dcf](https://github.com/WisewareOrg/wise-ci/blob/c3e4dcf0268bd31e828f6b3f75042af5a49f8e49/README.md#L7-L40)):
   a repository writes one `uses:` line per check and one dev-dependency entry per check with a local form, so it names
   every check and holds wise-ci's commit twice, which Renovate moves together. A new check needs an edit in every

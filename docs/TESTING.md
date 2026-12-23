@@ -40,24 +40,22 @@ How a check is written, and what it must define, is in [`../README.md`](../READM
 check.
 
 CI runs every pytest command through a `just` recipe, never the tool directly, so a broken recipe
-fails the CI step that calls it the same way it would fail a developer running it by hand. `ci.yml`
-runs two jobs, outside the entry, since a gate cannot be the only judge of itself: `test-plain` runs
+fails the CI step that calls it the same way it would fail a developer running it by hand. The
+pytest jobs of `ci.yml` sit outside the entry, since a gate cannot be the only judge of itself:
+`test-plain` runs
 `just test-plain`, every test in the tree with no coverage and nothing excluded, and `test` runs
 `just test`, the distribution's tests in parallel under pytest-xdist, measured by line and branch
 coverage and failing under 100%.
 
 Coverage is measured over the `wise_ci` package: `source = ["wise_ci"]`, `include_namespace_packages`
-so a file no test imported reports at 0% rather than going unlisted, and `branch = true`. Test code
-(`*_test.py`, `conftest.py`, `fixtures.py`, `_testing/`) and the `system/` tier are omitted from the
-measure, so a stray `.py` file with no test fails the floor.
+so a file no test imported reports at 0% rather than going unlisted, and `branch = true`. Test code and the `system/` tier are omitted from the measure (`omit` in `pyproject.toml`), so a stray `.py` file with no test fails the floor.
 
 ## Running tests locally
 
-`just --list` shows every recipe. `just test-plain` runs `uv run --locked pytest`: every test in the
-tree, no coverage, nothing excluded. `just test` runs `uv run --locked pytest -n auto --ignore=system
---cov`: the same suite in parallel, the system tier left out, with the 100% floor from
-`pyproject.toml` (its `[tool.pytest]` and `coverage` tables). Both are the
-same locally and in CI.
+`just --list` shows every recipe. `just test-plain` runs every test in the
+tree, no coverage, nothing excluded. `just test` runs the same suite in parallel, the system tier left
+out, with the 100% floor from `pyproject.toml` (its `[tool.pytest]` and `coverage` tables); the
+command lines are in the `justfile`. Both are the same locally and in CI.
 
 The tests of `arch` and `pr_title` run the real LikeC4 and commitlint, which the session's `npm_cache`
 fixture installs once per session into a session-owned cache: they need the npm registry at a
