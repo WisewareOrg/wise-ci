@@ -4,14 +4,10 @@ requires-python = ">=3.12"
 
 [manifest]
 members = [
-    "check-adrs",
     "check-arch",
     "check-branch",
-    "check-docs-index",
-    "check-eol",
     "check-python",
     "check-python-floor",
-    "check-reqs",
     "wise-checks",
 ]
 
@@ -174,11 +170,6 @@ wheels = [
 ]
 
 [[package]]
-name = "check-adrs"
-version = "0"
-source = { editable = "check-adrs" }
-
-[[package]]
 name = "check-arch"
 version = "0"
 source = { editable = "check-arch" }
@@ -193,16 +184,6 @@ requires-dist = [{ name = "pyyaml" }]
 name = "check-branch"
 version = "0"
 source = { editable = "check-branch" }
-
-[[package]]
-name = "check-docs-index"
-version = "0"
-source = { editable = "check-docs-index" }
-
-[[package]]
-name = "check-eol"
-version = "0"
-source = { editable = "check-eol" }
 
 [[package]]
 name = "check-python"
@@ -227,21 +208,6 @@ requires-dist = [
 name = "check-python-floor"
 version = "0"
 source = { editable = "check-python-floor" }
-
-[[package]]
-name = "check-reqs"
-version = "0"
-source = { editable = "check-reqs" }
-dependencies = [
-    { name = "doorstop" },
-    { name = "pyyaml" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "doorstop", specifier = "==3.2" },
-    { name = "pyyaml" },
-]
 
 [[package]]
 name = "click"
@@ -794,6 +760,7 @@ version = "0"
 source = { editable = "." }
 default-groups = ["test"]
 dependencies = [
+    { name = "doorstop" },
     { name = "nodejs-wheel-binaries" },
     { name = "pyyaml" },
 ]
@@ -808,6 +775,7 @@ test = [
 
 [package.metadata]
 requires-dist = [
+    { name = "doorstop", specifier = "==3.2" },
     { name = "nodejs-wheel-binaries", specifier = "==24.19.0" },
     { name = "pyyaml", specifier = "==6.0.5" },
 ]

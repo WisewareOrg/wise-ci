@@ -5,6 +5,7 @@ requires-python = ">=3.12"
 # Runtime dependencies are `==`-pinned and Renovate-managed, so the one lock fixes what every
 # repository that installs the distribution runs.
 dependencies = [
+  "doorstop==3.2",
   "nodejs-wheel-binaries==24.19.0",
   "PyYAML==6.0.5",
 ]
