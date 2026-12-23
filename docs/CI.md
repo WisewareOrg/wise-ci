@@ -6,44 +6,55 @@ What CI does for this repository, and what it refuses to let through.
 this repository's own workflows and hygiene, never a running system. Adding or retiring a gate is an
 edit here and a change to the check, not a specification change.
 
+## The entry
+
+Every check runs through one command, `uv run --locked wise-ci`, in the `wise-ci` job of
+[`../.github/workflows/wise-ci.yml`](../.github/workflows/wise-ci.yml). Each check's own behaviour,
+the rulings made about it and what it does not catch are in `wise_ci/<check>/README.md`; this document
+states only what CI provides and what blocks a merge. The runner prints one verdict per check, and
+the job fails when any check failed or was not judged.
+
+[`../.github/workflows/ci.yml`](../.github/workflows/ci.yml) holds the jobs outside the entry:
+`workflow-audit` and `secret-scan`, and `test-plain` and `test`, which run the repository's pytest
+because a gate cannot be the only judge of itself ([`TESTING.md`](TESTING.md)).
+
 ## First-party source scanning
 
-[`../.github/workflows/codeql.yml`](../.github/workflows/codeql.yml)'s `codeql` job runs CodeQL's
-default code-scanning suite over the project's own source. The wiring workflow calls it on every
-pull request, every push to `main`, and weekly (so a dormant branch is still covered)
-([`TESTING.md`](TESTING.md) § In CI).
-
-The CodeQL matrix carries one leg per language of first-party source in the tree; a change that adds
-a language adds its leg to the matrix.
+The `codeql` job of [`../.github/workflows/wise-ci.yml`](../.github/workflows/wise-ci.yml) runs
+CodeQL's default code-scanning suite over the project's own source, one leg per language the
+`codeql-matrix` job prints from `uv run --locked wise-ci --codeql-matrix`: the languages whose checks
+find files in the tree, and `actions`. The workflow runs on every pull request, every merge group,
+every push to `main`, and weekly (so a dormant branch is still covered). A change that adds a language
+adds a check that declares it, never an edit to the matrix.
 
 No `queries:` input: the action's own default is the code-scanning suite, so widening to a named
 suite later is a visible diff rather than a silent one.
 
-**Every check that exists blocks a merge into `main`.** Most do, through one required status
-check: the wiring workflow's final job ([`TESTING.md`](TESTING.md)). Every workflow this repository
-runs other than `process-gates.yml` is called by the wiring workflow, and that job fails if any of
-them failed — checked against the run's own job list, not only its hand-kept `needs:`
-([`TESTING.md`](TESTING.md) § In CI) — so adding a check or a CodeQL leg to the wiring workflow
-needs no change to branch protection. The exception is a bare required context: it is
-[`../.github/workflows/process-gates.yml`](../.github/workflows/process-gates.yml)'s top-level job
-of the same name, under the `process-gates` ruleset that `repo_floor` holds to the floor
-(`WisewareOrg/.github`'s `repository-floor.yml`, PROC-011).
-`gh api repos/WisewareOrg/wise-ci/rules/branches/main` reads the live set. The codeql leg fails only on
-an execution error — it is not where a CodeQL finding fails a merge. A finding gates through the
-ruleset's own `code_scanning` rule instead, configured for CodeQL at every alert severity. That rule
-is ruleset configuration rather than a tracked file, so no check here can assert it.
+**What blocks a merge into `main`** is the repository ruleset's required status checks, which
+`gh api repos/WisewareOrg/wise-ci/rules/branches/main` reads live; this document keeps no list of
+them. Every check the entry runs blocks through the one `wise-ci` job, so a new check needs no change
+to the ruleset. Each required context is a top-level job named for the context, since a
+reusable-workflow call reports as `<caller> / <called>`. The exception is a bare required context kept
+by [`../.github/workflows/process-gates.yml`](../.github/workflows/process-gates.yml), whose three
+jobs run `branch`, `pr_title` and `repo_floor` under the names the `process-gates` ruleset holds to
+the floor (`WisewareOrg/.github`'s `repository-floor.yml`, PROC-011).
 
-Each of `process-gates.yml`'s jobs runs `uses: ./<check>` — each pull request's own copy of the
-action, not a pinned release — so a pull request that weakens one of these checks passes its own weakened copy of the gate
-it is meant to pass. This holds for every gate this repository defines over its own tree; it is
-accepted so that a pull request fixing a broken check can still merge.
+The `codeql` leg fails only on an execution error: it is not where a CodeQL finding fails a merge. A
+finding gates through the ruleset's own `code_scanning` rule instead, configured for CodeQL at every
+alert severity. That rule is ruleset configuration rather than a tracked file, so no check here can
+assert it.
+
+Each gate runs the tree's own copy of the code, not a pinned release, so a pull request that weakens a
+check passes its own weakened copy of the gate it is meant to pass. This holds for every gate this
+repository defines over its own tree; it is accepted so that a pull request fixing a broken check can
+still merge.
 
 This mechanises the security review a solo project has no second reader to perform.
 
 ## Workflow supply-chain and privilege audit
 
 The workflows are themselves a supply chain and themselves privileged. Audited from the files in the
-`workflow-audit` job ([`../.github/workflows/checks.yml`](../.github/workflows/checks.yml)), each tool
+`workflow-audit` job ([`../.github/workflows/ci.yml`](../.github/workflows/ci.yml)), each tool
 run from a digest-pinned official image: `zizmor` at the `pedantic` persona, with `--strict-collection`,
 over the `.github/workflows` input set, for what a workflow may do — action pinning, permission grants,
 credential persistence and template injection among its audit set — and `actionlint`, over the same
@@ -79,7 +90,7 @@ they are what the rule above constrains.
 
 ## Secret scanning
 
-A pull request, every push to the default branch, and the wiring workflow's weekly run are scanned
+A pull request, every push to the default branch, and `ci.yml`'s weekly run are scanned
 for committed credentials in the `secret-scan` job. A finding fails the merge on a pull request; on a
 push or the weekly run there is no merge to fail, so it fails that run instead.
 

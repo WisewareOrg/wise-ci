@@ -7,22 +7,29 @@ secrets the job can reach. A bad wise-ci change is therefore a change to every c
 
 ## Threats, and what covers each
 
-**A bad release reaches consumers with nobody looking.** A consumer extending the
-`WisewareOrg/wise-renovate` preset automerges a minor, patch or digest update once its own CI is green,
-with no human review; a major update opens a pull request and waits. The preset exempts `WisewareOrg/`
-packages from its release-age delay, so a wise-ci release automerges as soon as it is tagged. What
-covers it:
+**A bad release reaches consumers with nobody looking.** wise-ci has no tags: a consumer pins a merge
+commit, so every update is a digest update, and a consumer extending the `WisewareOrg/wise-renovate`
+preset merges it automatically once its own CI is green, at any [version level](README.md#versioning),
+with no human review. The preset exempts `WisewareOrg/` packages from its release-age delay, so a
+wise-ci change reaches those consumers as soon as it merges. What covers it:
 
-- Consumers pin a commit, not a tag, and the `tag immutability` ruleset blocks moving or deleting any
-  tag, with no bypass. A reviewed release cannot be swapped out afterwards.
-- The version a release is tagged with, per the [README's versioning rule](README.md#versioning),
-  decides whether a consumer's human looks before it lands.
+- A consumer pins a commit, which cannot be moved or swapped afterwards, and the `tag immutability`
+  ruleset blocks moving or deleting any tag, with no bypass.
 - Every change to wise-ci merges through a pull request that every check gates
-  ([`docs/CI.md`](docs/CI.md)).
+  ([`docs/CI.md`](docs/CI.md)), and a change that makes a check stricter reaches a consumer as a red
+  update pull request before it reaches that consumer's `main`.
 
 What is not covered: wise-ci has one maintainer, so that account is the single point of failure —
-whoever holds it can merge and tag a minor release that automerges everywhere. Tag creation is
-unrestricted.
+whoever holds it can merge a change that automerges everywhere, and that one dependency now reaches
+every check of every repository. Tag creation is unrestricted.
+
+**A repository widens its copy of the workflow.** A consumer's `wise-ci` job is its own copy of
+[`.github/workflows/wise-ci.yml`](.github/workflows/wise-ci.yml), held by that repository's own review
+and nothing in wise-ci reads or rewrites it. The copy grants read permissions only. A repository that
+widens the job's grant gives that grant, and the job's environment, to every check wise-ci runs. What
+covers it: [`README.md`](README.md#consuming-the-checks) says so where it links the file, and the
+runner leaves `GITHUB_TOKEN` out of the environment of every check that does not declare
+`GITHUB_API`. What is not covered: a widened grant itself, which only that repository's review sees.
 
 **A check leaks a consumer's secret.** A check's output — a log line, an annotation — could carry a
 value from the consumer's environment. What covers it: review asks of every output a change adds
