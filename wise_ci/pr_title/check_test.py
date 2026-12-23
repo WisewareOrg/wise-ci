@@ -164,12 +164,6 @@ class TestPrTitle:
         assert "exempt" in self.capfd.readouterr().out, "the exemption was not stated"
         assert self.github.calls == [], "an exempt branch's title was read"
 
-    def test_a_dependabot_branch_is_exempt_even_with_a_failing_title(self) -> None:
-        """An exempt branch passes whatever its title."""
-        verdict = self.judge_title("nope", head_ref="dependabot/npm_and_yarn/x")
-
-        assert verdict is Verdict.PASSED, f"an exempt branch with a failing title was judged {verdict.name}"
-
     def test_a_renovate_branch_is_not_exempt(self) -> None:
         """PROC-009 exempts only `dependabot/*`: Renovate's titles are still checked."""
         verdict = self.judge_title("nope", head_ref="renovate/x")

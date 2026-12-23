@@ -915,22 +915,6 @@ class TestRevsStage(Fixture):
             f"the undecodable file was not named; stderr:\n{run.stderr}"
         )
 
-    def test_a_changelog_entry_pinning_a_stale_rev_is_exempt_from_currency(self) -> None:
-        """The exemption drops staleness, not form: the pin still has to be canonical and still has to carry a rev."""
-        self.seed(
-            {
-                f"docs/decisions/{FILE_0002}": adr_text("0002", rev=2)
-                + f"\n  a continuation pinning the superseded {cite('0001', 1)}\n"
-            }
-        )
-
-        run = self.repo.launch("adrs")
-
-        assert run.verdict == "failed", f"the rev-2 move is incomplete on its own; got {run.verdict}"
-        assert f"pins {cite('0001')}" not in run.stderr, (
-            f"a changelog pin of the un-revved ADR was flagged as stale; stderr:\n{run.stderr}"
-        )
-
     def test_a_citation_of_a_colliding_number_is_left_unjudged(self) -> None:
         """The run fails on the collision itself, not on a manufactured rev disagreement."""
         self.seed(

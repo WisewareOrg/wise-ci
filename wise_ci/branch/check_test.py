@@ -3,9 +3,9 @@
 The process is stated once in WisewareOrg/.github PROCESS.md. The pull request comes from the event payload at
 `GITHUB_EVENT_PATH` and the GitHub API from `_testing.github.GithubMock`, which answers the issue, pull request and
 GraphQL calls from a table. Every failure case asserts the `FAILED` verdict, except the cases where a read cannot be
-completed, which assert `NOT_JUDGED`. Each asserts either a `PROC-NNN` substring (the requirement enforced) or, for a
-fault that is no contributor's violation, the plain `branch: <message>` form with no PROC tag. Message text beyond the
-PROC-NNN substring is asserted only where the process pins it.
+completed, which assert `NOT_JUDGED`. Each asserts the verdict and a message substring: a `PROC-NNN` tag (the
+requirement enforced) where the fault is a contributor's violation, and for a fault that is not, the plain
+`branch: <message>` form with no PROC tag.
 """
 
 import json

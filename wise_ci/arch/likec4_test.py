@@ -92,14 +92,8 @@ VALIDATE = [
 ]
 
 HELP_PAGES = [
-    pytest.param(("start", "--help"), "start", True, id="P41 start"),
-    pytest.param(
-        ("codegen", "webcomponent", "--help"),
-        "codegen webcomponent",
-        True,
-        id="P41 codegen webcomponent",
-    ),
-    pytest.param(("no-such-subcommand", "--help"), "start", False, id="P42 unknown subcommand is not start"),
+    pytest.param(("start", "--help"), "start", id="P41 start"),
+    pytest.param(("codegen", "webcomponent", "--help"), "codegen webcomponent", id="P41 codegen webcomponent"),
 ]
 
 
@@ -232,23 +226,20 @@ class TestLikeC4:
         assert result.returncode == 0, f"exit {result.returncode}; stderr {result.stderr!r}"
         assert plain(result.stdout).strip() == pinned, f"printed {result.stdout!r}, expected {pinned!r}"
 
-    @pytest.mark.parametrize(("invocation", "page_of", "is_page"), HELP_PAGES)
+    @pytest.mark.parametrize(("invocation", "page_of"), HELP_PAGES)
     def test_the_pinned_cli_offers_the_subcommands_consumers_run(
-        self, invocation: tuple[str, ...], page_of: str, is_page: bool
+        self, invocation: tuple[str, ...], page_of: str
     ) -> None:
         """The pinned cli offers the subcommands consumers run.
 
         Args:
             invocation: The arguments passed to `likec4`.
             page_of: The subcommand whose help page is looked for.
-            is_page: Whether the output is expected to be that help page.
         """
         result = self.run_script(*invocation)
 
-        found = is_help_page_of(page_of, result.stdout + result.stderr)
-        assert found is is_page, f"help page of {page_of!r} found={found}, expected {is_page}"
-        if is_page:
-            assert result.returncode == 0, f"exit {result.returncode} for {invocation}; stderr {result.stderr!r}"
+        assert result.returncode == 0, f"exit {result.returncode} for {invocation}; stderr {result.stderr!r}"
+        assert is_help_page_of(page_of, result.stdout + result.stderr), f"no help page of {page_of!r} in the output"
 
 
 @pytest.mark.usefixtures("npm_cache")

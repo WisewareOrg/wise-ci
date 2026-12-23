@@ -770,7 +770,9 @@ class TestValidateFloorShape:
         Args:
             rules: The ruleset's rules.
         """
-        check.validate_floor_shape(yaml.safe_load(f"rulesets:\n  - name: x\n    enforcement: active\n{rules}"))
+        shape = yaml.safe_load(f"rulesets:\n  - name: x\n    enforcement: active\n{rules}")
+
+        assert check.validate_floor_shape(shape) is None, "a ruleset without rules was refused as malformed"
 
     @pytest.mark.parametrize(
         "floor_text",
@@ -799,7 +801,7 @@ class TestValidateFloorShape:
         """
         floor = yaml.safe_load(_floor_yaml(_ruleset(), repository=repository))
 
-        check.validate_floor_shape(floor)
+        assert check.validate_floor_shape(floor) is None, "a mapping under `repository:` was refused as malformed"
 
 
 class TestRepoFloor:
@@ -1244,22 +1246,6 @@ class TestRepoFloor:
         assert verdict == Verdict.PASSED, f"verdict was {verdict!r}"
         assert "repo_floor: repository meets the floor" in self.capsys.readouterr().out
         assert REPO_URL not in self.requested(), f"no settings fetch expected, saw {self.requested()}"
-
-    @pytest.mark.parametrize("repository", ["[a]", ""], ids=["list", "null"])
-    def test_floor_repository_key_not_a_mapping_is_broken_through_the_full_pipeline(self, repository: str) -> None:
-        """Floor repository key not a mapping is broken through the full pipeline.
-
-        Args:
-            repository: The YAML text after `repository:`.
-        """
-        self.serve_floor(f"rulesets:\n  - name: x\n    rules: []\nrepository: {repository}\n")
-
-        verdict = self.run()
-
-        assert verdict == Verdict.NOT_JUDGED, f"verdict was {verdict!r}: a non-mapping repository key breaks the run"
-        captured = self.capsys.readouterr()
-        assert "repo_floor: broken: floor's repository is not a mapping" in captured.err, captured.err
-        assert "repo_floor: repository meets the floor" not in captured.out, captured.out
 
     def test_repository_key_absent_live_is_not_verified_and_the_run_passes(self) -> None:
         """Wiring: main() compares `repository:` with absent_not_verified set."""

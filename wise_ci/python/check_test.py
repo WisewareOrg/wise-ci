@@ -174,7 +174,7 @@ class TestPython:
             assert "not judged" not in sections[tool], f"{tool}'s section holds a not-judged line"
             assert sections[tool].strip(), f"{tool}'s section is empty"
 
-    def test_a_nested_tracked_file_is_checked_by_every_tool(self) -> None:
+    def test_a_nested_tracked_file_is_checked_by_interrogate_and_pydoclint(self) -> None:
         """Interrogate and pydoclint cover a tracked file below the root, not only root files."""
         self.repo.write("pkg/sub/test_undocumented.py", SEEDS["interrogate"][1])
         self.repo.write("pkg/sub/test_mismatched.py", SEEDS["pydoclint"][1])
