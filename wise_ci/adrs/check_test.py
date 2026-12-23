@@ -287,7 +287,7 @@ class Fixture:
             tmp_path: The case's temporary directory.
 
         Yields:
-            Nothing; the case runs inside.
+            None: Nothing; the case runs inside.
         """
         self.tmp_path = tmp_path
         self.repo = FixtureRepo(tmp_path / "repo")

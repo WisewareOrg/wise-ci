@@ -508,7 +508,12 @@ class TestNothingToJudge(ReqsFixture):
 
 
 class TestEdits(ReqsFixture):
-    """Changes to the valid tree's item files, each of which one stage must fail on."""
+    """Changes to the valid tree's item files, each of which one stage must fail on.
+
+    Attributes:
+        FAILING: The edits a stage fails on.
+        PASSING: The edits that break no rule.
+    """
 
     FAILING = [
         pytest.param(
@@ -785,7 +790,12 @@ class TestEdits(ReqsFixture):
 
 
 class TestReportProposed(ReqsFixture):
-    """`report_proposed` never fails; each case is about the report's own lines."""
+    """`report_proposed` never fails; each case is about the report's own lines.
+
+    Attributes:
+        PROPOSED: The edits that make both items proposed.
+        REPORTS: The reports the edits produce.
+    """
 
     PROPOSED = Edit("SYS001", {"status": "proposed"}), Edit("SRS001", {"status": "proposed"})
 
@@ -1120,7 +1130,13 @@ class TestSkipMarker(ReqsFixture):
 
 
 class TestCitations(ReqsFixture):
-    """Files outside the requirements tree that cite its items, judged by `check_citations`."""
+    """Files outside the requirements tree that cite its items, judged by `check_citations`.
+
+    Attributes:
+        FAILING: The tracked files whose citations fail.
+        PASSING: The tracked files whose citations pass.
+        UNTRACKED_FAILING: The untracked files whose citations fail.
+    """
 
     def cite_inactive_item(self) -> str:
         """Add an inactive item, still carrying a header the citations' header map includes, and cite it.

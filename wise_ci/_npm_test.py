@@ -50,7 +50,7 @@ class TestNpm:
             capfd: Captures the descriptors the install's children write to.
 
         Yields:
-            Nothing; the case runs inside.
+            None: Nothing; the case runs inside.
         """
         self.tmp_path = tmp_path
         self.monkeypatch = monkeypatch

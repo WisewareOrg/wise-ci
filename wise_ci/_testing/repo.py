@@ -28,9 +28,7 @@ class Run(NamedTuple):
 class FixtureRepo:
     """A real git repository in a temporary directory, with an `origin` remote once committed.
 
-    Attributes:
-        root: The repository's working tree.
-        env: The environment every git command and launched check runs under.
+    `root` is the working tree; `env` is the environment every git command and launched check runs under.
     """
 
     def __init__(self, root: Path) -> None:
@@ -165,7 +163,7 @@ class FixtureRepo:
             name: The builder's name.
 
         Yields:
-            Nothing; writes inside the block are checked against other builders' content.
+            None: Nothing; writes inside the block are checked against other builders' content.
         """
         self._builder = name
         try:

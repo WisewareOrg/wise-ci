@@ -209,7 +209,11 @@ class TestBranch:
 
     @pytest.mark.parametrize("branch", NON_CONFORMING_BRANCHES)
     def test_non_conforming_branch_name_fails_before_any_api_call(self, branch: str) -> None:
-        """PROC-001: a branch name off the shape fails before any API call."""
+        """PROC-001: a branch name off the shape fails before any API call.
+
+        Args:
+            branch: The branch name.
+        """
         verdict = self.run(branch)
 
         self.assert_failed(verdict, "PROC-001")
@@ -217,7 +221,11 @@ class TestBranch:
 
     @pytest.mark.parametrize("branch_type", ["task", "bug", "design", "process"])
     def test_each_builtin_ticket_type_is_an_accepted_shape(self, branch_type: str) -> None:
-        """PROC-001 accepts a conforming name for each of PROC-010's four ticket types, each labelled so."""
+        """PROC-001 accepts a conforming name for each of PROC-010's four ticket types, each labelled so.
+
+        Args:
+            branch_type: The ticket type, as the branch's prefix and the pull request's label.
+        """
         self.give_conforming_pull_request(labels=(branch_type,))
 
         verdict = self.run(f"{branch_type}_42-sample_name")

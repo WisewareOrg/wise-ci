@@ -42,7 +42,7 @@ def cache_home(tmp_path_factory: pytest.TempPathFactory, worker_id: str) -> Iter
         worker_id: The xdist worker's id, `master` when not distributed.
 
     Yields:
-        The session's cache home.
+        Path: The session's cache home.
     """
     home = shared_root(tmp_path_factory, worker_id) / "xdg-cache"
     with pytest.MonkeyPatch.context() as monkeypatch:

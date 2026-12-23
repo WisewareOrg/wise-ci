@@ -7,6 +7,7 @@ import urllib.request
 from collections.abc import Callable
 from email.message import Message
 from pathlib import Path
+from typing import NoReturn
 
 import pytest
 
@@ -22,12 +23,7 @@ PULL_REQUEST_EVENT = {
 
 
 class Reply:
-    """A canned `urlopen` response, usable as a context manager.
-
-    Attributes:
-        status: The HTTP status.
-        headers: The response headers.
-    """
+    """A canned `urlopen` response, usable as a context manager; `status` and `headers` are public."""
 
     def __init__(self, status: int, body: bytes, headers: Message | None = None) -> None:
         """Hold the status, the raw body and the headers.
@@ -68,7 +64,7 @@ class Reply:
         """
 
 
-def unreachable(_request: urllib.request.Request) -> Reply:
+def unreachable(_request: urllib.request.Request) -> NoReturn:
     """Answer as an unreachable host does.
 
     Args:
@@ -92,7 +88,7 @@ def unparseable(_request: urllib.request.Request) -> Reply:
     return Reply(200, b"<html>not json</html>")
 
 
-def not_found(request: urllib.request.Request) -> Reply:
+def not_found(request: urllib.request.Request) -> NoReturn:
     """Answer 404 the way urllib delivers an error status.
 
     Args:

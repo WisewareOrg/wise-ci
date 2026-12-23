@@ -18,10 +18,9 @@ class Call(NamedTuple):
 
 
 class GithubMock:
-    """Answers `request` from a table and records every call; a URL not in the table is a lookup miss.
+    """Answers `request` from a table; a URL not in the table is a lookup miss.
 
-    Attributes:
-        calls: Every call made, in order.
+    Every call is recorded, in order, as `calls`.
     """
 
     def __init__(self, answers: Mapping[str, tuple[int, Message, object]]) -> None:

@@ -70,7 +70,12 @@ class Row(NamedTuple):
 
 
 class TestRunner:
-    """The runner over mock checks written beside a fixture repository."""
+    """The runner over mock checks written beside a fixture repository.
+
+    Attributes:
+        VERDICT_ROWS: The verdict and selection cases, one row each.
+        DISCOVERY_ROWS: The discovery cases, one directory shape each.
+    """
 
     @pytest.fixture(autouse=True)
     def setup(
@@ -84,7 +89,7 @@ class TestRunner:
             capfd: Captures the descriptors the children write to.
 
         Yields:
-            Nothing; the case runs inside.
+            None: Nothing; the case runs inside.
         """
         with ExitStack() as stack:
             self.monkeypatch = monkeypatch

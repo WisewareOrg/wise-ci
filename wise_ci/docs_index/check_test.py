@@ -279,7 +279,13 @@ class TestDocsIndex:
 
     @pytest.mark.parametrize(("tracked", "untracked", "reports"), MUST_FAIL)
     def test_must_fail(self, tracked: dict[str, str | None], untracked: dict[str, str], reports: list[str]) -> None:
-        """Every must-fail seed fails and reports its problems."""
+        """Every must-fail seed fails and reports its problems.
+
+        Args:
+            tracked: The tracked files by path, a None text removing the path from the tree.
+            untracked: The untracked files by path.
+            reports: The problems the run reports.
+        """
         self.seed(tracked, untracked)
 
         run = self.repo.launch("docs_index")
@@ -294,7 +300,13 @@ class TestDocsIndex:
     def test_known_rejection_fails_closed(
         self, tracked: dict[str, str | None], untracked: dict[str, str], reports: list[str]
     ) -> None:
-        """Legal Markdown the check refuses fails rather than letting a defect through."""
+        """Legal Markdown the check refuses fails rather than letting a defect through.
+
+        Args:
+            tracked: The tracked files by path, a None text removing the path from the tree.
+            untracked: The untracked files by path.
+            reports: The problems the run reports.
+        """
         self.seed(tracked, untracked)
 
         run = self.repo.launch("docs_index")
@@ -307,7 +319,12 @@ class TestDocsIndex:
 
     @pytest.mark.parametrize(("tracked", "untracked"), MUST_PASS)
     def test_must_pass(self, tracked: dict[str, str | None], untracked: dict[str, str]) -> None:
-        """Every must-pass seed passes cleanly with no machinery named."""
+        """Every must-pass seed passes cleanly with no machinery named.
+
+        Args:
+            tracked: The tracked files by path, a None text removing the path from the tree.
+            untracked: The untracked files by path.
+        """
         self.seed(tracked, untracked)
 
         run = self.repo.launch("docs_index")

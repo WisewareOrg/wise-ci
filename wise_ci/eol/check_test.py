@@ -46,7 +46,14 @@ class Untracked(NamedTuple):
 
 
 class TestEol:
-    """`eol` launched over the valid repository, plus one seed per case."""
+    """`eol` launched over the valid repository, plus one seed per case.
+
+    Attributes:
+        TRACKED_CRLF: The tracked trees a CRLF line end fails.
+        UNTRACKED: The untracked files `eol` judges.
+        PASSING: The tracked trees that pass.
+        ANNOTATION: The runs that toggle the annotation with `GITHUB_ACTIONS`.
+    """
 
     @pytest.fixture(autouse=True)
     def setup(self, tmp_path: Path) -> None:
