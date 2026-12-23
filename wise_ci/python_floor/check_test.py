@@ -20,10 +20,22 @@ from wise_ci.python_floor import fixtures
 
 PASS_LINE = "python_floor: pyproject.toml meets the floor."
 NO_PYTHON_LINE = "python_floor: no Python — no tracked .py files."
-SELECT_EXPECTED = "E, F, W, I, UP, B, SIM, D, D417"
+# The floor values below are retyped on purpose, not read from `check`, so a constant that drifts from ADR 0002 fails.
+# Each comment names the constant its literal pins.
+SELECT_EXPECTED = "E, F, W, I, UP, B, SIM, D, D417"  # pins check.SELECT
 SELECT_RULES = SELECT_EXPECTED.split(", ")
 SELECT_PREFIX = f"pyproject.toml: [tool.ruff.lint] select: expected {SELECT_EXPECTED} (any order), found "
 MODULE_TEXT = '"""Docstring."""\n'
+
+
+class Prefix(NamedTuple):
+    """A standard error line known only by how it starts.
+
+    Attributes:
+        text: What the line must start with.
+    """
+
+    text: str
 
 
 class Violation(NamedTuple):
@@ -31,11 +43,11 @@ class Violation(NamedTuple):
 
     Attributes:
         knobs: The renderer's arguments.
-        line: The expected standard error line.
+        line: The expected standard error line, exact or by its prefix.
     """
 
     knobs: dict[str, Any]
-    line: str
+    line: str | Prefix
 
 
 class NonRoot(NamedTuple):
@@ -76,6 +88,7 @@ CONFORMANT = {
 
 
 VIOLATIONS = {
+    # pins check.LINE_LENGTH
     "line-length differs": Violation(
         {"line_length": 100}, "pyproject.toml: [tool.ruff] line-length: expected 120, found 100"
     ),
@@ -97,6 +110,7 @@ VIOLATIONS = {
         {"tail": '[tool.ruff.format]\nquote-style = "single"\n'},
         "pyproject.toml: [tool.ruff.format] quote-style: not allowed by the floor",
     ),
+    # pins check.CONVENTION
     "pydocstyle convention differs": Violation(
         {"convention": "numpy"},
         'pyproject.toml: [tool.ruff.lint.pydocstyle] convention: expected "google", found "numpy"',
@@ -109,6 +123,7 @@ VIOLATIONS = {
     "tool.pydoclint present": Violation(
         {"tail": '[tool.pydoclint]\nstyle = "google"\n'}, "pyproject.toml: [tool.pydoclint] must be absent"
     ),
+    # pins check.MIN_PYTHON
     "requires-python below 3.12": Violation(
         {"requires": ">=3.11"},
         'pyproject.toml: [project] requires-python: lower bound must be >= 3.12, found ">=3.11"',
@@ -120,6 +135,8 @@ VIOLATIONS = {
     "requires-python absent": Violation(
         {"requires": None}, "pyproject.toml: [project] requires-python: missing, lower bound must be >= 3.12"
     ),
+    "select lacks D417": Violation({"select": SELECT_RULES[:-1]}, Prefix(SELECT_PREFIX)),
+    "select has an extra rule": Violation({"select": [*SELECT_RULES, "C90"]}, Prefix(SELECT_PREFIX)),
 }
 
 
@@ -168,16 +185,33 @@ class TestPythonFloor:
         """
         self.repo.write(python_project.PYPROJECT, python_project.pyproject(**knobs))
 
-    def assert_fails_with(self, run: Run, expected: list[str]) -> None:
+    def failed_lines(self, run: Run) -> list[str]:
+        """Assert a run failed with no standard output, and read its standard error lines.
+
+        Args:
+            run: The launched check.
+
+        Returns:
+            The standard error lines with content.
+        """
+        assert run.verdict == "failed", f"verdict was {run.verdict!r}, expected 'failed'"
+        assert lines(run.output) == [], f"standard output was {run.output!r}, expected none"
+        return lines(run.stderr)
+
+    def assert_fails_with(self, run: Run, expected: list[str | Prefix]) -> None:
         """Assert a run failed with exactly these standard error lines and no standard output.
 
         Args:
             run: The launched check.
-            expected: The standard error lines, in order.
+            expected: The standard error lines, in order: a string is the whole line, a `Prefix` its start.
         """
-        assert run.verdict == "failed", f"verdict was {run.verdict!r}, expected 'failed'"
-        assert lines(run.output) == [], f"standard output was {run.output!r}, expected none"
-        assert lines(run.stderr) == expected, f"standard error was {lines(run.stderr)!r}, expected {expected!r}"
+        found = self.failed_lines(run)
+        assert len(found) == len(expected), f"standard error held {found!r}, expected {len(expected)} lines"
+        for line, want in zip(found, expected, strict=True):
+            if isinstance(want, Prefix):
+                assert line.startswith(want.text), f"the line {line!r} does not start {want.text!r}"
+            else:
+                assert line == want, f"the line was {line!r}, expected {want!r}"
 
     def assert_nothing_to_judge(self, run: Run) -> None:
         """Assert a run had nothing to judge, printing only the no-Python line.
@@ -231,40 +265,20 @@ class TestPythonFloor:
 
         self.assert_fails_with(run, [violation.line])
 
-    @pytest.mark.parametrize(
-        "select", [SELECT_RULES[:-1], [*SELECT_RULES, "C90"]], ids=["lacks D417", "has an extra rule"]
-    )
-    def test_select_that_differs_as_a_set_fails(self, select: list[str]) -> None:
-        """A `select` that differs from the required set, however ordered, is one violation line.
-
-        Args:
-            select: The `select` list written to the pyproject.toml.
-        """
-        self.write_pyproject(select=select)
-
-        run = self.repo.launch("python_floor")
-
-        assert run.verdict == "failed", f"verdict was {run.verdict!r}, expected 'failed'"
-        assert lines(run.output) == [], f"standard output was {run.output!r}, expected none"
-        found = lines(run.stderr)
-        assert len(found) == 1, f"standard error held {len(found)} lines, expected one: {found!r}"
-        assert found[0].startswith(SELECT_PREFIX), f"the line {found[0]!r} does not start {SELECT_PREFIX!r}"
-
     def test_absent_ruff_table_is_one_missing_line_per_required_leaf(self) -> None:
         """An absent `[tool.ruff]` reports each required leaf as missing."""
         self.write_pyproject(ruff=False)
 
         run = self.repo.launch("python_floor")
 
-        assert run.verdict == "failed", f"verdict was {run.verdict!r}, expected 'failed'"
-        assert lines(run.output) == [], f"standard output was {run.output!r}, expected none"
-        found = lines(run.stderr)
-        assert len(found) == 3, f"standard error held {len(found)} lines, expected three: {found!r}"
-        assert found[0] == "pyproject.toml: [tool.ruff] line-length: missing, expected 120", f"first line: {found[0]!r}"
-        select_missing = "pyproject.toml: [tool.ruff.lint] select: missing, expected "
-        assert found[1].startswith(select_missing), f"second line {found[1]!r} does not start {select_missing!r}"
-        convention_missing = "pyproject.toml: [tool.ruff.lint.pydocstyle] convention: missing, expected "
-        assert found[2].startswith(convention_missing), f"third line {found[2]!r} does not start {convention_missing!r}"
+        self.assert_fails_with(
+            run,
+            [
+                "pyproject.toml: [tool.ruff] line-length: missing, expected 120",
+                Prefix("pyproject.toml: [tool.ruff.lint] select: missing, expected "),
+                Prefix("pyproject.toml: [tool.ruff.lint.pydocstyle] convention: missing, expected "),
+            ],
+        )
 
     def test_several_violations_are_one_line_each_in_the_fixed_order(self) -> None:
         """Several violations print one line each, in the fixed order."""
@@ -274,9 +288,7 @@ class TestPythonFloor:
 
         run = self.repo.launch("python_floor")
 
-        assert run.verdict == "failed", f"verdict was {run.verdict!r}, expected 'failed'"
-        assert lines(run.output) == [], f"standard output was {run.output!r}, expected none"
-        found = lines(run.stderr)
+        found = self.failed_lines(run)
         assert found[:3] == [
             'pyproject.toml: [project] requires-python: lower bound must be >= 3.12, found ">=3.11"',
             "pyproject.toml: [tool.ruff] line-length: expected 120, found 100",
@@ -293,11 +305,7 @@ class TestPythonFloor:
 
         run = self.repo.launch("python_floor")
 
-        assert run.verdict == "failed", f"verdict was {run.verdict!r}, expected 'failed'"
-        assert lines(run.output) == [], f"standard output was {run.output!r}, expected none"
-        found = lines(run.stderr)
-        assert len(found) == 1, f"standard error held {len(found)} lines, expected one: {found!r}"
-        assert found[0].startswith("pyproject.toml: not valid TOML: "), f"the line was {found[0]!r}"
+        self.assert_fails_with(run, [Prefix("pyproject.toml: not valid TOML: ")])
 
     def test_tracked_python_without_a_root_pyproject_fails(self) -> None:
         """Tracked Python without a root pyproject.toml fails."""
@@ -396,12 +404,7 @@ class TestPythonFloor:
 
         run = self.repo.launch("python_floor")
 
-        assert run.verdict == "failed", f"verdict was {run.verdict!r}, expected 'failed'"
-        assert lines(run.output) == [], f"standard output was {run.output!r}, expected none"
-        found = lines(run.stderr)
-        assert len(found) == len(nested.lines), f"standard error held {found!r}, expected {len(nested.lines)} lines"
-        for line, prefix in zip(found, nested.lines, strict=True):
-            assert line.startswith(prefix), f"the line {line!r} does not start {prefix!r}"
+        self.assert_fails_with(run, [Prefix(prefix) for prefix in nested.lines])
 
     def test_a_non_root_pyproject_configuring_another_tool_passes(self) -> None:
         """Other tools' tables in a pyproject.toml below the root are not the floor's concern."""

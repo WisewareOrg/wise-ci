@@ -10,6 +10,7 @@ variant over it, and launches the check as the runner does.
 """
 
 import shutil
+from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
 
@@ -17,7 +18,7 @@ import pytest
 import yaml
 
 from wise_ci._testing import requirements_tree
-from wise_ci._testing.repo import FixtureRepo, Run
+from wise_ci._testing.repo import FixtureRepo, Run, Untracked
 from wise_ci.reqs.fixtures import REQUIREMENTS, SKIP_MARKER
 
 CHECK = "reqs"
@@ -58,10 +59,9 @@ PASS_MARKER = {
     "check_citations": "Every citation resolves, and every requirement citation carries its item's header.",
 }
 
-# The three reasons a precondition leaves a later stage un-run, each printed on stdout right after that stage's header.
+# The two reasons a precondition leaves a later stage un-run, each printed on stdout right after that stage's header.
 CHECK_UNREVIEWED_FAILED = "check_unreviewed failed"
 TREE_DID_NOT_LOAD = "the requirements tree did not load"
-NOT_A_GIT_WORKING_COPY = "not a git working copy"
 
 MISSING_DOCUMENT = "holds no document — missing, renamed, or deleted."
 EMPTY_DOCUMENT = "yielded no item — this check read none of it."
@@ -71,7 +71,6 @@ UNTRACKED = "untracked, so this check cannot read it"
 FENCE_NEVER_CLOSED = "notes.md  a code fence is never closed, so everything below it goes unread"
 COMMENT_SPLITS_PARAGRAPH = "a comment opens this line, splitting the paragraph above it"
 SKIP_MARKER_FIX = f"mkdir -p .claude && touch {SKIP_MARKER} && git add {SKIP_MARKER}"
-SUSPECT_PASS_LINE = "Every inactive item's links resolve and match the parents they were reviewed against."
 
 STALE_YAML = (
     "openapi: 3.0.3\n"
@@ -209,7 +208,7 @@ def assert_all_headers(run: Run) -> None:
 
 
 def assert_passes(run: Run) -> None:
-    """Assert a run passed every stage.
+    """Assert a run passed every stage: each printed its header, and each stage with a pass line printed it.
 
     Args:
         run: The completed run.
@@ -217,6 +216,8 @@ def assert_passes(run: Run) -> None:
     assert run.verdict == PASSED, f"verdict was {run.verdict!r}, expected 'passed': {combined(run)!r}"
     for stage in STAGES:
         assert header(stage) in combined(run), f"the output has no header for {stage}: {combined(run)!r}"
+    for stage, marker in PASS_MARKER.items():
+        assert marker in run.output, f"{stage} printed no pass line {marker!r}: {run.output!r}"
     assert_clean(run)
 
 
@@ -234,11 +235,23 @@ def assert_fails_at(run: Run, stage: str, *needles: str) -> None:
         assert "ERROR:" in run.stderr, f"standard error carries no doorstop error: {run.stderr!r}"
     else:
         assert PASS_MARKER[stage] not in run.output, f"{stage} printed its pass line: {run.output!r}"
-    for reason in (CHECK_UNREVIEWED_FAILED, TREE_DID_NOT_LOAD, NOT_A_GIT_WORKING_COPY):
+    for reason in (CHECK_UNREVIEWED_FAILED, TREE_DID_NOT_LOAD):
         assert not_judged(stage, reason) not in run.output, f"{stage} was not judged ({reason}): {run.output!r}"
     for needle in needles:
         assert needle in combined(run), f"the output does not contain {needle!r}: {combined(run)!r}"
     assert_clean(run)
+
+
+def assert_fails_ungated(run: Run, stage: str, *needles: str) -> None:
+    """Assert a run failed at one stage and left no stage un-run.
+
+    Args:
+        run: The completed run.
+        stage: The stage that must fail.
+        *needles: Text the output must contain.
+    """
+    assert_fails_at(run, stage, *needles)
+    assert_not_judged_count(run, 0)
 
 
 def assert_single_finding(run: Run, *needles: str) -> None:
@@ -263,6 +276,115 @@ def assert_not_judged_count(run: Run, expected: int) -> None:
     """
     count = combined(run).count("not judged")
     assert count == expected, f"{count} stages were not judged, expected {expected}: {combined(run)!r}"
+
+
+class Defect(NamedTuple):
+    """A change to the valid tree, and the finding a stage must print for it.
+
+    Attributes:
+        seed: Makes the change.
+        needle: Text the output must contain.
+    """
+
+    seed: Callable[[FixtureRepo], None]
+    needle: str
+
+
+def remove_silo(repo: FixtureRepo) -> None:
+    """Remove the `sys` silo from disk.
+
+    Args:
+        repo: The repository to change.
+    """
+    shutil.rmtree(repo.root / REQUIREMENTS / "sys")
+    assert not (repo.root / REQUIREMENTS / "sys").exists(), "the sys silo is still on disk"
+
+
+def rename_silo(repo: FixtureRepo) -> None:
+    """Rename the `sys` silo away.
+
+    Args:
+        repo: The repository to change.
+    """
+    (repo.root / REQUIREMENTS / "sys").rename(repo.root / REQUIREMENTS / "system")
+    assert (repo.root / REQUIREMENTS / "system/.doorstop.yml").exists(), "the renamed silo is not on disk"
+
+
+def remove_every_silo(repo: FixtureRepo) -> None:
+    """Remove all three required silos from disk.
+
+    Args:
+        repo: The repository to change.
+    """
+    for silo in ("sys", "srs", "tst"):
+        shutil.rmtree(repo.root / REQUIREMENTS / silo)
+    assert not any((repo.root / REQUIREMENTS / silo).exists() for silo in ("sys", "srs", "tst")), "a silo remains"
+
+
+def empty_silo(repo: FixtureRepo) -> None:
+    """Remove the only item of the `sys` silo.
+
+    Args:
+        repo: The repository to change.
+    """
+    (repo.root / SYS1).unlink()
+    assert not (repo.root / SYS1).exists(), "SYS001 is still on disk"
+
+
+def add_empty_nested_document(repo: FixtureRepo) -> None:
+    """Add a document holding no items below the `sys` silo.
+
+    Args:
+        repo: The repository to change.
+    """
+    requirements_tree.add_document(repo, f"{REQUIREMENTS}/sys/nested", "NST", parent="SYS")
+
+
+def add_empty_namesake(repo: FixtureRepo) -> None:
+    """Add an empty document beside a reviewed one of the same directory name.
+
+    Args:
+        repo: The repository to change.
+    """
+    requirements_tree.add_document(repo, f"{REQUIREMENTS}/sys/extra", "SX1", parent="SYS")
+    requirements_tree.add_reviewed_item(
+        repo,
+        f"{REQUIREMENTS}/sys/extra",
+        "SX1",
+        header="Reviewed sibling of an empty namesake",
+        text="Reviewed, so this document itself is not the failure.",
+        verification_justification="Exists only to be reviewed.",
+    )
+    empty = requirements_tree.add_document(repo, f"{REQUIREMENTS}/srs/extra", "SX2", parent="SRS")
+    assert [p.name for p in empty.glob("*.yml")] == [".doorstop.yml"], "the namesake holds an item"
+
+
+def remove_marker(repo: FixtureRepo) -> None:
+    """Remove the skip marker.
+
+    Args:
+        repo: The repository to change.
+    """
+    (repo.root / SKIP_MARKER).unlink()
+
+
+def make_marker_a_directory(repo: FixtureRepo) -> None:
+    """Replace the skip marker with a directory.
+
+    Args:
+        repo: The repository to change.
+    """
+    (repo.root / SKIP_MARKER).unlink()
+    (repo.root / SKIP_MARKER).mkdir()
+
+
+def remove_claude_directory(repo: FixtureRepo) -> None:
+    """Remove `.claude/`, and with it the marker.
+
+    Args:
+        repo: The repository to change.
+    """
+    shutil.rmtree(repo.root / ".claude")
 
 
 class ReqsFixture:
@@ -411,17 +533,6 @@ class ReqsFixture:
         assert self.load(path)["reviewed"] is None, f"{path} carries a review fingerprint"
         return path
 
-    def leave_untracked(self, path: str, text: str) -> None:
-        """Write a file and leave it untracked, confirming git does not list it.
-
-        Args:
-            path: The file's path under the root.
-            text: The file's text.
-        """
-        self.repo.write(path, text, tracked=False)
-        listed = self.repo.run("git", "ls-files", "-z", "--", path).split("\0")
-        assert path not in listed, f"git lists {path} as tracked"
-
     def item_bytes(self) -> dict[str, bytes]:
         """Read the bytes of the three item files.
 
@@ -445,17 +556,12 @@ class TestValid(ReqsFixture):
     """The valid repository, launched as it stands."""
 
     def test_valid_repository_passes_every_stage(self) -> None:
-        """The fixed `docs/requirements/` of the valid repository passes every stage."""
+        """The valid repository passes, and every stage prints its header, in order, then its pass line."""
         run = self.repo.launch(CHECK)
 
         assert_passes(run)
-
-    def test_check_citations_prints_its_pass_line_over_a_real_citation(self) -> None:
-        """SRS001's rationale cites TST001, so `check_citations`' pass path is exercised for real, not vacuously."""
-        run = self.repo.launch(CHECK)
-
-        assert_passes(run)
-        assert PASS_MARKER["check_citations"] in run.output, f"standard output lacks the pass line: {run.output!r}"
+        headers = [line for line in run.output.splitlines() if line.startswith(f"{CHECK}: ")]
+        assert headers == [header(stage) for stage in STAGES], f"the stage headers were {headers!r}"
 
     def test_passing_tree_is_byte_identical_after_the_run(self) -> None:
         """A passing run leaves every item file byte-identical."""
@@ -488,7 +594,7 @@ class TestNothingToJudge(ReqsFixture):
     def test_only_an_untracked_file_under_requirements_is_nothing_to_judge(self) -> None:
         """The trigger reads tracked files, not the disk: an untracked file under `docs/requirements/` is no subject."""
         self.remove_tracked_requirements()
-        self.leave_untracked(f"{REQUIREMENTS}/notes.md", "An untracked note.\n")
+        self.repo.seed({f"{REQUIREMENTS}/notes.md": Untracked("An untracked note.\n")})
 
         run = self.repo.launch(CHECK)
 
@@ -496,8 +602,7 @@ class TestNothingToJudge(ReqsFixture):
 
     def test_no_git_working_copy_is_not_judged_and_runs_no_stage(self) -> None:
         """Without a working copy the tracked-file trigger's git call raises before any stage prints its header."""
-        shutil.rmtree(self.repo.root / ".git")
-        assert not (self.repo.root / ".git").exists(), "the repository's .git is still on disk"
+        self.repo.leave_git()
 
         run = self.repo.launch(CHECK)
 
@@ -669,9 +774,9 @@ class TestEdits(ReqsFixture):
             ),
             id="ch-prefix-header",
         ),
-        # The script's line formula assumes a block scalar; Doorstop dumps a short rationale as a plain scalar on the
-        # key line itself, so the report names one line past the actual content (line 9, not the real line 8). That
-        # is a documented gap carried exactly, not a fix.
+        # issue 167, reqs citation line: the formula assumes a block scalar, but Doorstop dumps a short rationale as a
+        # plain scalar on the key line itself, so the report names one line past the content (line 9, not the real
+        # line 8). The row pins today's output until that issue's fix changes it.
         pytest.param(
             Fails(
                 (Edit("SYS001", {"rationale": "See SRS999 for details."}, rereview=True, clears=("SRS001",)),),
@@ -755,12 +860,7 @@ class TestEdits(ReqsFixture):
 
         run = self.repo.launch(CHECK)
 
-        assert run.verdict == FAILED, f"verdict was {run.verdict!r}, expected 'failed'"
-        assert_all_headers(run)
-        assert SUSPECT_PASS_LINE in combined(run), f"check_suspect_links did not pass: {combined(run)!r}"
-        assert "ERROR:" in run.stderr, f"standard error carries no doorstop error: {run.stderr!r}"
-        assert "not judged" not in combined(run), f"a stage was not judged: {combined(run)!r}"
-        assert_clean(run)
+        assert_fails_ungated(run, "doorstop", PASS_MARKER["check_suspect_links"])
 
     def test_two_independent_failures_in_one_run_are_both_reported(self) -> None:
         """`check_method_consistency` fails on SYS001 and `check_headers` on TST001; neither hides the other."""
@@ -769,12 +869,9 @@ class TestEdits(ReqsFixture):
 
         run = self.repo.launch(CHECK)
 
-        assert run.verdict == FAILED, f"verdict was {run.verdict!r}, expected 'failed'"
-        assert_all_headers(run)
-        for needle in ("carry no verification-justification", "SYS001", "has no header", "TST001"):
-            assert needle in combined(run), f"the output does not contain {needle!r}: {combined(run)!r}"
-        assert "not judged" not in combined(run), f"a stage was not judged: {combined(run)!r}"
-        assert_clean(run)
+        assert_fails_ungated(
+            run, "check_method_consistency", "carry no verification-justification", "SYS001", "has no header", "TST001"
+        )
 
     def test_failing_at_check_unreviewed_leaves_the_tree_byte_identical(self) -> None:
         """An unreviewed item gates only `doorstop`, since the tree still loads, and no item file changes."""
@@ -846,44 +943,35 @@ class TestReportProposed(ReqsFixture):
 class TestDocuments(ReqsFixture):
     """Documents added, renamed or removed under the valid tree."""
 
-    def test_removed_silo_leaves_the_tree_stages_not_judged(self) -> None:
-        """A missing silo fails `check_unreviewed`, and the stages that need a loaded tree are not judged.
+    DEFECTS = [
+        pytest.param(Defect(remove_silo, MISSING_DOCUMENT), id="removed-silo"),
+        pytest.param(Defect(rename_silo, MISSING_DOCUMENT), id="renamed-silo"),
+        pytest.param(Defect(remove_every_silo, MISSING_DOCUMENT), id="all-silos-removed"),
+        pytest.param(Defect(empty_silo, EMPTY_DOCUMENT), id="silo-emptied-of-items"),
+        pytest.param(Defect(add_empty_nested_document, EMPTY_DOCUMENT), id="nested-document-with-no-items"),
+        pytest.param(Defect(add_empty_namesake, EMPTY_DOCUMENT), id="empty-document-beside-a-reviewed-namesake"),
+    ]
+
+    @pytest.mark.parametrize("defect", DEFECTS)
+    def test_a_missing_or_empty_document_fails_check_unreviewed_and_gates_the_tree_stages(self, defect: Defect) -> None:
+        """A missing or empty document fails `check_unreviewed` and leaves the stages that need a loaded tree un-run.
 
         `doorstop` is gated on that failure, and `check_suspect_links`, `check_text_citations`, `check_headers` and
         `check_citations` on the tree failing to load, rather than reaching `doorstop.build()` over a tree with an
         unplaced document.
+
+        Args:
+            defect: What to do to the valid tree, and the finding the stage must print.
         """
-        shutil.rmtree(self.repo.root / REQUIREMENTS / "sys")
-        assert not (self.repo.root / REQUIREMENTS / "sys").exists(), "the sys silo is still on disk"
+        defect.seed(self.repo)
 
         run = self.repo.launch(CHECK)
 
-        assert run.verdict == FAILED, f"verdict was {run.verdict!r}, expected 'failed'"
-        assert MISSING_DOCUMENT in combined(run), f"the output does not name the missing silo: {combined(run)!r}"
+        assert_fails_at(run, "check_unreviewed", defect.needle)
         assert not_judged("doorstop", CHECK_UNREVIEWED_FAILED) in run.output, "doorstop was not gated"
         for stage in ("check_suspect_links", "check_text_citations", "check_headers", "check_citations"):
             assert not_judged(stage, TREE_DID_NOT_LOAD) in run.output, f"{stage} was not gated on the tree not loading"
         assert_not_judged_count(run, 5)
-        assert_clean(run)
-
-    def test_renamed_silo_fails_check_unreviewed(self) -> None:
-        """A silo renamed away from `sys` is a missing document."""
-        (self.repo.root / REQUIREMENTS / "sys").rename(self.repo.root / REQUIREMENTS / "system")
-        assert (self.repo.root / REQUIREMENTS / "system/.doorstop.yml").exists(), "the renamed silo is not on disk"
-
-        run = self.repo.launch(CHECK)
-
-        assert_fails_at(run, "check_unreviewed", MISSING_DOCUMENT)
-
-    def test_all_silos_removed_fails_check_unreviewed(self) -> None:
-        """Every required silo removed is a missing document."""
-        for silo in ("sys", "srs", "tst"):
-            shutil.rmtree(self.repo.root / REQUIREMENTS / silo)
-        assert not any((self.repo.root / REQUIREMENTS / s).exists() for s in ("sys", "srs", "tst")), "a silo remains"
-
-        run = self.repo.launch(CHECK)
-
-        assert_fails_at(run, "check_unreviewed", MISSING_DOCUMENT)
 
     def test_nested_item_unreviewed_fails_check_unreviewed(self) -> None:
         """An unreviewed item in a nested document is counted; its own prefix is never named."""
@@ -903,41 +991,6 @@ class TestDocuments(ReqsFixture):
         run = self.repo.launch(CHECK)
 
         assert_fails_at(run, "check_unreviewed", NO_FINGERPRINT, "SYS002")
-
-    def test_silo_emptied_of_items_fails_check_unreviewed(self) -> None:
-        """A silo whose only item is gone read nothing, which is a failure."""
-        (self.repo.root / SYS1).unlink()
-        assert not (self.repo.root / SYS1).exists(), "SYS001 is still on disk"
-
-        run = self.repo.launch(CHECK)
-
-        assert_fails_at(run, "check_unreviewed", EMPTY_DOCUMENT)
-
-    def test_nested_document_with_no_items_fails_check_unreviewed(self) -> None:
-        """A nested document holding no items read nothing, which is a failure."""
-        requirements_tree.add_document(self.repo, f"{REQUIREMENTS}/sys/nested", "NST", parent="SYS")
-
-        run = self.repo.launch(CHECK)
-
-        assert_fails_at(run, "check_unreviewed", EMPTY_DOCUMENT)
-
-    def test_two_nested_documents_sharing_a_directory_name_fail_when_one_is_empty(self) -> None:
-        """A reviewed document does not excuse its empty namesake."""
-        requirements_tree.add_document(self.repo, f"{REQUIREMENTS}/sys/extra", "SX1", parent="SYS")
-        requirements_tree.add_reviewed_item(
-            self.repo,
-            f"{REQUIREMENTS}/sys/extra",
-            "SX1",
-            header="Reviewed sibling of an empty namesake",
-            text="Reviewed, so this document itself is not the failure.",
-            verification_justification="Exists only to be reviewed.",
-        )
-        empty = requirements_tree.add_document(self.repo, f"{REQUIREMENTS}/srs/extra", "SX2", parent="SRS")
-        assert [p.name for p in empty.glob("*.yml")] == [".doorstop.yml"], "the namesake holds an item"
-
-        run = self.repo.launch(CHECK)
-
-        assert_fails_at(run, "check_unreviewed", EMPTY_DOCUMENT)
 
     def test_fourth_tier_and_nested_document_pass(self) -> None:
         """A fourth tier below TST and a document nested below SYS, both reviewed, are accepted.
@@ -1051,63 +1104,31 @@ class TestLinks(ReqsFixture):
 
         run = self.repo.launch(CHECK)
 
-        assert run.verdict == FAILED, f"verdict was {run.verdict!r}, expected 'failed'"
-        assert header("check_unreviewed") in combined(run), "check_unreviewed printed no header"
-        assert header("check_suspect_links") in combined(run), "check_suspect_links printed no header"
-        assert SUSPECT_PASS_LINE in combined(run), f"check_suspect_links did not pass: {combined(run)!r}"
-        assert header("doorstop") in combined(run), "doorstop printed no header"
-        for stage in STAGES[STAGES.index("doorstop") + 1 :]:
-            assert header(stage) in run.output, f"{stage} did not run after doorstop failed: {run.output!r}"
-        assert "not judged" not in combined(run), f"a stage was not judged: {combined(run)!r}"
-        assert_clean(run)
+        assert_fails_ungated(run, "doorstop", PASS_MARKER["check_suspect_links"])
 
 
 class TestSkipMarker(ReqsFixture):
     """`.claude/.doorstop.skip-all` must be a file at the working directory."""
 
-    def assert_fails_at_skip_marker(self, run: Run) -> None:
-        """Assert the run failed at `check_skip_marker`, printing the fix, and gated no other stage.
+    SEEDS = [
+        pytest.param(remove_marker, id="missing-marker"),
+        pytest.param(make_marker_a_directory, id="marker-that-is-a-directory"),
+        pytest.param(remove_claude_directory, id="no-claude-directory"),
+    ]
+
+    @pytest.mark.parametrize("seed", SEEDS)
+    def test_a_marker_that_is_no_file_fails_and_gates_nothing(self, seed: Callable[[FixtureRepo], None]) -> None:
+        """A tree without the marker as a file fails at its stage and gates no other.
 
         Args:
-            run: The completed run.
+            seed: Makes the change.
         """
-        assert_fails_at(run, "check_skip_marker")
+        seed(self.repo)
+
+        run = self.repo.launch(CHECK)
+
+        assert_fails_ungated(run, "check_skip_marker")
         assert SKIP_MARKER_FIX in run.stderr.splitlines(), f"the fix line is not a line of stderr: {run.stderr!r}"
-        assert "not judged" not in combined(run), "a stage was gated although the marker stage gates nothing"
-
-    def test_missing_marker_fails_and_gates_nothing(self) -> None:
-        """A tree without the marker fails at its stage and gates no other."""
-        (self.repo.root / SKIP_MARKER).unlink()
-
-        run = self.repo.launch(CHECK)
-
-        self.assert_fails_at_skip_marker(run)
-
-    def test_marker_that_is_a_directory_fails(self) -> None:
-        """A directory at the marker's path is no file."""
-        (self.repo.root / SKIP_MARKER).unlink()
-        (self.repo.root / SKIP_MARKER).mkdir()
-
-        run = self.repo.launch(CHECK)
-
-        self.assert_fails_at_skip_marker(run)
-
-    def test_repository_without_a_claude_directory_fails(self) -> None:
-        """A repository with no `.claude/` has no marker."""
-        shutil.rmtree(self.repo.root / ".claude")
-
-        run = self.repo.launch(CHECK)
-
-        self.assert_fails_at_skip_marker(run)
-
-    def test_check_skip_marker_is_the_first_stage_header(self) -> None:
-        """The marker stage runs first, and prints its pass line over a tree that carries the marker."""
-        run = self.repo.launch(CHECK)
-
-        headers = [line for line in run.output.splitlines() if line.startswith(f"{CHECK}: ")]
-        assert headers, f"standard output holds no stage header: {run.output!r}"
-        assert headers[0] == header("check_skip_marker"), f"the first stage header is {headers[0]!r}"
-        assert PASS_MARKER["check_skip_marker"] in run.output, "the marker stage did not print its pass line"
 
     def test_worktree_nested_under_claude_does_not_crash_the_run(self) -> None:
         """A worktree under `.claude/`, which the marker covers, is not walked into."""
@@ -1382,7 +1403,7 @@ class TestCitations(ReqsFixture):
             path: The file's path under the root.
             text: The file's text.
         """
-        self.leave_untracked(path, text)
+        self.repo.seed({path: Untracked(text)})
 
         run = self.repo.launch(CHECK)
 
@@ -1390,7 +1411,10 @@ class TestCitations(ReqsFixture):
 
     def test_an_untracked_file_under_claude_passes(self) -> None:
         """`.claude/` is excluded from the untracked-file finding."""
-        self.leave_untracked(".claude/notes.md", "Just a note.\n")
+        self.repo.seed({".claude/notes.md": Untracked("Just a note.\n")})
+        assert self.repo.exit_status("git", "ls-files", "--error-unmatch", "--", ".claude/notes.md") != 0, (
+            "git lists .claude/notes.md as tracked"
+        )
 
         run = self.repo.launch(CHECK)
 
@@ -1462,7 +1486,7 @@ class TestValidator(ReqsFixture):
 
     def test_no_sha_recorded_is_backstopped_by_doorstop_itself(self) -> None:
         """A reference never reviewed has no sha to compare; Doorstop's own unreviewed-changes finding catches it."""
-        self.leave_untracked("untracked-reference.txt", "not yet reviewed against\n")
+        self.repo.seed({"untracked-reference.txt": Untracked("not yet reviewed against\n")})
         self.set_fields(TST1, {"references": [{"path": "untracked-reference.txt", "type": "file"}]})
         assert self.load(TST1)["references"][0].get("sha") is None, "the reference already carries a sha"
 
