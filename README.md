@@ -47,18 +47,21 @@ dev = ["wise-ci"]
 wise-ci = { git = "https://github.com/WisewareOrg/wise-ci", rev = "<sha>" }
 ```
 
-then pinning uv in the repository's mise file (`mise.toml`, `[tools]`, `uv = "<version>"`), running `uv lock`,
-and copying, whole, [`.github/workflows/wise-ci.yml`](.github/workflows/wise-ci.yml)
-at the commit its `rev` names. The copy is a one-time hand edit: nothing checks or rewrites it
-afterwards, and it does not move with the pin. It holds the `wise-ci` job, which runs
-`uv run --locked wise-ci`, the `codeql-matrix` job and the `codeql` job. Each of its jobs sets its
-tools up with `jdx/mise-action`, which installs what the repository's mise file pins and nothing else, so the
-uv a job runs is the repository's pinned uv, and a repository with no mise file, or one that does not pin uv,
-has no `uv` in the job and the step that runs it fails. The repository adds `wise-ci`
-to its ruleset's required status checks, deletes its own CodeQL legs for the languages the matrix
-covers, and keeps one CodeQL configuration per category. Its local `check` recipe is one line,
-`uv run --locked wise-ci`. The `wise-ci` job runs `branch`, `pr_title` and `repo_floor` too, so the
-repository carries no job of its own for them. Jobs no shared check covers stay the repository's own. The groups and extras the checks need are selected in the repository's own
+then pinning uv in the repository's mise file (`mise.toml`, `[tools]`, `uv = "<version>"`), running
+`uv lock`, and copying, whole, [`.github/workflows/wise-ci.yml`](.github/workflows/wise-ci.yml) at the
+commit its `rev` names. The copy is a one-time hand edit: nothing checks or rewrites it afterwards, and
+it does not move with the pin. It holds the `wise-ci` job, which runs `uv run --locked wise-ci`, the
+`codeql-matrix` job and the `codeql` job.
+
+Each of the copy's jobs sets its tools up with `jdx/mise-action`, which installs what the repository's
+mise file pins and nothing else. The uv a job runs is therefore the repository's pinned uv; a repository
+with no mise file, or one that does not pin uv, has no `uv` in the job, and the step that runs it fails.
+
+The repository adds `wise-ci` to its ruleset's required status checks, deletes its own CodeQL legs for
+the languages the matrix covers, and keeps one CodeQL configuration per category. Its local `check`
+recipe is one line, `uv run --locked wise-ci`. The `wise-ci` job runs `branch`, `pr_title` and
+`repo_floor` too, so the repository carries no job of its own for them. Jobs no shared check covers stay
+the repository's own. The groups and extras the checks need are selected in the repository's own
 `[tool.uv]` and dependency groups.
 
 **The `wise-ci` job's grant is the grant of every check.** The copied job holds read permissions only

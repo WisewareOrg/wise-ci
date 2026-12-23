@@ -43,9 +43,7 @@ suite later is a visible diff rather than a silent one.
 them. Every check the entry runs blocks through the one `wise-ci` job, so a new check needs no change
 to the ruleset. Each required context is a top-level job named for the context, since a
 reusable-workflow call reports as `<caller> / <called>`. The `branch`, `pr_title` and `repo_floor`
-checks block through the `wise-ci` job like the rest and have no job of their own. While the organization's
-floor (`WisewareOrg/.github`'s `repository-floor.yml`, PROC-011) does not yet require the `wise-ci` context,
-the entry's `repo_floor` verdict reads failed.
+checks block through the `wise-ci` job like the rest and have no job of their own.
 
 The `codeql` leg fails only on an execution error: it is not where a CodeQL finding fails a merge. A
 finding gates through the ruleset's own `code_scanning` rule instead, configured for CodeQL at every
