@@ -1,7 +1,6 @@
 """Fixtures shared by every test in the repository."""
 
 import fcntl
-import os
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -17,11 +16,7 @@ def isolated_env(monkeypatch: pytest.MonkeyPatch) -> None:
     Args:
         monkeypatch: The case's environment patcher.
     """
-    isolated = _testing.env()
-    for name in set(os.environ) - set(isolated):
-        monkeypatch.delenv(name)
-    for name, value in isolated.items():
-        monkeypatch.setenv(name, value)
+    _testing.set_environ(monkeypatch, _testing.env())
 
 
 def shared_root(tmp_path_factory: pytest.TempPathFactory, worker_id: str) -> Path:

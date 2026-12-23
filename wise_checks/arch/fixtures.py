@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from string import Template
+from typing import NamedTuple
 
 from wise_checks._testing import requirements_tree
 from wise_checks._testing.repo import FixtureRepo
@@ -171,3 +172,17 @@ SEEDS: dict[str, Callable[[FixtureRepo], None]] = {
     "trace": _trace,
     "link": _link,
 }
+
+
+class Outcome(NamedTuple):
+    """What a stage's `main` or a `splice` returned and printed.
+
+    Attributes:
+        code: The return value.
+        out: The captured stdout.
+        err: The captured stderr.
+    """
+
+    code: int
+    out: str
+    err: str

@@ -12,14 +12,14 @@ import json
 import shutil
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import NamedTuple, cast
+from typing import cast
 
 import pytest
 
 from wise_checks._testing.repo import FixtureRepo
 from wise_checks.arch import check_arch_trace as trace
 from wise_checks.arch import likec4
-from wise_checks.arch.fixtures import MODEL_DIR, MODEL_FILE
+from wise_checks.arch.fixtures import MODEL_DIR, MODEL_FILE, Outcome
 
 ELEMENT_A = "element 'A'"
 RELATIONSHIP = "relationship 'uses'"
@@ -506,20 +506,6 @@ TRACE_STAGE_FAILURES = [
 ]
 
 
-class Verdict(NamedTuple):
-    """What `judge` returned and printed.
-
-    Attributes:
-        code: The return value.
-        out: The captured stdout.
-        err: The captured stderr.
-    """
-
-    code: int
-    out: str
-    err: str
-
-
 class TestReadTree:
     """The reader over real files; the shown file name is relative to the working directory."""
 
@@ -656,7 +642,7 @@ class TestJudge:
         """
         self.capsys = capsys
 
-    def judge(self, model_: trace.Model, tree_: trace.Tree, problems: Sequence[str] = ()) -> Verdict:
+    def judge(self, model_: trace.Model, tree_: trace.Tree, problems: Sequence[str] = ()) -> Outcome:
         """Run `judge` and capture what it printed.
 
         Args:
@@ -669,9 +655,9 @@ class TestJudge:
         """
         code = trace.judge(model_, tree_, problems)
         captured = self.capsys.readouterr()
-        return Verdict(code, captured.out, captured.err)
+        return Outcome(code, captured.out, captured.err)
 
-    def assert_fails_with_stderr(self, verdict: Verdict, expected_err: str) -> None:
+    def assert_fails_with_stderr(self, verdict: Outcome, expected_err: str) -> None:
         """Assert a verdict failed with exactly this stderr and no stdout.
 
         Args:

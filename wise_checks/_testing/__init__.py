@@ -3,7 +3,17 @@
 import os
 from pathlib import Path
 
-_ISOLATION = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
+import pytest
+
+_ISOLATION = {
+    "GIT_CONFIG_GLOBAL": "/dev/null",
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_CONFIG_COUNT": "2",
+    "GIT_CONFIG_KEY_0": "maintenance.auto",
+    "GIT_CONFIG_VALUE_0": "false",
+    "GIT_CONFIG_KEY_1": "gc.auto",
+    "GIT_CONFIG_VALUE_1": "0",
+}
 _IDENTITY = {
     "GIT_AUTHOR_NAME": "wise-checks tests",
     "GIT_AUTHOR_EMAIL": "wise-checks-tests@wise-ci.invalid",
@@ -42,6 +52,19 @@ def env(**overrides: str) -> dict[str, str]:
     """
     kept = {name: value for name, value in os.environ.items() if not _is_dropped(name)}
     return {**kept, **_ISOLATION, **_IDENTITY, **overrides}
+
+
+def set_environ(monkeypatch: pytest.MonkeyPatch, environment: dict[str, str]) -> None:
+    """Make `os.environ` equal `environment` for the monkeypatch's lifetime.
+
+    Args:
+        monkeypatch: The patcher that undoes the change.
+        environment: The environment `os.environ` must equal.
+    """
+    for name in set(os.environ) - set(environment):
+        monkeypatch.delenv(name)
+    for name, value in environment.items():
+        monkeypatch.setenv(name, value)
 
 
 def decoy_path(directory: Path) -> str:

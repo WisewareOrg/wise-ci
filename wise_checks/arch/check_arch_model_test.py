@@ -19,7 +19,7 @@ import pytest
 
 from wise_checks._testing.repo import FixtureRepo
 from wise_checks.arch import check_arch_model, fixtures, likec4
-from wise_checks.arch.fixtures import ARTIFACT, DOCUMENT, GENERATED, MODEL_FILE
+from wise_checks.arch.fixtures import ARTIFACT, DOCUMENT, GENERATED, MODEL_FILE, Outcome
 
 SYMLINK_OUT = object()
 DIRECTORY = object()
@@ -164,20 +164,6 @@ SPLICE_PASSES = [
         id="A12 backticks mid-line close no fence",
     ),
 ]
-
-
-class Outcome(NamedTuple):
-    """What `splice` returned and printed.
-
-    Attributes:
-        code: The return value.
-        out: The captured stdout.
-        err: The captured stderr.
-    """
-
-    code: int
-    out: str
-    err: str
 
 
 class TestSplice:

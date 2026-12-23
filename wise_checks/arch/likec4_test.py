@@ -48,6 +48,8 @@ SECRETS = {"WISE_CHECKS_SENTINEL": "kept-out", "GITHUB_TOKEN": "ghp_kept_out"}
 
 LIKEC4 = Path(sys.executable).with_name("likec4")
 
+PACKAGE_JSON = Path(likec4.__file__).with_name("package.json")
+
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 
 
@@ -220,6 +222,15 @@ class TestLikeC4:
         output = plain(result.stdout + result.stderr)
         assert result.returncode == 1, f"exit {result.returncode}, expected 1"
         assert "bad.likec4" in output, f"the diagnostic does not name bad.likec4: {output!r}"
+
+    def test_the_console_script_prints_the_pinned_version(self) -> None:
+        """The console script runs the LikeC4 version `package.json` pins."""
+        pinned = json.loads(PACKAGE_JSON.read_text())["dependencies"]["likec4"]
+
+        result = self.run_script("--version")
+
+        assert result.returncode == 0, f"exit {result.returncode}; stderr {result.stderr!r}"
+        assert plain(result.stdout).strip() == pinned, f"printed {result.stdout!r}, expected {pinned!r}"
 
     @pytest.mark.parametrize(("invocation", "page_of", "is_page"), HELP_PAGES)
     def test_the_pinned_cli_offers_the_subcommands_consumers_run(

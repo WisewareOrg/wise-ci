@@ -1,9 +1,8 @@
 """The session fixture the `arch` tests share."""
 
-import os
-
 import pytest
 
+from wise_checks import _testing
 from wise_checks._testing.repo import FixtureRepo
 from wise_checks.arch import fixtures
 
@@ -25,10 +24,7 @@ def baseline(tmp_path_factory: pytest.TempPathFactory, npm_cache: None) -> Fixtu
     """
     repo = FixtureRepo(tmp_path_factory.mktemp("baseline") / "repo")
     with pytest.MonkeyPatch.context() as monkeypatch:
-        for name in set(os.environ) - set(repo.env):
-            monkeypatch.delenv(name)
-        for name, value in repo.env.items():
-            monkeypatch.setenv(name, value)
+        _testing.set_environ(monkeypatch, repo.env)
         fixtures.build_valid(repo)
     repo.commit()
     return repo
