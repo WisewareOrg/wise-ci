@@ -2,6 +2,7 @@
 
 import importlib
 import itertools
+import json
 import sys
 from collections.abc import Iterator
 from contextlib import ExitStack
@@ -330,6 +331,60 @@ class TestRunner:
             f"standard error was {result.stderr!r}"
         )
         assert "wise-ci: verdicts" not in result.output, "a verdict table was printed for no check"
+
+    def matrix(self, result: RunResult) -> list[dict[str, str]]:
+        """Read the `include` list from the one `matrix=<JSON>` line a run printed.
+
+        Args:
+            result: The run.
+
+        Returns:
+            The `include` mappings, in the order printed.
+        """
+        lines = result.output.splitlines()
+        assert len(lines) == 1 and lines[0].startswith("matrix="), f"output was not one matrix line: {lines}"
+        return json.loads(lines[0].removeprefix("matrix="))["include"]
+
+    def test_the_codeql_matrix_option_runs_no_check(self) -> None:
+        self.add_check("fail_a", WRITE_MARKER_AND_FAIL)
+
+        result = self.run("--codeql-matrix")
+
+        assert result.status == 0, f"exit status {result.status}, expected 0"
+        assert not (self.repo.root / "marker").exists(), "a check ran under --codeql-matrix"
+        assert "wise-ci: fail_a" not in result.output, f"a verdict line was printed: {result.output!r}"
+        assert result.verdicts == {}, f"a verdict table was printed: {result.verdicts}"
+
+    def test_the_codeql_matrix_lists_each_declared_language_with_files_then_actions(self) -> None:
+        self.add_check("a_lang", PASS, codeql={"language": "a", "build-mode": "none"}, file_set=["x.a"])
+        self.add_check("b_lang", PASS, codeql={"language": "b", "build-mode": "none"}, file_set=[])
+        self.add_check("c_lang", PASS, codeql={"language": "c", "build-mode": "none"}, file_set=["x.c"])
+        self.add_check("plain", PASS)
+
+        result = self.run("--codeql-matrix")
+
+        include = self.matrix(result)
+        assert include == [
+            {"language": "a", "build-mode": "none"},
+            {"language": "c", "build-mode": "none"},
+            {"language": "actions", "build-mode": "none"},
+        ], f"include was {include}"
+        assert [list(leg) for leg in include] == [["language", "build-mode"]] * 3, f"key order was {include}"
+        assert result.status == 0, f"exit status {result.status}, expected 0"
+
+    def test_the_real_python_declaration_reaches_the_matrix(self) -> None:
+        self.repo.write("module.py", "")
+        self.repo.commit()
+
+        result = self.run("--codeql-matrix", package=_runner.PACKAGE)
+
+        include = self.matrix(result)
+        assert include == [
+            {"language": "python", "build-mode": "none"},
+            {"language": "actions", "build-mode": "none"},
+        ], f"include was {include}"
+        assert [list(leg) for leg in include] == [["language", "build-mode"]] * 2, f"key order was {include}"
+        assert result.status == 0, f"exit status {result.status}, expected 0"
 
     @pytest.mark.parametrize(
         ("github_api", "expected"),
