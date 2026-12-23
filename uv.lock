@@ -5,7 +5,7 @@ requires-python = ">=3.12"
 [manifest]
 members = [
     "check-branch",
-    "wise-checks",
+    "wise-ci",
 ]
 
 [[package]]
@@ -717,7 +717,7 @@ wheels = [
 ]
 
 [[package]]
-name = "wise-checks"
+name = "wise-ci"
 version = "0"
 source = { editable = "." }
 default-groups = ["test"]

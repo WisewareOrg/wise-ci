@@ -1,5 +1,5 @@
 [project]
-name = "wise-checks"
+name = "wise-ci"
 version = "0"
 requires-python = ">=3.12"
 # Runtime dependencies are `==`-pinned and Renovate-managed, so the one lock fixes what every
@@ -15,8 +15,8 @@ dependencies = [
 ]
 
 [project.scripts]
-wise-checks = "wise_checks._runner:main"
-likec4 = "wise_checks.arch.likec4:main"
+wise-ci = "wise_ci._runner:main"
+likec4 = "wise_ci.arch.likec4:main"
 
 [build-system]
 requires = ["uv_build==0.14.0"]
@@ -28,7 +28,6 @@ python-downloads = "never"
 python-preference = "only-system"
 
 [tool.uv.build-backend]
-module-name = "wise_checks"
 module-root = ""
 
 # The check directories still to move; each leaves this list when it moves.
@@ -50,7 +49,7 @@ python_files = ["*_test.py"]
 addopts = ["--strict-markers", "--strict-config", "-q", "--cov-report=term-missing:skip-covered"]
 
 [tool.coverage.run]
-source = ["wise_checks"]
+source = ["wise_ci"]
 branch = true
 parallel = true
 patch = ["subprocess", "execv"]
