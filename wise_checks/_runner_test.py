@@ -56,14 +56,14 @@ class Row(NamedTuple):
     """One row of the verdicts-and-selection table.
 
     Attributes:
-        mocks: The mock checks, as (name, body, github_api).
+        mocks: The mock checks, as (name, body, github_api, readme).
         argv: The runner's arguments.
         ci: Whether the run is in CI.
         verdicts: The expected words per check.
         status: The expected exit status.
     """
 
-    mocks: list[tuple[str, str, bool]]
+    mocks: list[tuple[str, str, bool, bool]]
     argv: list[str]
     ci: bool
     verdicts: dict[str, str]
@@ -177,7 +177,7 @@ class TestRunner:
     VERDICT_ROWS = [
         pytest.param(
             Row(
-                [("pass_a", PASS, False), ("pass_b", NOTHING_TO_JUDGE, False)],
+                [("pass_a", PASS, False, True), ("pass_b", NOTHING_TO_JUDGE, False, True)],
                 [],
                 False,
                 {"pass_a": "passed", "pass_b": "nothing to judge"},
@@ -186,12 +186,12 @@ class TestRunner:
             id="row-2-pass-and-nothing-to-judge-exit-0",
         ),
         pytest.param(
-            Row([("quiet", RETURN_NONE, False)], [], False, {"quiet": "not judged (exit 0)"}, 1),
+            Row([("quiet", RETURN_NONE, False, True)], [], False, {"quiet": "not judged (exit 0)"}, 1),
             id="row-3-returns-none",
         ),
         pytest.param(
             Row(
-                [("pass_a", PASS, False), ("raises", RAISE, False)],
+                [("pass_a", PASS, False, True), ("raises", RAISE, False, True)],
                 [],
                 False,
                 {"pass_a": "passed", "raises": "not judged (exit 1)"},
@@ -200,20 +200,20 @@ class TestRunner:
             id="row-4-raises-beside-a-pass",
         ),
         pytest.param(
-            Row([("killed", KILL, False)], [], False, {"killed": "not judged (signal SIGKILL)"}, 1),
+            Row([("killed", KILL, False, True)], [], False, {"killed": "not judged (signal SIGKILL)"}, 1),
             id="row-5-kills-itself",
         ),
         pytest.param(
-            Row([("nine", EXIT_9, False)], [], False, {"nine": "not judged (exit 9)"}, 1),
+            Row([("nine", EXIT_9, False, True)], [], False, {"nine": "not judged (exit 9)"}, 1),
             id="row-6-exits-9",
         ),
         pytest.param(
-            Row([("fourteen", EXIT_14, False)], [], False, {"fourteen": "not judged (exit 14)"}, 1),
+            Row([("fourteen", EXIT_14, False, True)], [], False, {"fourteen": "not judged (exit 14)"}, 1),
             id="row-7-exits-14",
         ),
         pytest.param(
             Row(
-                [("api", PASS, True), ("pass_a", PASS, False)],
+                [("api", PASS, True, True), ("pass_a", PASS, False, True)],
                 [],
                 False,
                 {"api": "not run (CI only)", "pass_a": "passed"},
@@ -222,12 +222,12 @@ class TestRunner:
             id="row-8-api-check-outside-ci",
         ),
         pytest.param(
-            Row([("api", PASS, True)], [], True, {"api": "passed"}, 0),
+            Row([("api", PASS, True, True)], [], True, {"api": "passed"}, 0),
             id="row-9-api-check-in-ci",
         ),
         pytest.param(
             Row(
-                [("pass_a", PASS, False), ("pass_b", PASS, False)],
+                [("pass_a", PASS, False, True), ("pass_b", PASS, False, True)],
                 ["pass_a"],
                 False,
                 {"pass_a": "passed"},
@@ -236,19 +236,39 @@ class TestRunner:
             id="row-10-named-check-only",
         ),
         pytest.param(
-            Row([("pass_a", PASS, False)], ["pass_a", "pass_a"], False, {"pass_a": "passed"}, 0),
+            Row([("pass_a", PASS, False, True)], ["pass_a", "pass_a"], False, {"pass_a": "passed"}, 0),
             id="row-11-name-repeated-runs-once",
         ),
         pytest.param(
-            Row([("api", PASS, True)], ["api"], False, {"api": "not judged (CI only)"}, 1),
+            Row([("api", PASS, True, True)], ["api"], False, {"api": "not judged (CI only)"}, 1),
             id="row-14-api-check-named-outside-ci",
+        ),
+        pytest.param(
+            Row(
+                [("pass_a", PASS, False, True), ("broken", PASS, False, False)],
+                [],
+                False,
+                {"broken": "not judged (no README.md)", "pass_a": "passed"},
+                1,
+            ),
+            id="row-18-reported-entry-is-shown-and-fails-the-run",
+        ),
+        pytest.param(
+            Row(
+                [("pass_a", PASS, False, True), ("broken", PASS, False, False)],
+                ["broken"],
+                False,
+                {"broken": "not judged (no README.md)"},
+                1,
+            ),
+            id="row-19-reported-entry-named-is-selected",
         ),
     ]
 
     @pytest.mark.parametrize("row", VERDICT_ROWS)
     def test_verdicts_and_selection(self, row: Row) -> None:
-        for name, body, github_api in row.mocks:
-            self.add_check(name, body, github_api=github_api or None)
+        for name, body, github_api, readme in row.mocks:
+            self.add_check(name, body, github_api=github_api or None, readme=readme)
 
         result = self.run(*row.argv, **(self.ci if row.ci else {}))
 
