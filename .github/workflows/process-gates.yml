@@ -1,8 +1,8 @@
 name: process-gates
 
 # Satisfies the `process-gates` ruleset's required-status-check contexts: each job is top-level and
-# named for its context, so GitHub reports it bare rather than nested inside `ci`'s reusable-workflow
-# calls. The job names here are the list; the ruleset is read with
+# named for its context, so GitHub reports it bare rather than nested inside a caller's
+# reusable-workflow call. The job names here are the list; the ruleset is read with
 # `gh api repos/WisewareOrg/wise-ci/rules/branches/main`. No `edited`: pr_title reads the pull
 # request's current title from the API on `pull_request`, so a title fix needs a re-run. Each job runs
 # one check through the entry (wise_ci/<check>/README.md).
