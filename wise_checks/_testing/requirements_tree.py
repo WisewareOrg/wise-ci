@@ -28,7 +28,11 @@ _ATTRIBUTES = {
     "reviewed": ["rationale", "verification-method", "verification-justification"],
 }
 _TST_EXTENSIONS = {"item_sha_required": True, "item_validator": ".req_sha_item_validator.py"}
-_SHIM = "from wise_checks.reqs.req_sha_item_validator import item_validator\n"
+_SHIM = (
+    '"""The item validator Doorstop loads."""\n\n'
+    "from wise_checks.reqs.req_sha_item_validator import item_validator\n\n"
+    '__all__ = ["item_validator"]\n'
+)
 
 
 def add_document(repo: FixtureRepo, relpath: str, prefix: str, *, parent: str | None = None) -> Path:
