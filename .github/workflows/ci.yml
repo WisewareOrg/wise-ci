@@ -40,24 +40,6 @@ jobs:
       actions: read # init reads workflow run metadata
     uses: ./.github/workflows/codeql.yml
 
-  check-branch:
-    name: check-branch
-    permissions:
-      contents: read
-    uses: ./.github/workflows/check-branch.yml
-
-  repo-floor:
-    name: repo-floor
-    permissions:
-      contents: read
-    uses: ./.github/workflows/repo-floor.yml
-
-  pr-title:
-    name: pr-title
-    permissions:
-      contents: read
-    uses: ./.github/workflows/pr-title.yml
-
   # Both run the repository's pytest through a named recipe, outside the entry: a gate cannot be
   # the only judge of itself. Each is required under its own name.
   test-plain:
@@ -104,7 +86,7 @@ jobs:
 
   ci:
     name: ci
-    needs: [checks, codeql, check-branch, repo-floor, pr-title, test-plain, test]
+    needs: [checks, codeql, test-plain, test]
     if: always()
     runs-on: ubuntu-latest
     permissions:

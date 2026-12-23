@@ -2,10 +2,10 @@ name: process-gates
 
 # Satisfies the `process-gates` ruleset's required-status-check contexts: each job is top-level and
 # named for its context, so GitHub reports it bare rather than nested inside `ci`'s reusable-workflow
-# calls (repo-floor/README.md § What this does not catch). The job names here are the list; the
-# ruleset is read with `gh api repos/WisewareOrg/wise-ci/rules/branches/main`. No `edited`: pr-title
-# reads the pull request's current title from the API on `pull_request`, so a title fix needs a re-run
-# (pr-title/README.md § Consuming pr-title).
+# calls. The job names here are the list; the ruleset is read with
+# `gh api repos/WisewareOrg/wise-ci/rules/branches/main`. No `edited`: pr_title reads the pull
+# request's current title from the API on `pull_request`, so a title fix needs a re-run. Each job runs
+# one check through the entry (wise_ci/<check>/README.md).
 on:
   pull_request:
 
@@ -28,7 +28,14 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: ./check-branch
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+
+      - name: branch
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: uv run --locked wise-ci branch
 
   pr-title:
     name: pr-title
@@ -41,7 +48,14 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: ./pr-title
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+
+      - name: pr_title
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: uv run --locked wise-ci pr_title
 
   repo-floor:
     name: repo-floor
@@ -53,4 +67,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: ./repo-floor
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+
+      - name: repo_floor
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: uv run --locked wise-ci repo_floor

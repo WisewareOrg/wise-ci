@@ -30,10 +30,6 @@ python-preference = "only-system"
 [tool.uv.build-backend]
 module-root = ""
 
-# The check directories still to move; each leaves this list when it moves.
-[tool.uv.workspace]
-members = ["check-*"]
-
 [dependency-groups]
 test = [
   "pytest",
