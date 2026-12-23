@@ -12,15 +12,16 @@ from pathlib import Path
 
 import pytest
 
-from wise_ci import _testing
+from wise_ci import _runner, _testing
+from wise_ci._runner import Verdict
 from wise_ci._testing.repo import FixtureRepo, Untracked
 from wise_ci.arch import fixtures
 
 CHECK = "arch"
-PASSED = "passed"
-FAILED = "failed"
-NOTHING_TO_JUDGE = "nothing to judge"
-NOT_JUDGED = "not judged (exit 1)"
+PASSED = _runner.words(Verdict.PASSED)
+FAILED = _runner.words(Verdict.FAILED)
+NOTHING_TO_JUDGE = _runner.words(Verdict.NOTHING_TO_JUDGE)
+NOT_JUDGED = _runner.words(1)
 
 STDOUT = "stdout"
 STDERR = "stderr"

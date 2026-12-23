@@ -124,11 +124,7 @@ class TestNpm:
 
         installed = _npm.install(d)
 
-        wheel_bin = str(importlib.resources.files("nodejs_wheel") / "bin")
         assert installed.is_dir(), f"install returned {installed}, which is not a directory"
-        assert _npm.child_env()["PATH"].split(os.pathsep)[0] == wheel_bin, (
-            "the child's PATH does not lead with the wheel"
-        )
 
     def test_a_cache_hit_runs_nothing(self) -> None:
         """A second install of the same lock runs no child."""
@@ -172,19 +168,22 @@ class TestNpm:
         assert environments == [_npm.child_env()], f"the child saw {environments}, expected exactly child_env()"
 
     @pytest.mark.parametrize(
-        ("path", "home"),
+        ("path", "home", "expected"),
         [
-            pytest.param("/usr/bin", "/home/u", id="path-and-home-set"),
-            pytest.param("/usr/bin", None, id="home-unset"),
-            pytest.param(None, "/home/u", id="path-unset"),
+            pytest.param("/usr/bin", "/home/u", {"PATH": "{bin}:/usr/bin", "HOME": "/home/u"}, id="path-and-home-set"),
+            pytest.param("/usr/bin", None, {"PATH": "{bin}:/usr/bin"}, id="home-unset"),
+            pytest.param(None, "/home/u", {"PATH": "{bin}", "HOME": "/home/u"}, id="path-unset"),
         ],
     )
-    def test_child_env_holds_the_wheels_bin_and_only_what_is_set(self, path: str | None, home: str | None) -> None:
+    def test_child_env_holds_the_wheels_bin_and_only_what_is_set(
+        self, path: str | None, home: str | None, expected: dict[str, str]
+    ) -> None:
         """The child environment holds the wheel's bin directory first and only the variables that are set.
 
         Args:
             path: The caller's `PATH`, none when unset.
             home: The caller's `HOME`, none when unset.
+            expected: The child's environment, with `{bin}` standing for the wheel's bin directory.
         """
         for name, value in (("PATH", path), ("HOME", home)):
             if value is None:
@@ -192,9 +191,7 @@ class TestNpm:
             else:
                 self.monkeypatch.setenv(name, value)
         wheel_bin = str(importlib.resources.files("nodejs_wheel") / "bin")
-        expected = {"PATH": wheel_bin if path is None else f"{wheel_bin}{os.pathsep}{path}"}
-        if home is not None:
-            expected["HOME"] = home
+        expected = {name: value.format(bin=wheel_bin) for name, value in expected.items()}
 
         environment = _npm.child_env()
 

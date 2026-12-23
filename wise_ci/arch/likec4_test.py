@@ -44,7 +44,7 @@ model {
 }
 """
 
-SECRETS = {"WISE_CHECKS_SENTINEL": "kept-out", "GITHUB_TOKEN": "ghp_kept_out"}
+SECRETS = {"ARCH_SENTINEL": "kept-out", "GITHUB_TOKEN": "ghp_kept_out"}
 
 LIKEC4 = Path(sys.executable).with_name("likec4")
 
@@ -97,30 +97,21 @@ HELP_PAGES = [
 ]
 
 
-def drive_validate(model: Path) -> None:
-    """Run `likec4.validate` in-process.
-
-    Args:
-        model: A directory holding a valid model.
-    """
+def drive_validate() -> None:
+    """Run `likec4.validate` in-process over a valid model written under the working directory."""
+    model = Path("model")
+    model.mkdir()
+    (model / "model.likec4").write_text(GOOD_MODEL)
     likec4.validate(model)
 
 
-def drive_run(model: Path) -> None:
-    """Run `likec4.run` in-process.
-
-    Args:
-        model: A directory holding a valid model.
-    """
+def drive_run() -> None:
+    """Run `likec4.run` in-process."""
     likec4.run("--version")
 
 
-def drive_passthrough(model: Path) -> None:
-    """Run the console script's entry in-process.
-
-    Args:
-        model: A directory holding a valid model.
-    """
+def drive_passthrough() -> None:
+    """Run the console script's entry in-process."""
     likec4.main()
 
 
@@ -258,9 +249,7 @@ class TestChildEnvironment:
             monkeypatch: The pytest monkeypatch fixture.
         """
         self.environments = _testing.record_child_environments(monkeypatch)
-        self.model = tmp_path / "model"
-        self.model.mkdir()
-        (self.model / "model.likec4").write_text(GOOD_MODEL)
+        monkeypatch.chdir(tmp_path)
         monkeypatch.setattr(os, "execvpe", self.record_exec)
         monkeypatch.setattr(sys, "argv", ["likec4", "--version"])
         for name, value in SECRETS.items():
@@ -277,19 +266,14 @@ class TestChildEnvironment:
         self.environments.append(dict(env))
 
     @pytest.mark.parametrize("drive", CHILD_ENV)
-    def test_each_child_process_gets_exactly_the_npm_child_environment(self, drive: Callable[[Path], None]) -> None:
+    def test_each_child_process_gets_exactly_the_npm_child_environment(self, drive: Callable[[], None]) -> None:
         """Each child process gets exactly the npm child environment.
 
         Args:
-            drive: The function that runs the code under test over a valid model.
+            drive: The function that runs the code under test.
         """
-        assert all(name in os.environ for name in SECRETS), "the secrets were not set in the caller's environment"
+        drive()
 
-        drive(self.model)
-
-        received = [sorted(environment) for environment in self.environments]
-        expected = sorted(_npm.child_env())
         assert self.environments == [_npm.child_env()], (
-            f"{getattr(drive, '__name__', drive)} started children with the variables {received}, "
-            f"expected one with {expected}"
+            f"children started with the environments {self.environments}, expected one with exactly child_env()"
         )

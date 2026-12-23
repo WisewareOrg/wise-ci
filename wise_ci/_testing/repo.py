@@ -212,6 +212,7 @@ class FixtureRepo:
         copied.root = base / "repo"
         copied._origin = base / "origin.git"
         copied._writers = dict(self._writers)
+        copied.env = dict(self.env)
         copied._builder = None
         shutil.copytree(self.root, copied.root, symlinks=True)
         if self._origin.exists():

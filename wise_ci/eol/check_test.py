@@ -34,15 +34,51 @@ class Seed(NamedTuple):
     stdout: str = ""
 
 
-class TestEol:
-    """`eol` launched over the valid repository, plus one seed per case.
+TRACKED_CRLF = [
+    pytest.param(Seed({"file.txt": CRLF}), ("file.txt",), id="crlf-tracked-txt"),
+    pytest.param(Seed({"file.md": CRLF}), ("file.md",), id="crlf-tracked-md"),
+    pytest.param(Seed({"uniform.txt": "line one\r\nline two\r\nline three\r\n"}), ("uniform.txt",), id="crlf-uniform"),
+    pytest.param(Seed({"subdir/nested/file.txt": CRLF}), ("subdir/nested/file.txt",), id="crlf-tracked-nested"),
+    pytest.param(
+        Seed({"secret.txt": CRLF}, attributes="secret.txt -text\n"),
+        ("secret.txt",),
+        id="bare-text-attribute-does-not-open-the-gap",
+    ),
+    pytest.param(
+        Seed({"first.txt": "a\r\n", "second.txt": "b\r\n"}), ("first.txt", "second.txt"), id="multiple-tracked"
+    ),
+]
 
-    Attributes:
-        TRACKED_CRLF: The tracked trees a CRLF line end fails.
-        UNTRACKED: The untracked files `eol` judges.
-        PASSING: The tracked trees that pass.
-        ANNOTATION: The runs that toggle the annotation with `GITHUB_ACTIONS`.
-    """
+
+UNTRACKED = [
+    pytest.param(Seed({}, loose={"bad.txt": CRLF}), id="untracked-crlf"),
+    pytest.param(Seed({}, loose={"clean.txt": LF}), id="untracked-all-lf"),
+    pytest.param(
+        Seed({"tracked.txt": CRLF}, loose={"loose.txt": "other\n"}, stdout="tracked.txt\n"),
+        id="untracked-beside-tracked-crlf",
+    ),
+]
+
+
+PASSING = [
+    pytest.param(Seed({"image.bin": "\x00\x01\x02line\r\n\x03"}), id="binary-file-with-cr"),
+    pytest.param(Seed({"clean.txt": LF}), id="untracked-lf-once-tracked"),
+    pytest.param(Seed({"midline.txt": "line\rmore text\n"}), id="cr-mid-line"),
+    pytest.param(Seed({"secret.txt": CRLF}, attributes="secret.txt binary\n"), id="binary-attribute-gap"),
+    pytest.param(Seed({}), id="all-lf-tree"),
+    pytest.param(Seed({fixtures.VALID_FILE: None}), id="empty-tracked-tree"),
+    pytest.param(Seed({".gitignore": "build/\n"}, loose={"build/output.txt": CRLF}), id="untracked-but-gitignored"),
+]
+
+
+ANNOTATION = [
+    pytest.param({"GITHUB_ACTIONS": "true"}, True, id="github-actions-set"),
+    pytest.param({}, False, id="github-actions-unset"),
+]
+
+
+class TestEol:
+    """`eol` launched over the valid repository, plus one seed per case."""
 
     @pytest.fixture(autouse=True)
     def setup(self, tmp_path: Path) -> None:
@@ -86,23 +122,6 @@ class TestEol:
         )
         return done.stdout
 
-    TRACKED_CRLF = [
-        pytest.param(Seed({"file.txt": CRLF}), ("file.txt",), id="crlf-tracked-txt"),
-        pytest.param(Seed({"file.md": CRLF}), ("file.md",), id="crlf-tracked-md"),
-        pytest.param(
-            Seed({"uniform.txt": "line one\r\nline two\r\nline three\r\n"}), ("uniform.txt",), id="crlf-uniform"
-        ),
-        pytest.param(Seed({"subdir/nested/file.txt": CRLF}), ("subdir/nested/file.txt",), id="crlf-tracked-nested"),
-        pytest.param(
-            Seed({"secret.txt": CRLF}, attributes="secret.txt -text\n"),
-            ("secret.txt",),
-            id="bare-text-attribute-does-not-open-the-gap",
-        ),
-        pytest.param(
-            Seed({"first.txt": "a\r\n", "second.txt": "b\r\n"}), ("first.txt", "second.txt"), id="multiple-tracked"
-        ),
-    ]
-
     @pytest.mark.parametrize(("seed", "named"), TRACKED_CRLF)
     def test_tracked_crlf_fails(self, seed: Seed, named: tuple[str, ...]) -> None:
         """A tracked file with CRLF fails, naming every such file.
@@ -120,15 +139,6 @@ class TestEol:
             assert path in run.output, f"standard output {run.output!r} does not name {path}"
         assert CRLF_PLAIN in run.stderr, f"standard error {run.stderr!r} lacks the CRLF finding"
         assert CLEAN_MSG not in run.output, "the clean message was printed beside a finding"
-
-    UNTRACKED = [
-        pytest.param(Seed({}, loose={"bad.txt": CRLF}), id="untracked-crlf"),
-        pytest.param(Seed({}, loose={"clean.txt": LF}), id="untracked-all-lf"),
-        pytest.param(
-            Seed({"tracked.txt": CRLF}, loose={"loose.txt": "other\n"}, stdout="tracked.txt\n"),
-            id="untracked-beside-tracked-crlf",
-        ),
-    ]
 
     @pytest.mark.parametrize("seed", UNTRACKED)
     def test_untracked_file_fails(self, seed: Seed) -> None:
@@ -150,16 +160,6 @@ class TestEol:
             assert path in run.stderr, f"standard error {run.stderr!r} does not list {path}"
         assert run.output == seed.stdout, f"standard output was {run.output!r}, expected {seed.stdout!r}"
         assert CLEAN_MSG not in run.output, "the clean message was printed beside a finding"
-
-    PASSING = [
-        pytest.param(Seed({"image.bin": "\x00\x01\x02line\r\n\x03"}), id="binary-file-with-cr"),
-        pytest.param(Seed({"clean.txt": LF}), id="untracked-lf-once-tracked"),
-        pytest.param(Seed({"midline.txt": "line\rmore text\n"}), id="cr-mid-line"),
-        pytest.param(Seed({"secret.txt": CRLF}, attributes="secret.txt binary\n"), id="binary-attribute-gap"),
-        pytest.param(Seed({}), id="all-lf-tree"),
-        pytest.param(Seed({fixtures.VALID_FILE: None}), id="empty-tracked-tree"),
-        pytest.param(Seed({".gitignore": "build/\n"}, loose={"build/output.txt": CRLF}), id="untracked-but-gitignored"),
-    ]
 
     @pytest.mark.parametrize("seed", PASSING)
     def test_tracked_tree_passes(self, seed: Seed) -> None:
@@ -203,43 +203,27 @@ class TestEol:
         assert UNTRACKED_MSG not in run.stderr, "the untracked message was printed for a git grep failure"
         assert CLEAN_MSG not in run.output, "the clean message was printed for a git grep failure"
 
-    ANNOTATION = [
-        pytest.param(
-            {"GITHUB_ACTIONS": "true"},
-            (CRLF_ANNOTATED, "output"),
-            (CRLF_PLAIN, "stderr"),
-            id="github-actions-set",
-        ),
-        pytest.param({}, (CRLF_PLAIN, "stderr"), (CRLF_ANNOTATED, "output"), id="github-actions-unset"),
-    ]
-
-    @pytest.mark.parametrize(("env", "must_be_in", "must_be_absent_from"), ANNOTATION)
-    def test_github_actions_toggles_the_annotation(
-        self, env: dict[str, str], must_be_in: tuple[str, str], must_be_absent_from: tuple[str, str]
-    ) -> None:
+    @pytest.mark.parametrize(("env", "annotated"), ANNOTATION)
+    def test_github_actions_toggles_the_annotation(self, env: dict[str, str], annotated: bool) -> None:
         """`GITHUB_ACTIONS` moves the finding from standard error to an annotation on standard output.
 
         Args:
             env: The variables set for the launch.
-            must_be_in: The stream and text that must be present.
-            must_be_absent_from: The stream and text that must be absent.
+            annotated: Whether the finding is an annotation on standard output, and not a line on standard error.
         """
         self.commit_seed(Seed({"file.txt": CRLF}))
 
         run = self.repo.launch("eol", **env)
 
         assert run.verdict == "failed", f"verdict was {run.verdict!r}, expected 'failed'"
-        present, stream = must_be_in
-        assert present in getattr(run, stream), f"{stream} {getattr(run, stream)!r} lacks {present!r}"
-        absent, stream = must_be_absent_from
-        assert absent not in getattr(run, stream), f"{stream} {getattr(run, stream)!r} holds {absent!r}"
+        assert (CRLF_ANNOTATED in run.output) == annotated, f"standard output {run.output!r}, annotated {annotated}"
+        assert (CRLF_PLAIN in run.stderr) == (not annotated), f"standard error {run.stderr!r}, annotated {annotated}"
 
     def test_forced_crlf_blob_survives_a_fresh_checkout(self) -> None:
         """A CRLF blob forced past add-time normalisation is found in a fresh checkout."""
-        payload = CRLF
         # `* text=auto eol=lf` is what a forced blob bypasses: a plain `git add` would normalise the file.
         self.commit_seed(Seed({}, attributes="* text=auto eol=lf\n"))
-        self.repo.write("forced.txt", payload, tracked=False)
+        self.repo.write("forced.txt", CRLF, tracked=False)
         blob = self.repo.run("git", "hash-object", "-w", "--no-filters", "forced.txt").strip()
         (self.repo.root / "forced.txt").unlink()
         self.repo.run("git", "update-index", "--add", "--cacheinfo", f"100644,{blob},forced.txt")
@@ -248,7 +232,7 @@ class TestEol:
         fresh.run("git", "fetch", "-q", str(self.repo.root), "main")
         fresh.run("git", "checkout", "-q", "-f", "FETCH_HEAD")
         checked_out = (fresh.root / "forced.txt").read_bytes()
-        assert checked_out == payload.encode(), f"the fresh checkout holds {checked_out!r}, expected the forced CRLF"
+        assert checked_out == CRLF.encode(), f"the fresh checkout holds {checked_out!r}, expected the forced CRLF"
 
         run = fresh.launch("eol")
 

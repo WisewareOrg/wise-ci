@@ -18,9 +18,12 @@ from typing import NamedTuple, cast
 
 import pytest
 
-from wise_ci._testing.repo import FixtureRepo, Link, Untracked
+from wise_ci._testing.repo import FixtureRepo
 from wise_ci.arch import check_arch_model, fixtures, likec4
 from wise_ci.arch.fixtures import ARTIFACT, DOCUMENT, GENERATED, Outcome
+
+STDOUT = "stdout"
+STDERR = "stderr"
 
 SYMLINK_OUT = object()
 DIRECTORY = object()
@@ -168,17 +171,17 @@ SPLICE_PASSES = [
 
 
 class TestSplice:
-    """Each case builds its own document and artifacts in a fixture repository under a tmp root."""
+    """Each case builds its own document and artifacts under a temporary root."""
 
     @pytest.fixture(autouse=True)
     def setup(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-        """Root a fixture repository at the test's temporary directory.
+        """Root the case at its temporary directory.
 
         Args:
             tmp_path: A fresh temporary directory.
             capsys: The pytest fixture capturing stdout and stderr.
         """
-        self.repo = FixtureRepo(tmp_path / "repo")
+        self.root = tmp_path
         self.capsys = capsys
 
     def arrange(self, document: str | None, artifacts: dict[str, object]) -> None:
@@ -190,15 +193,18 @@ class TestSplice:
                 and DIRECTORY mark a symlink and a directory.
         """
         if document is not None:
-            self.repo.write(DOCUMENT, document, tracked=False)
+            (self.root / DOCUMENT).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / DOCUMENT).write_text(document)
         for name, body in artifacts.items():
-            path = f"docs/architecture/{name}"
+            path = self.root / "docs/architecture" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
             if body is SYMLINK_OUT:
-                self.repo.seed({"outside.mmd": Untracked("graph TB\n"), path: Link(self.repo.root / "outside.mmd")})
+                (self.root / "outside.mmd").write_text("graph TB\n")
+                path.symlink_to(self.root / "outside.mmd")
             elif body is DIRECTORY:
-                (self.repo.root / path).mkdir(parents=True, exist_ok=True)
+                path.mkdir(exist_ok=True)
             else:
-                self.repo.write(path, cast(str, body), tracked=False)
+                path.write_text(cast(str, body))
 
     def splice(self) -> Outcome:
         """Run `splice` and capture what it printed.
@@ -206,7 +212,7 @@ class TestSplice:
         Returns:
             The code and captured output.
         """
-        code = check_arch_model.splice(self.repo.root)
+        code = check_arch_model.splice(self.root)
         captured = self.capsys.readouterr()
         return Outcome(code, captured.out, captured.err)
 
@@ -230,7 +236,7 @@ class TestSplice:
         assert result.err == f"arch: {message}\n", f"stderr {result.err!r}, expected exactly the line for: {message}"
         assert result.out == "", f"stdout {result.out!r}, expected nothing on a failure"
         if document is not None:
-            assert (self.repo.root / DOCUMENT).read_text() == document, "a failing splice wrote the document"
+            assert (self.root / DOCUMENT).read_text() == document, "a failing splice wrote the document"
 
     @pytest.mark.parametrize(("document", "artifacts", "expected", "count"), SPLICE_PASSES)
     def test_a_well_formed_document_is_rewritten_from_its_artifacts(
@@ -249,7 +255,7 @@ class TestSplice:
         result = self.splice()
 
         assert result.code == 0, f"splice returned {result.code}; stderr {result.err!r}"
-        assert (self.repo.root / DOCUMENT).read_text() == expected, "the document is not the expected rewrite"
+        assert (self.root / DOCUMENT).read_text() == expected, "the document is not the expected rewrite"
         assert result.out == f"arch: Spliced {count} generated diagram(s) into docs/ARCHITECTURE.md.\n", (
             f"stdout {result.out!r}"
         )
@@ -258,7 +264,7 @@ class TestSplice:
         """A13: an already-spliced document is not rewritten."""
         self.arrange(region(A), {A: "graph TB\n  A\n"})
         self.splice()
-        document = self.repo.root / DOCUMENT
+        document = self.root / DOCUMENT
         os.utime(document, ns=(1, 1))
         spliced = document.read_bytes()
 
@@ -329,31 +335,31 @@ MODEL_STAGE_PASSES = [
 MODEL_STAGE_FAILURES = [
     pytest.param(
         seeded("orphan"),
-        "out",
+        STDOUT,
         f"diff --git a/{GENERATED}/stale.mmd b/{GENERATED}/stale.mmd",
         id="A14 orphan artifact",
     ),
     pytest.param(
         seeded("uncommitted-artifact"),
-        "out",
+        STDOUT,
         f"diff --git a/{ARTIFACT} b/{ARTIFACT}",
         id="A15 artifact never committed",
     ),
     pytest.param(
         seeded("stale-artifact"),
-        "out",
+        STDOUT,
         f"diff --git a/{ARTIFACT} b/{ARTIFACT}",
         id="A16 hand-edited artifact",
     ),
     pytest.param(
         seeded("stale-doc"),
-        "out",
+        STDOUT,
         f"diff --git a/{DOCUMENT} b/{DOCUMENT}",
         id="P03 hand edit inside the document's region",
     ),
     pytest.param(
         remove_the_markers,
-        "err",
+        STDERR,
         "arch: no arch-export markers found in docs/ARCHITECTURE.md\n",
         id="P04 document without markers",
     ),
@@ -415,7 +421,7 @@ class TestModelStage:
 
         Args:
             prepare: Puts the repository into the state under test.
-            stream: Which stream carries the marker, `out` or `err`.
+            stream: Which stream carries the marker, `stdout` or `stderr`.
             marker: The text the stream must contain.
         """
         prepare(self.repo)
@@ -423,7 +429,7 @@ class TestModelStage:
         code = check_arch_model.main(self.repo.root)
 
         captured = self.capfd.readouterr()
-        text = captured.out if stream == "out" else captured.err
+        text = {STDOUT: captured.out, STDERR: captured.err}[stream]
         assert code == 1, f"the stage returned {code}, expected 1"
         assert marker in text, f"{stream} lacks {marker!r}: {text!r}"
 

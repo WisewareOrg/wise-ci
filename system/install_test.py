@@ -44,6 +44,8 @@ def constraints() -> list[str]:
 def shipped(files: list[str]) -> set[str]:
     """Drop what the wheel must not carry from tracked paths.
 
+    Restates the `wheel-exclude` rules on purpose: an independent oracle, so an edit to them shows as a difference.
+
     Args:
         files: Paths relative to the repository root, under `wise_ci/`.
 
@@ -84,7 +86,6 @@ def test_the_installed_wheel_runs_the_composed_fixture_and_ships_what_is_tracked
     assert synced.returncode == 0, f"syncing the install project exited {synced.returncode}: {synced.stderr}"
 
     ran = uv("run", "--locked", "--project", str(install), "wise-ci", cwd=repo.root)
-    assert ran.returncode == 0, f"wise-ci exited {ran.returncode} on the composed fixture:\n{ran.stdout}\n{ran.stderr}"
 
     package = next((install / ".venv" / "lib").glob("python*/site-packages")) / "wise_ci"
     installed = {str(path.relative_to(package.parent)) for path in package.rglob("*") if path.is_file()}
@@ -93,6 +94,7 @@ def test_the_installed_wheel_runs_the_composed_fixture_and_ships_what_is_tracked
         ["git", "ls-files", "wise_ci"], cwd=ROOT, env=env(), capture_output=True, text=True, check=True
     ).stdout.split()
     expected = shipped(tracked)
+    assert ran.returncode == 0, f"wise-ci exited {ran.returncode} on the composed fixture:\n{ran.stdout}\n{ran.stderr}"
     assert installed == expected, (
         f"tracked and not installed: {sorted(expected - installed)}; installed and not tracked: "
         f"{sorted(installed - expected)}"

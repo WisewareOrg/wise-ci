@@ -25,7 +25,6 @@ file's own text never reads as a citation when the check judges wise-ci's own tr
 """
 
 import re
-from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -46,6 +45,7 @@ from wise_ci.adrs.fixtures import (
     valid_index,
 )
 
+# The stage names the check prints, in order; a renamed or reordered stage must change this tuple to match.
 STAGES = ("check_adr_index", "check_adr_revs", "check_adr_release")
 
 INDEX_FAILED = "adrs: the decisions directory and its index disagree"
@@ -259,20 +259,16 @@ class Fixture:
     """A committed valid repository with a real `origin`, and the seed it takes."""
 
     @pytest.fixture(autouse=True)
-    def setup(self, tmp_path: Path) -> Iterator[None]:
+    def setup(self, tmp_path: Path) -> None:
         """Build the valid repository and commit it, so `origin` holds it as the default branch.
 
         Args:
             tmp_path: The case's temporary directory.
-
-        Yields:
-            None: Nothing; the case runs inside.
         """
         self.tmp_path = tmp_path
         self.repo = FixtureRepo(tmp_path / "repo")
         build_valid(self.repo)
         self.repo.commit()
-        yield
 
     def default_branch_carries(self, files: Files) -> None:
         """Make `origin`'s default branch the valid repository with `files` overlaid, and leave the working tree valid.
@@ -1238,7 +1234,8 @@ class TestRun(Fixture):
         )
         assert "no-such.git" in run.stderr, f"the unreachable URL must be named in stderr; stderr:\n{run.stderr}"
 
-    def assert_failed_closed_before_the_release_verdict(self, run: Run) -> None:
+    @staticmethod
+    def assert_failed_closed_before_the_release_verdict(run: Run) -> None:
         """Assert a run that cannot read the default branch crashed after the revs stage and passed nothing unread.
 
         Args:

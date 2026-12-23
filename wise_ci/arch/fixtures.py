@@ -68,6 +68,8 @@ def build_valid(repo: FixtureRepo) -> None:
     repo.write(DOCUMENT, ARCHITECTURE)
     requirements_tree.build(repo)
     check_arch_model.main(repo.root)
+    assert (repo.root / ARTIFACT).is_file(), "the model stage wrote no generated artifact"
+    assert "```mermaid" in (repo.root / DOCUMENT).read_text(), "the model stage left the document's region empty"
     repo.track("docs/architecture")
     repo.track(DOCUMENT)
 

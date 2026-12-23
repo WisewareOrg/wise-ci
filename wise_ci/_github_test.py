@@ -203,7 +203,7 @@ class TestGithub:
 
         printed = self.capsys.readouterr()
         assert stop.value.code == Verdict.NOT_JUDGED, f"exit code was {stop.value.code}"
-        assert message in printed.out + printed.err, f"printed {printed}, expected {message!r}"
+        assert message in printed.err, f"standard error was {printed.err!r}, expected {message!r}"
 
     @pytest.mark.parametrize(
         ("token", "authorization"),
@@ -296,17 +296,24 @@ class TestGithub:
 
         assert _github.pull_request() is None, "a push payload gave a pull request"
 
-    @pytest.mark.parametrize("event", ["unset", "missing-file", "not-json"])
-    def test_an_unreadable_event_exits_not_judged(self, event: str) -> None:
+    @pytest.mark.parametrize(
+        "arrange",
+        [
+            pytest.param(lambda _directory, _patcher: None, id="unset"),
+            pytest.param(
+                lambda directory, patcher: patcher.setenv("GITHUB_EVENT_PATH", str(directory / "no-such-event.json")),
+                id="missing-file",
+            ),
+            pytest.param(lambda directory, patcher: write_event(directory, patcher, "not json"), id="not-json"),
+        ],
+    )
+    def test_an_unreadable_event_exits_not_judged(self, arrange: Callable[[Path, pytest.MonkeyPatch], object]) -> None:
         """An event that is unset, missing or not JSON exits not judged.
 
         Args:
-            event: How the event is unreadable.
+            arrange: Makes the event unreadable the case's way.
         """
-        if event == "missing-file":
-            self.monkeypatch.setenv("GITHUB_EVENT_PATH", str(self.tmp_path / "no-such-event.json"))
-        if event == "not-json":
-            write_event(self.tmp_path, self.monkeypatch, "not json")
+        arrange(self.tmp_path, self.monkeypatch)
 
         with pytest.raises(SystemExit) as stop:
             _github.pull_request()
