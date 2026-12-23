@@ -57,10 +57,8 @@ uv a job runs is the repository's pinned uv, and a repository with no mise file,
 has no `uv` in the job and the step that runs it fails. The repository adds `wise-ci`
 to its ruleset's required status checks, deletes its own CodeQL legs for the languages the matrix
 covers, and keeps one CodeQL configuration per category. Its local `check` recipe is one line,
-`uv run --locked wise-ci`. While the `process-gates` ruleset requires those job names ([`docs/CI.md`](docs/CI.md)), its `check-branch`, `pr-title` and `repo-floor` jobs run
-`uv run --locked wise-ci branch`, `pr_title` and `repo_floor` under the same job names, each with the
-read grants its check needs (`pull-requests: read` for `pr_title`). Jobs no shared check covers stay
-the repository's own. The groups and extras the checks need are selected in the repository's own
+`uv run --locked wise-ci`. The `wise-ci` job runs `branch`, `pr_title` and `repo_floor` too, so the
+repository carries no job of its own for them. Jobs no shared check covers stay the repository's own. The groups and extras the checks need are selected in the repository's own
 `[tool.uv]` and dependency groups.
 
 **The `wise-ci` job's grant is the grant of every check.** The copied job holds read permissions only
