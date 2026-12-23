@@ -14,6 +14,8 @@ from wise_checks._testing.repo import FixtureRepo
 DOORSTOP = str(Path(sys.executable).with_name("doorstop"))
 
 REQUIREMENTS = "docs/requirements"
+SYS_UID = "SYS001"
+SRS_UID = "SRS001"
 
 _SETTINGS = {"digits": 3, "itemformat": "yaml", "sep": ""}
 _ATTRIBUTES = {
@@ -130,6 +132,7 @@ def build(repo: FixtureRepo) -> None:
         verification_justification="Settled by its children.",
         rationale="Exists to give the tree a reviewable SYS item.",
     )
+    assert sys_uid == SYS_UID, f"the SYS item is {sys_uid}, not {SYS_UID}"
     srs_uid = add_reviewed_item(
         repo,
         f"{REQUIREMENTS}/srs",
@@ -142,6 +145,7 @@ def build(repo: FixtureRepo) -> None:
         rationale="Decomposed by TST001<!-- Sample verification -->, which is fine to name here.",
         parent_uid=sys_uid,
     )
+    assert srs_uid == SRS_UID, f"the SRS item is {srs_uid}, not {SRS_UID}"
     add_reviewed_item(
         repo,
         f"{REQUIREMENTS}/tst",

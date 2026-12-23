@@ -1,0 +1,220 @@
+"""Specifies `python`: five tools, each under its own header, run in order every time against the tracked files.
+
+Ruff check, ruff format, interrogate, pydoclint and ty each run, in that order, every run (ty against the
+repository's `.venv`); a `python: <name>` header precedes each tool's own output. A tool's findings make the verdict
+"failed"; ty with no `.venv` to check against is "not judged". A repository tracking no `.py` file has nothing to
+judge and runs no tool.
+
+Every case launches the check as the runner does, against the valid repository of `fixtures.build_valid` committed
+to a real git repository, with the one seed the case writes. Each seed is one file that trips its own tool; the
+valid repository carries the floor's ruff settings, so the interrogate and pydoclint seeds also trip ruff check's
+`D` rules. Each tool's section must carry that tool's own native failure marker for its own seed and no tool's
+marker otherwise, so a section can neither pass for another's failure nor report a seed it did not run. Nothing
+defective is committed to this repository.
+"""
+
+import re
+import shutil
+from pathlib import Path
+
+import pytest
+
+from wise_checks._testing import python_project
+from wise_checks._testing.repo import FixtureRepo, Run
+from wise_checks.python import fixtures
+
+TOOLS = ("ruff check", "ruff format", "interrogate", "pydoclint", "ty")
+HEADER = re.compile(r"^python: (.+)$", re.MULTILINE)
+NO_PYTHON_LINE = "python: no Python — no tracked .py files."
+NOT_JUDGED_LINE = "not judged — no .venv at ./.venv; run uv sync first"
+VENV = ".venv"
+IGNORED_GITIGNORE = f"{python_project.GITIGNORE_TEXT}ignored/\n"
+
+# Each pinned tool's own output when it fails the tool's seed, never when it passes.
+MARKERS = {
+    "ruff check": "F401",
+    "ruff format": "would be reformatted",
+    "interrogate": "FAILED",
+    "pydoclint": "DOC103",
+    "ty": "invalid-explicit-return",
+}
+
+# seed name -> (file name, text). Each trips its own tool.
+SEEDS = {
+    "ruff check": (
+        "seed_ruff_check.py",
+        '"""An unused import."""\n\nimport os\n',
+    ),
+    "ruff format": (
+        "seed_ruff_format.py",
+        '"""A string ruff format would requote."""\n\nVALUE = \'single\'\n',
+    ),
+    "interrogate": (
+        "seed_interrogate.py",
+        '"""A function with no docstring."""\n\n\ndef undocumented() -> int:\n    return 1\n',
+    ),
+    "pydoclint": (
+        "seed_pydoclint.py",
+        '''"""A docstring whose Args section names an argument the function lacks."""
+
+
+def mismatched(x: int) -> int:
+    """Return x.
+
+    Args:
+        y: Not an argument.
+
+    Returns:
+        x.
+    """
+    return x
+''',
+    ),
+    "ty": (
+        "seed_ty.py",
+        '''"""A return value of the wrong type."""
+
+
+def wrong() -> int:
+    """Return an int.
+
+    Returns:
+        Not an int.
+    """
+    return "text"
+''',
+    ),
+}
+
+
+class TestPython:
+    """`python` launched over the valid repository, plus the seeds a case writes."""
+
+    @pytest.fixture(autouse=True)
+    def setup(self, tmp_path: Path) -> None:
+        """Build and commit the valid repository.
+
+        Args:
+            tmp_path: The case's temporary directory.
+        """
+        self.repo = FixtureRepo(tmp_path / "repo")
+        fixtures.build_valid(self.repo)
+        self.repo.commit()
+
+    def sections(self, run: Run) -> dict[str, str]:
+        """Map each header's tool name to the output between it and the next header.
+
+        Args:
+            run: The launched check.
+
+        Returns:
+            The section text by tool name.
+        """
+        headers = list(HEADER.finditer(run.output))
+        return {
+            m.group(1): run.output[m.end() : headers[i + 1].start() if i + 1 < len(headers) else len(run.output)]
+            for i, m in enumerate(headers)
+        }
+
+    def test_valid_repository_passes_with_all_five_sections_in_order(self) -> None:
+        """The valid repository passes with all five sections in order and no tool failure marker."""
+        run = self.repo.launch("python")
+
+        assert run.verdict == "passed", f"verdict was {run.verdict!r}, expected 'passed'; output:\n{run.output}"
+        assert HEADER.findall(run.output) == list(TOOLS), f"headers were {HEADER.findall(run.output)!r}"
+        for tool, section in self.sections(run).items():
+            assert MARKERS[tool] not in section, f"{tool}'s section holds {MARKERS[tool]!r}: {section!r}"
+        assert "not judged" not in run.output, f"standard output {run.output!r} holds a not-judged line"
+
+    @pytest.mark.parametrize("seeded", TOOLS)
+    def test_one_seeded_defect_is_reported_by_its_own_tool_alone(self, seeded: str) -> None:
+        """One seeded defect is reported in its own tool's section and no other's marker appears, with verdict failed.
+
+        Args:
+            seeded: The tool whose seed the repository carries.
+        """
+        name, text = SEEDS[seeded]
+        self.repo.write(name, text)
+
+        run = self.repo.launch("python")
+
+        assert run.verdict == "failed", f"verdict was {run.verdict!r}, expected 'failed'; output:\n{run.output}"
+        sections = self.sections(run)
+        assert list(sections) == list(TOOLS), f"sections were {list(sections)!r}, expected every tool in order"
+        for tool in TOOLS:
+            present = MARKERS[tool] in sections[tool]
+            assert present == (tool == seeded), f"{tool}'s marker present was {present} for the {seeded} seed"
+        assert name in sections[seeded], f"{seeded}'s section does not name {name}: {sections[seeded]!r}"
+
+    def test_every_tool_runs_even_when_earlier_ones_fail(self) -> None:
+        """Every tool runs and reports its own seed even when earlier tools fail."""
+        for name, text in SEEDS.values():
+            self.repo.write(name, text)
+
+        run = self.repo.launch("python")
+
+        assert run.verdict == "failed", f"verdict was {run.verdict!r}, expected 'failed'; output:\n{run.output}"
+        sections = self.sections(run)
+        assert list(sections) == list(TOOLS), f"sections were {list(sections)!r}, expected every tool in order"
+        for tool in TOOLS:
+            assert MARKERS[tool] in sections[tool], f"{tool}'s section lacks {MARKERS[tool]!r}: {sections[tool]!r}"
+            assert SEEDS[tool][0] in sections[tool], f"{tool}'s section does not name {SEEDS[tool][0]}"
+
+    def test_without_a_venv_ty_is_not_judged_and_the_other_tools_still_run(self) -> None:
+        """Without a `.venv`, ty is not judged, the verdict is not judged, and the other tools still run."""
+        shutil.rmtree(self.repo.root / VENV)
+
+        run = self.repo.launch("python")
+
+        assert run.verdict == "not judged", f"verdict was {run.verdict!r}, expected 'not judged'"
+        sections = self.sections(run)
+        assert list(sections) == list(TOOLS), f"sections were {list(sections)!r}, expected every tool in order"
+        assert NOT_JUDGED_LINE in sections["ty"].splitlines(), f"ty's section was {sections['ty']!r}"
+        for tool in TOOLS[:-1]:
+            assert "not judged" not in sections[tool], f"{tool}'s section holds a not-judged line"
+            assert sections[tool].strip(), f"{tool}'s section is empty"
+
+    def test_a_nested_tracked_file_is_checked_by_every_tool(self) -> None:
+        """Interrogate and pydoclint cover a tracked file below the root, not only root files."""
+        self.repo.write("pkg/sub/test_undocumented.py", SEEDS["interrogate"][1])
+        self.repo.write("pkg/sub/test_mismatched.py", SEEDS["pydoclint"][1])
+
+        run = self.repo.launch("python")
+
+        assert run.verdict == "failed", f"verdict was {run.verdict!r}, expected 'failed'; output:\n{run.output}"
+        sections = self.sections(run)
+        assert "pkg/sub/test_undocumented.py" in sections["interrogate"], f"interrogate: {sections['interrogate']!r}"
+        assert "pkg/sub/test_mismatched.py" in sections["pydoclint"], f"pydoclint: {sections['pydoclint']!r}"
+
+    def test_an_ignored_python_file_is_in_no_section(self) -> None:
+        """A gitignored `.py` file with a defect for every tool is not checked by any of them."""
+        self.repo.write(python_project.GITIGNORE, IGNORED_GITIGNORE)
+        for name, text in SEEDS.values():
+            self.repo.write(f"ignored/{name}", text, tracked=False)
+            self.repo.run("git", "check-ignore", "-q", f"ignored/{name}")
+
+        run = self.repo.launch("python")
+
+        assert run.verdict == "passed", f"verdict was {run.verdict!r}, expected 'passed'; output:\n{run.output}"
+        assert "ignored/" not in run.output, f"standard output {run.output!r} names an ignored file"
+        for tool, section in self.sections(run).items():
+            assert MARKERS[tool] not in section, f"{tool}'s section holds {MARKERS[tool]!r}: {section!r}"
+
+    @pytest.mark.parametrize("venv", [True, False], ids=["with a venv", "without a venv"])
+    def test_no_tracked_python_has_nothing_to_judge_and_runs_no_tool(self, venv: bool) -> None:
+        """A repository tracking no `.py` has only the no-Python line: no tool section, no not-judged line.
+
+        Args:
+            venv: Whether the repository has a `.venv`.
+        """
+        self.repo.remove(python_project.MODULE)
+        self.repo.write(python_project.GITIGNORE, IGNORED_GITIGNORE)
+        self.repo.write("ignored/x.py", "x =", tracked=False)
+        self.repo.run("git", "check-ignore", "-q", "ignored/x.py")
+        if not venv:
+            shutil.rmtree(self.repo.root / VENV)
+
+        run = self.repo.launch("python")
+
+        assert run.verdict == "nothing to judge", f"verdict was {run.verdict!r}, expected 'nothing to judge'"
+        assert run.output.splitlines() == [NO_PYTHON_LINE], f"standard output was {run.output!r}"
