@@ -1,6 +1,7 @@
 """Test plumbing shared by the checks' tests; never shipped."""
 
 import os
+from pathlib import Path
 
 _ISOLATION = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
 _IDENTITY = {
@@ -41,3 +42,19 @@ def env(**overrides: str) -> dict[str, str]:
     """
     kept = {name: value for name, value in os.environ.items() if not _is_dropped(name)}
     return {**kept, **_ISOLATION, **_IDENTITY, **overrides}
+
+
+def decoy_path(directory: Path) -> str:
+    """Put a `node` that exits 1 first on a `PATH`, so a caller that finds `node` there fails.
+
+    Args:
+        directory: Where the decoy `node` is written; created when absent.
+
+    Returns:
+        `directory`, then `os.pathsep`, then the current `PATH`, for the caller to set.
+    """
+    directory.mkdir(parents=True, exist_ok=True)
+    node = directory / "node"
+    node.write_text("#!/bin/sh\nexit 1\n")
+    node.chmod(0o755)
+    return f"{directory}{os.pathsep}{os.environ['PATH']}"
