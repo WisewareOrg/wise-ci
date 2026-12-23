@@ -1,5 +1,7 @@
 """The fixture repository every check's tests run against; never shipped."""
 
+import importlib
+import shutil
 import subprocess
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -134,6 +136,27 @@ class FixtureRepo:
         )
         return Run(_runner.words(done.returncode), done.stdout, done.stderr)
 
+    def copy(self, base: Path) -> "FixtureRepo":
+        """Copy the repository, with its symlinks and its own `origin`, so the copy shares nothing with it.
+
+        Args:
+            base: The directory that will hold the copy's `repo` and `origin.git`.
+
+        Returns:
+            The copy, at `base / "repo"`.
+        """
+        copied = object.__new__(FixtureRepo)
+        copied.root = base / "repo"
+        copied.env = self.env
+        copied._origin = base / "origin.git"
+        copied._writers = dict(self._writers)
+        copied._builder = None
+        shutil.copytree(self.root, copied.root, symlinks=True)
+        if self._origin.exists():
+            shutil.copytree(self._origin, copied._origin, symlinks=True)
+            copied.run("git", "remote", "set-url", "origin", str(copied._origin))
+        return copied
+
     @contextmanager
     def builder(self, name: str) -> Iterator[None]:
         """Attribute every write inside the block to one builder.
@@ -149,3 +172,29 @@ class FixtureRepo:
             yield
         finally:
             self._builder = None
+
+
+def compose(base: Path) -> FixtureRepo:
+    """Build one valid repository holding every check's valid content, committed.
+
+    Each check's `fixtures.build_valid` runs twice, in name order, each call inside `builder`, so a builder whose
+    content derives from the whole tree sees every other builder's files on the second pass.
+
+    Args:
+        base: The directory that will hold the repository's `repo` and `origin.git`.
+
+    Returns:
+        The committed repository, at `base / "repo"`.
+    """
+    repo = FixtureRepo(base / "repo")
+    builders = []
+    for check in _runner.discover(_runner.PACKAGE).checks:
+        if (check.path / "fixtures.py").exists():
+            module = importlib.import_module(f"{_runner.PACKAGE}.{check.name}.fixtures")
+            builders.append((check.name, module.build_valid))
+    for _ in range(2):
+        for name, build_valid in builders:
+            with repo.builder(name):
+                build_valid(repo)
+    repo.commit()
+    return repo

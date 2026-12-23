@@ -11,7 +11,7 @@ from typing import NamedTuple
 import pytest
 
 from wise_checks import _runner
-from wise_checks._testing.repo import FixtureRepo
+from wise_checks._testing.repo import FixtureRepo, compose
 
 PASS = "return Verdict.PASSED"
 FAIL = "return Verdict.FAILED"
@@ -488,3 +488,19 @@ class TestRunner:
 
         assert {c.name: c.github_api for c in discovery.checks} == checks, f"checks found: {discovery.checks}"
         assert {r.name: r.reason for r in discovery.reported} == reported, f"entries reported: {discovery.reported}"
+
+    @pytest.mark.usefixtures("npm_cache")
+    def test_the_composed_valid_repository_passes_every_check(self) -> None:
+        composed = compose(self.package_dir.parent / "composed")
+        discovery = _runner.discover(_runner.PACKAGE)
+
+        result = self.run(package=_runner.PACKAGE, cwd=composed.root)
+
+        expected = {c.name: "not run (CI only)" if c.github_api else "passed" for c in discovery.checks}
+        without_fixtures = [
+            c.name for c in discovery.checks if not c.github_api and not (c.path / "fixtures.py").exists()
+        ]
+        assert result.status == 0, f"exit status {result.status}, verdicts {result.verdicts}"
+        assert discovery.reported == (), f"discovery reported {discovery.reported}"
+        assert without_fixtures == [], f"checks with no fixtures.py: {without_fixtures}"
+        assert result.verdicts == expected, f"verdicts were {result.verdicts}, expected {expected}"
