@@ -9,6 +9,7 @@ HEADER = "| Document | Guarantees | Excludes |\n|---|---|---|\n"
 OVERVIEW = "docs/OVERVIEW.md"
 ALPHA = "docs/alpha/README.md"
 BETA = "docs/beta/README.md"
+DOCUMENTS = [OVERVIEW, ALPHA, BETA]
 
 
 def row(rendered: str, link: str, guarantees: str = "g", excludes: str = "e") -> str:
@@ -64,6 +65,10 @@ def _rows(tracked: list[str]) -> list[str]:
             relative = posixpath.relpath(path, "docs")
             rows[relative] = row(relative, relative)
     return list(rows.values())
+
+
+ROW_OVERVIEW, ROW_ALPHA, ROW_BETA = _rows(DOCUMENTS)
+BASE_INDEX = index(ROW_OVERVIEW, ROW_ALPHA, ROW_BETA)
 
 
 def build_valid(repo: FixtureRepo) -> None:
