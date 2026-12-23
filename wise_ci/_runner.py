@@ -226,7 +226,7 @@ def _record(name: str, verdict: str, summary: Path | None, first: bool) -> None:
         with summary.open("a") as handle:
             if first:
                 handle.write("| Check | Verdict |\n|---|---|\n")
-            handle.write(f"| {name} | {verdict.replace('|', chr(92) + '|')} |\n")
+            handle.write(f"| {name} | {verdict.replace('|', r'\|')} |\n")
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -236,8 +236,9 @@ def _parser() -> argparse.ArgumentParser:
         The parser.
     """
     parser = argparse.ArgumentParser(prog=_PROG, description="Run the checks found under the package.")
-    parser.add_argument("checks", nargs="*", metavar="CHECK", help="run only the named checks")
-    parser.add_argument(
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("checks", nargs="*", metavar="CHECK", help="run only the named checks")
+    group.add_argument(
         "--codeql-matrix", action="store_true", help="print the CodeQL matrix as a `matrix=` line and run no check"
     )
     return parser

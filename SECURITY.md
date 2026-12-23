@@ -37,8 +37,7 @@ whether it carries a secret's value (the reviewer mandates, *Secrets*: https://g
 
 **Attacker-controlled input reaches a shell.** A consumer's pull request supplies its own file names,
 branch names and titles. What covers it: the runner starts every check as a child process from an
-argument list, never through a shell, and the check reads the pull request's values as data in
-Python. zizmor's template-injection audit covers wise-ci's own workflows ([`docs/CI.md`](docs/CI.md)).
+argument list, never through a shell. zizmor's template-injection audit covers wise-ci's own workflows ([`docs/CI.md`](docs/CI.md)).
 
 **wise-ci's own CI is used against it.** What covers it: the only token any workflow uses is GitHub's
 own `GITHUB_TOKEN`, scoped per job, with every grant beyond read explained beside it; the one custom

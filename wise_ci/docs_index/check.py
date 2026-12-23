@@ -77,9 +77,10 @@ def main() -> Verdict:
     rows = 0
 
     index = root / INDEX
-    if not index.is_file():
+    index_exists = index.is_file()
+    if not index_exists:
         problems.append(f"{INDEX}: missing, but every repository keeps it")
-    for line in index.read_text(encoding="utf-8").split("\n") if index.is_file() else []:
+    for line in index.read_text(encoding="utf-8").split("\n") if index_exists else []:
         if not line.startswith("|"):
             continue
         cells = [cell.strip() for cell in line.split("|")[1:-1]]
@@ -125,7 +126,7 @@ def main() -> Verdict:
 
     # Independently sourced — the git index against the index file — so a parse that stops
     # matching cannot take both to zero at once. See README.md.
-    if not rows and index.is_file():
+    if not rows and index_exists:
         problems.append(f"{INDEX}: no index row parsed — the table's shape has moved")
     if not tracked:
         problems.append("git ls-files reported no tracked Markdown file")

@@ -33,9 +33,9 @@ suite later is a visible diff rather than a silent one.
 `gh api repos/WisewareOrg/wise-ci/rules/branches/main` reads live; this document keeps no list of
 them. Every check the entry runs blocks through the one `wise-ci` job, so a new check needs no change
 to the ruleset. Each required context is a top-level job named for the context, since a
-reusable-workflow call reports as `<caller> / <called>`. The exception is a bare required context kept
-by [`../.github/workflows/process-gates.yml`](../.github/workflows/process-gates.yml), whose three
-jobs run `branch`, `pr_title` and `repo_floor` under the names the `process-gates` ruleset holds to
+reusable-workflow call reports as `<caller> / <called>`. Three checks block through their own contexts
+as well as through `wise-ci`: [`../.github/workflows/process-gates.yml`](../.github/workflows/process-gates.yml)
+holds three jobs that run `branch`, `pr_title` and `repo_floor` under the names the `process-gates` ruleset holds to
 the floor (`WisewareOrg/.github`'s `repository-floor.yml`, PROC-011). Those three jobs run checks the
 `wise-ci` job also runs; the duplication ends when the ruleset's required contexts no longer name them.
 

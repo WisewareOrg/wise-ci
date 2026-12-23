@@ -86,12 +86,12 @@ wise-ci has no tags: a repository pins a merge commit, so each merge to `main` i
 pull request states its level and its effect on repositories. The level tracks whether a repository must
 edit by hand what surrounds its pin, not how strict a check is:
 
-- **Major** — the form of the dev dependency changes, or a repository must otherwise edit what surrounds its pin.
+- **Major** — the form of the dev dependency changes.
 - **Minor** — a new check, or a check catching more than it did.
 - **Patch** — a fix.
 
 The level does not say whether a person reviews an update: every update is a digest update that
-Renovate merges on green. The workflow text is copied once at enrolment and is not expected to change.
+Renovate merges on green.
 A stricter check is safe at minor: the repository's update pull request runs its CI, which goes red
 before the new version reaches its `main`.
 

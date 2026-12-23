@@ -92,7 +92,7 @@ real wrap: this check reads its own README too.
 ### `check_adr_release` ([`check_adr_release.py`](check_adr_release.py))
 
 Runs last, so a failure to reach `origin` cannot keep the other two stages from reporting. The rule
-is [`../docs/decisions/README.md`](../docs/decisions/README.md)'s: a rev is burned once it reaches
+is [`../docs/decisions/README.md`](../../docs/decisions/README.md)'s: a rev is burned once it reaches
 the default branch, so an ADR's head rev may be at most one past the head rev of the same number on
 the default branch, and 0 when that number has none there. It is judged against the default branch
 whatever the pull request's base is, so a pull request into an integration branch is held to what
