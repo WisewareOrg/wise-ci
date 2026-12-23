@@ -25,15 +25,26 @@ file's own text never reads as a citation when the check judges wise-ci's own tr
 """
 
 import re
-import shutil
 from collections.abc import Iterator
 from pathlib import Path
-from typing import NamedTuple
 
 import pytest
 
-from wise_ci._testing.repo import FixtureRepo, Run
-from wise_ci.adrs.fixtures import ADR, FILE_0001, FILE_0002, adr_text, build_valid, cite, index, link, row
+from wise_ci._testing.repo import FixtureRepo, Link, Run, Untracked
+from wise_ci.adrs.fixtures import (
+    ADR,
+    DECISIONS_FILES,
+    FILE_0001,
+    FILE_0002,
+    adr_text,
+    build_valid,
+    cite,
+    index,
+    link,
+    row,
+    valid_citations,
+    valid_index,
+)
 
 STAGES = ("check_adr_index", "check_adr_revs", "check_adr_release")
 
@@ -55,36 +66,7 @@ PASSED = {
     "check_adr_release": RELEASE_PASSED,
 }
 
-DECISIONS_FILES = (
-    "docs/decisions/README.md",
-    "docs/decisions/TEMPLATE.md",
-    f"docs/decisions/{FILE_0001}",
-    f"docs/decisions/{FILE_0002}",
-)
-
-
-class Link(NamedTuple):
-    """A symbolic link to write and track.
-
-    Attributes:
-        target: What the link points at, relative to the link's directory.
-    """
-
-    target: str
-
-
-class Untracked(NamedTuple):
-    """A file to write and leave untracked.
-
-    Attributes:
-        text: The file's content.
-    """
-
-    text: str
-
-
-File = str | bytes | Link | Untracked | None
-Files = dict[str, File]
+Files = dict[str, str | bytes | Link | Untracked | None]
 
 NO_DECISIONS: Files = {path: None for path in DECISIONS_FILES}
 
@@ -100,11 +82,8 @@ def adr_0002_at(rev: int) -> Files:
     """
     return {
         f"docs/decisions/{FILE_0002}": adr_text("0002", rev=rev),
-        "docs/decisions/README.md": index(row("0001", 1, FILE_0001), row("0002", rev, FILE_0002)),
-        "CITATIONS.md": (
-            f"Prose citation: {cite('0001', 1)}.\n\n"
-            f"Link citation: {link('0002', rev, f'docs/decisions/{FILE_0002}')}.\n"
-        ),
+        "docs/decisions/README.md": valid_index(rev_0002=rev),
+        "CITATIONS.md": valid_citations(rev_0002=rev),
     }
 
 
@@ -121,9 +100,7 @@ def with_adr(number: str, filename: str, rev: int = 1) -> Files:
     """
     return {
         f"docs/decisions/{filename}": adr_text(number, rev=rev),
-        "docs/decisions/README.md": index(
-            row("0001", 1, FILE_0001), row("0002", 1, FILE_0002), row(number, rev, filename)
-        ),
+        "docs/decisions/README.md": valid_index(row(number, rev, filename)),
     }
 
 
@@ -188,13 +165,21 @@ def assert_no_traceback(run: Run) -> None:
     assert "Traceback" not in run.stderr, f"the check crashed; stderr:\n{run.stderr}"
 
 
-def assert_fails_at(run: Run, stage: str, needles: str | tuple[str, ...] = ()) -> None:
+class Absent(str):
+    """A text a failing run's standard error must not contain anywhere."""
+
+
+def assert_fails_at(
+    run: Run, stage: str, needles: str | tuple[str | Absent, ...] = (), passes: tuple[str, ...] = ()
+) -> None:
     """Assert a run failed at one stage, with every needle in that stage's own part of standard error.
 
     Args:
         run: The launched check.
         stage: The stage's name.
-        needles: The text, or texts, the output must contain.
+        needles: The text, or texts, the stage's part of standard error must contain; an `Absent` text must appear
+            nowhere in standard error.
+        passes: Texts the output must contain, such as the verdict of another stage.
     """
     wanted = (needles,) if isinstance(needles, str) else needles
     assert run.verdict == "failed", f"expected the verdict failed, got {run.verdict}; stderr:\n{run.stderr}"
@@ -207,9 +192,14 @@ def assert_fails_at(run: Run, stage: str, needles: str | tuple[str, ...] = ()) -
     later = [at for other in after if (at := run.stderr.find(FAIL_HEADER[other], start)) >= 0]
     own = run.stderr[start : min(later, default=len(run.stderr))]
     for needle in wanted:
-        assert needle in own, (
-            f"{needle!r} is missing from {stage}'s stderr; stdout:\n{run.output}\nstderr:\n{run.stderr}"
-        )
+        if isinstance(needle, Absent):
+            assert needle not in run.stderr, f"{needle!r} must appear nowhere in stderr; stderr:\n{run.stderr}"
+        else:
+            assert needle in own, (
+                f"{needle!r} is missing from {stage}'s stderr; stdout:\n{run.output}\nstderr:\n{run.stderr}"
+            )
+    for text in passes:
+        assert text in run.output, f"the verdict {text!r} is missing; stdout:\n{run.output}"
     assert_no_traceback(run)
 
 
@@ -239,33 +229,16 @@ def assert_passes_reading(run: Run, count: int) -> None:
     assert read_line(count) in run.output, f"expected the success line to count {count} ADR(s); stdout:\n{run.output}"
 
 
-def assert_release_fails(run: Run, *problems: str) -> None:
-    """Assert only the release stage failed, with exactly these indented lines under its count header.
+def only_release_problem(problem: str) -> tuple[str | Absent, ...]:
+    """Build the needles of a release stage that printed exactly one finding.
 
     Args:
-        run: The launched check.
-        *problems: The indented finding lines the release stage must print.
+        problem: The indented finding line the release stage must print.
+
+    Returns:
+        The needles for `assert_fails_at`.
     """
-    assert_fails_at(run, "check_adr_release", (f"{RELEASE_FAILED_HEADER} {len(problems)} problem(s):", *problems))
-    assert INDEX_PASSED in run.output, f"the index stage's verdict is missing; stdout:\n{run.output}"
-    assert REVS_PASSED in run.output, f"the revs stage's verdict is missing; stdout:\n{run.output}"
-    assert "absent" not in run.stderr, f"an unreadable default-branch rev is not 'absent'; stderr:\n{run.stderr}"
-
-
-def assert_revs_fails_and_release_is_silent(run: Run, revs_problem: str) -> None:
-    """Assert the revs stage failed on a working-tree ADR that the release stage leaves unjudged.
-
-    Args:
-        run: The launched check.
-        revs_problem: The problem text the revs stage must report.
-    """
-    assert_fails_at(run, "check_adr_revs", revs_problem)
-    assert RELEASE_FAILED_HEADER not in run.stderr, (
-        f"the release stage judged an ADR the revs stage owns; stderr:\n{run.stderr}"
-    )
-    assert read_line(2) in run.output, (
-        f"expected the release stage to read 2 default-branch ADRs; stdout:\n{run.output}"
-    )
+    return (f"{RELEASE_FAILED_HEADER} 1 problem(s):", problem, Absent("absent"))
 
 
 def assert_crashed_after(run: Run, stage: str, error: str) -> None:
@@ -301,27 +274,6 @@ class Fixture:
         self.repo.commit()
         yield
 
-    def seed(self, files: Files) -> None:
-        """Write the case's files over the valid repository.
-
-        Args:
-            files: Each path and what it becomes: text, bytes, a link, an untracked file, or None to remove it.
-        """
-        for path, content in files.items():
-            if content is None:
-                self.repo.remove(path)
-            elif isinstance(content, Link):
-                (self.repo.root / path).parent.mkdir(parents=True, exist_ok=True)
-                (self.repo.root / path).symlink_to(content.target)
-                self.repo.track(path)
-            elif isinstance(content, bytes):
-                (self.repo.root / path).write_bytes(content)
-                self.repo.track(path)
-            elif isinstance(content, Untracked):
-                self.repo.write(path, content.text, tracked=False)
-            else:
-                self.repo.write(path, content)
-
     def default_branch_carries(self, files: Files) -> None:
         """Make `origin`'s default branch the valid repository with `files` overlaid, and leave the working tree valid.
 
@@ -330,7 +282,7 @@ class Fixture:
         """
         if not files:
             return
-        self.seed(files)
+        self.repo.seed(files)
         self.repo.commit()
         self.repo.run("git", "switch", "-q", "-c", "feature", "HEAD~1")
 
@@ -343,11 +295,7 @@ INDEX_FAILS = [
         id="adr-file-with-no-row",
     ),
     pytest.param(
-        {
-            "docs/decisions/README.md": index(
-                row("0001", 1, FILE_0001), row("0002", 1, FILE_0002), row("0003", 1, "0003-ghost.md")
-            )
-        },
+        {"docs/decisions/README.md": valid_index(row("0003", 1, "0003-ghost.md"))},
         "docs/decisions/README.md row 0003 names no ADR file",
         id="row-naming-no-file",
     ),
@@ -362,11 +310,7 @@ INDEX_FAILS = [
         id="two-files-carrying-one-number",
     ),
     pytest.param(
-        {
-            "docs/decisions/README.md": index(
-                row("0001", 1, FILE_0001), row("0002", 1, FILE_0002), row("0002", 1, FILE_0002)
-            )
-        },
+        {"docs/decisions/README.md": valid_index(row("0002", 1, FILE_0002))},
         "docs/decisions/README.md has two rows for number 0002",
         id="two-rows-for-one-number",
     ),
@@ -397,15 +341,24 @@ INDEX_FAILS = [
         "docs/decisions/0004-ghost.md is not a readable file",
         id="a-dangling-symlink-named-like-an-adr",
     ),
+    pytest.param(
+        {"docs/decisions/0003-untracked.md": Untracked("# 0003 — Untracked\n")},
+        "docs/decisions/0003-untracked.md has no row in docs/decisions/README.md",
+        id="an-untracked-adr-file-with-no-row",
+    ),
+    # There is no fence blanking, so an illustrative example table in the index is read like any other row.
+    pytest.param(
+        {"docs/decisions/README.md": valid_index() + "\n```\n" + row("0009", 1, "0009-example.md") + "```\n"},
+        "docs/decisions/README.md row 0009 names no ADR file",
+        id="a-fenced-code-block-row-is-read-as-a-real-row",
+    ),
 ]
 
 INDEX_PASSES = [
     pytest.param(
         {
             "docs/decisions/0003-gamma.md": adr_text("0003"),
-            "docs/decisions/README.md": index(
-                row("0001", 1, FILE_0001), row("0002", 1, FILE_0002), row("0003", 1, "0003-gamma.md")
-            ),
+            "docs/decisions/README.md": valid_index(row("0003", 1, "0003-gamma.md")),
         },
         id="a-new-adr-plus-its-row",
     ),
@@ -442,16 +395,30 @@ INDEX_PASSES = [
         id="row-target-with-anchor",
     ),
     pytest.param(
-        {
-            "docs/decisions/README.md": index(row("0001", 1, FILE_0001), row("0002", 1, FILE_0002))
-            + "    "
-            + row("0009", 1, "0009-nope.txt")
-        },
+        {"docs/decisions/README.md": valid_index() + "    " + row("0009", 1, "0009-nope.txt")},
         id="a-4-space-indented-example-row",
     ),
     pytest.param(
         {"docs/OTHER.md": row("0009", 1, "0009-nope.txt")},
         id="a-row-in-a-markdown-file-outside-decisions",
+    ),
+]
+
+
+# The index stage's `.md` test is case-sensitive and skips any other entry; the revs stage reports every
+# docs/decisions/ entry that is not the index, the template or a lowercase ADR name.
+INDEX_INVISIBLE = [
+    pytest.param(
+        {"docs/decisions/0003-upper.MD": "# 0003 — Upper\n"},
+        (),
+        ("0003-upper.MD",),
+        id="an-uppercase-extension",
+    ),
+    pytest.param(
+        {"docs/decisions/notes.txt": "scratch\n"},
+        ("docs/decisions/assets",),
+        ("notes.txt", "assets"),
+        id="a-text-file-and-a-subdirectory",
     ),
 ]
 
@@ -469,7 +436,7 @@ class TestIndexStage(Fixture):
             files: The seed.
             needles: The text the findings must contain.
         """
-        self.seed(files)
+        self.repo.seed(files)
 
         run = self.repo.launch("adrs")
 
@@ -482,78 +449,30 @@ class TestIndexStage(Fixture):
         Args:
             files: The seed.
         """
-        self.seed(files)
+        self.repo.seed(files)
 
         run = self.repo.launch("adrs")
 
         assert_passes(run)
 
-    def test_an_untracked_adr_file_with_no_row_is_still_judged(self) -> None:
-        """The index stage's population is the directory, so no untracked guard applies to it.
+    @pytest.mark.parametrize(("files", "empty_directories", "needles"), INDEX_INVISIBLE)
+    def test_an_entry_the_index_stage_skips_is_rejected_by_the_revs_stage(
+        self, files: Files, empty_directories: tuple[str, ...], needles: tuple[str, ...]
+    ) -> None:
+        """The index stage looks only at lowercase `.md` entries, so it passes while the revs stage rejects the entry.
 
-        The revs stage independently guards on untracked files, so the run fails for two reasons; only the index
-        stage's own report is pinned here.
+        Args:
+            files: The seed.
+            empty_directories: Directories made on disk, empty, since git tracks none.
+            needles: The entries the revs stage must name.
         """
-        self.seed({"docs/decisions/0003-untracked.md": Untracked("# 0003 — Untracked\n")})
+        self.repo.seed(files)
+        for directory in empty_directories:
+            (self.repo.root / directory).mkdir()
 
         run = self.repo.launch("adrs")
 
-        assert run.verdict == "failed", f"expected the verdict failed, got {run.verdict}"
-        assert "docs/decisions/0003-untracked.md has no row in docs/decisions/README.md" in run.stderr, (
-            f"the index stage did not report the untracked ADR; stderr:\n{run.stderr}"
-        )
-
-    def test_a_fenced_code_block_row_is_read_as_a_real_row(self) -> None:
-        """There is no fence blanking, so an illustrative example table in the index is read like any other row.
-
-        The fenced row sits in the index's own self-link column, which the revs stage always strips for the index
-        regardless of fencing, so it stays clean there too.
-        """
-        self.seed(
-            {
-                "docs/decisions/README.md": index(row("0001", 1, FILE_0001), row("0002", 1, FILE_0002))
-                + "\n```\n"
-                + row("0009", 1, "0009-example.md")
-                + "```\n"
-            }
-        )
-
-        run = self.repo.launch("adrs")
-
-        assert run.verdict == "failed", f"expected the verdict failed, got {run.verdict}"
-        assert "docs/decisions/README.md row 0009 names no ADR file" in run.stderr, (
-            f"the fenced row was not read as a row; stderr:\n{run.stderr}"
-        )
-
-    def test_an_uppercase_extension_is_invisible_to_the_index_stage_but_rejected_by_the_revs_stage(self) -> None:
-        """The index stage's `.md` test is case-sensitive, so it skips an uppercase extension and reports nothing.
-
-        The revs stage reports any docs/decisions/ entry that is not the index, the template or a lowercase ADR
-        name, so the run fails for a reason the index stage does not share. Both facts hold at once.
-        """
-        self.seed({"docs/decisions/0003-upper.MD": "# 0003 — Upper\n"})
-
-        run = self.repo.launch("adrs")
-
-        assert INDEX_PASSED in run.output, f"the index stage did not pass; stdout:\n{run.output}"
-        assert run.verdict == "failed", f"expected the verdict failed, got {run.verdict}"
-        assert "0003-upper.MD" in run.stderr, f"the revs stage did not name the entry; stderr:\n{run.stderr}"
-
-    def test_a_stray_non_adr_entry_is_invisible_to_the_index_stage_but_rejected_by_the_revs_stage(self) -> None:
-        """The index stage only looks at `.md`-named entries, so a text file and a subdirectory are skipped.
-
-        The revs stage reports every docs/decisions/ entry that is not an ADR, the index or the template: the mirror
-        of the uppercase-extension case, and not fixable without changing what either stage means.
-        """
-        self.seed({"docs/decisions/notes.txt": "scratch\n"})
-        (self.repo.root / "docs/decisions/assets").mkdir()
-
-        run = self.repo.launch("adrs")
-
-        assert INDEX_PASSED in run.output, f"the index stage did not pass; stdout:\n{run.output}"
-        assert run.verdict == "failed", f"expected the verdict failed, got {run.verdict}"
-        assert "notes.txt" in run.stderr, f"the revs stage did not name the entry; stderr:\n{run.stderr}"
-        assert "assets" in run.stderr, f"the revs stage did not name the subdirectory; stderr:\n{run.stderr}"
+        assert_fails_at(run, "check_adr_revs", needles, passes=(INDEX_PASSED,))
 
 
 # check_adr_revs
@@ -621,7 +540,7 @@ REVS_FAILS = [
         id="a-stale-citation-in-an-index-rows-decision-cell",
     ),
     pytest.param(
-        {"docs/decisions/README.md": index(row("0001", 1, FILE_0001), row("0002", 2, FILE_0002))},
+        {"docs/decisions/README.md": valid_index(rev_0002=2)},
         "docs/decisions/README.md row 0002 says rev 2, its head says rev 1",
         id="index-rev-column-disagreeing-with-the-adrs-head",
     ),
@@ -631,14 +550,7 @@ REVS_FAILS = [
         id="adr-head-with-no-rev-line",
     ),
     pytest.param(
-        {
-            f"docs/decisions/{FILE_0002}": adr_text("0002", rev=2, changelog=[1]),
-            "docs/decisions/README.md": index(row("0001", 1, FILE_0001), row("0002", 2, FILE_0002)),
-            "CITATIONS.md": (
-                f"Prose citation: {cite('0001', 1)}.\n\n"
-                f"Link citation: {link('0002', 2, f'docs/decisions/{FILE_0002}')}.\n"
-            ),
-        },
+        {**adr_0002_at(2), f"docs/decisions/{FILE_0002}": adr_text("0002", rev=2, changelog=[1])},
         "is at rev 2 but its Revisions section declares [1], expected one line per rev from 1",
         id="adr-revved-with-no-changelog-line-for-the-new-rev",
     ),
@@ -648,14 +560,39 @@ REVS_FAILS = [
         id="citation-of-a-number-no-adr-carries",
     ),
     pytest.param(
-        {"CITATIONS.md": f"{ADR}s-0001 rev 1, and {ADR.lower()} 0001 rev 1.\n"},
+        {"CITATIONS.md": f"{ADR}s 0001 rev 1.\n"},
         f"is not a citation this can pin — write `{ADR} 0001 rev N`",
-        id="a-plural-a-hyphen-and-the-wrong-case",
+        id="a-plural-is-malformed",
     ),
     pytest.param(
-        {"CITATIONS.md": f"{ADR}_0001 rev 1, {ADR}#0001 rev 1, {ADR}  0001 rev 1, {ADR} 1 rev 1.\n"},
+        {"CITATIONS.md": f"{ADR}-0001 rev 1.\n"},
         f"is not a citation this can pin — write `{ADR} 0001 rev N`",
-        id="an-underscore-a-hash-a-doubled-space-and-too-few-digits",
+        id="a-hyphen-is-malformed",
+    ),
+    pytest.param(
+        {"CITATIONS.md": f"{ADR.lower()} 0001 rev 1.\n"},
+        f"is not a citation this can pin — write `{ADR} 0001 rev N`",
+        id="the-wrong-case-is-malformed",
+    ),
+    pytest.param(
+        {"CITATIONS.md": f"{ADR}_0001 rev 1.\n"},
+        f"is not a citation this can pin — write `{ADR} 0001 rev N`",
+        id="an-underscore-is-malformed",
+    ),
+    pytest.param(
+        {"CITATIONS.md": f"{ADR}#0001 rev 1.\n"},
+        f"is not a citation this can pin — write `{ADR} 0001 rev N`",
+        id="a-hash-is-malformed",
+    ),
+    pytest.param(
+        {"CITATIONS.md": f"{ADR}  0001 rev 1.\n"},
+        f"is not a citation this can pin — write `{ADR} 0001 rev N`",
+        id="a-doubled-space-is-malformed",
+    ),
+    pytest.param(
+        {"CITATIONS.md": f"{ADR} 1 rev 1.\n"},
+        f"is not a citation this can pin — write `{ADR} 0001 rev N`",
+        id="too-few-digits-is-malformed",
     ),
     pytest.param(
         {
@@ -701,14 +638,7 @@ REVS_FAILS = [
         id="the-link-spelling-drifted-so-none-is-recognised",
     ),
     pytest.param(
-        {
-            f"docs/decisions/{FILE_0002}": adr_text("0002", rev=2),
-            "docs/decisions/README.md": index(row("0001", 1, FILE_0001), row("0002", 2, FILE_0002)),
-            "CITATIONS.md": (
-                f"Prose citation: {cite('0001', 1)}.\n\n"
-                f"Link citation, left behind: {link('0002', 1, f'docs/decisions/{FILE_0002}')}.\n"
-            ),
-        },
+        {**adr_0002_at(2), "CITATIONS.md": valid_citations()},
         f"pins {ADR} 0002 rev 1, current is rev 2",
         id="an-adr-revved-with-one-citation-left-behind",
     ),
@@ -721,6 +651,11 @@ REVS_FAILS = [
         {"docs/decisions/0001-dup.md": adr_text("0001", rev=2)},
         "both carry number 0001",
         id="two-files-carrying-one-number-at-different-revs",
+    ),
+    pytest.param(
+        {"docs/decisions/0001-dup.md": adr_text("0001"), "CITATIONS.md": f"Prose citation: {cite('0001', 1)}.\n"},
+        ("both carry number 0001", Absent(f"cites {ADR} 0001"), Absent("CITATIONS.md")),
+        id="a-citation-of-a-colliding-number-is-left-unjudged",
     ),
     pytest.param(
         {f"docs/decisions/{FILE_0002}": adr_text("0002", title_number="0009")},
@@ -799,15 +734,13 @@ REVS_FAILS = [
     pytest.param(
         {
             "docs/decisions/README.md": index(row("0002", 1, FILE_0002)),
-            "CITATIONS.md": (
-                f"Prose citation: {cite('0001', 1)}.\n\nLink: {link('0002', 1, f'docs/decisions/{FILE_0002}')}.\n"
-            ),
+            "CITATIONS.md": valid_citations(),
         },
         f"{cite('0001', 1)} has no row in docs/decisions/README.md",
         id="an-adr-carrying-no-index-row-is-still-judged-for-citations",
     ),
     pytest.param(
-        {"docs/decisions/README.md": index(row("0001", 1, FILE_0001), row("0002", "N/A", FILE_0002))},
+        {"docs/decisions/README.md": valid_index(rev_0002="N/A")},
         "has rev cell 'N/A', not a number",
         id="index-rev-cell-not-a-number",
     ),
@@ -823,11 +756,8 @@ REVS_PASSES = [
     pytest.param(
         {
             f"docs/decisions/{FILE_0001}": adr_text("0001", rev=2),
-            "docs/decisions/README.md": index(row("0001", 2, FILE_0001), row("0002", 1, FILE_0002)),
-            "CITATIONS.md": (
-                f"Prose citation: {cite('0001', 2)}.\n\n"
-                f"Link citation: {link('0002', 1, f'docs/decisions/{FILE_0002}')}.\n"
-            ),
+            "docs/decisions/README.md": valid_index(rev_0001=2),
+            "CITATIONS.md": valid_citations(rev_0001=2),
             f"docs/decisions/{FILE_0002}": adr_text("0002", rev=1).replace(
                 "first written (#1 ticket).", f"first written (#1 ticket), superseding {cite('0001', 1)}."
             ),
@@ -875,15 +805,15 @@ class TestRevsStage(Fixture):
 
     @pytest.mark.parametrize(("files", "needles"), REVS_FAILS)
     def test_a_citation_or_head_that_cannot_be_pinned_fails_the_revs_stage(
-        self, files: Files, needles: str | tuple[str, ...]
+        self, files: Files, needles: str | tuple[str | Absent, ...]
     ) -> None:
         """Each way a citation, a head or an entry of the directory can be wrong is reported by the revs stage.
 
         Args:
             files: The seed.
-            needles: The text the findings must contain.
+            needles: The text the revs stage's findings must contain, and any text no finding may contain.
         """
-        self.seed(files)
+        self.repo.seed(files)
 
         run = self.repo.launch("adrs")
 
@@ -896,7 +826,7 @@ class TestRevsStage(Fixture):
         Args:
             files: The seed.
         """
-        self.seed(files)
+        self.repo.seed(files)
 
         run = self.repo.launch("adrs")
 
@@ -906,7 +836,7 @@ class TestRevsStage(Fixture):
 
     def test_a_tracked_binary_file_is_reported_as_not_scanned(self) -> None:
         """A tracked binary file is named on stderr as not scanned, and does not fail the run alone."""
-        self.seed({"binary.md": b"\xff\xfe\x00\x01"})
+        self.repo.seed({"binary.md": b"\xff\xfe\x00\x01"})
 
         run = self.repo.launch("adrs")
 
@@ -914,18 +844,6 @@ class TestRevsStage(Fixture):
         assert "not scanned, not decodable as text: binary.md" in run.stderr, (
             f"the undecodable file was not named; stderr:\n{run.stderr}"
         )
-
-    def test_a_citation_of_a_colliding_number_is_left_unjudged(self) -> None:
-        """The run fails on the collision itself, not on a manufactured rev disagreement."""
-        self.seed(
-            {"docs/decisions/0001-dup.md": adr_text("0001"), "CITATIONS.md": f"Prose citation: {cite('0001', 1)}.\n"}
-        )
-
-        run = self.repo.launch("adrs")
-
-        assert run.verdict == "failed", f"expected the verdict failed, got {run.verdict}"
-        assert "both carry number 0001" in run.stderr, f"the collision was not reported; stderr:\n{run.stderr}"
-        assert "CITATIONS.md" not in run.stderr, f"a citation of a colliding number was judged; stderr:\n{run.stderr}"
 
 
 # check_adr_release
@@ -1015,7 +933,7 @@ class TestReleaseStage(Fixture):
             count: The number of ADR files the default branch holds.
         """
         self.default_branch_carries(default)
-        self.seed(files)
+        self.repo.seed(files)
 
         run = self.repo.launch("adrs")
 
@@ -1033,11 +951,11 @@ class TestReleaseStage(Fixture):
             problem: The indented finding line the release stage must print.
         """
         self.default_branch_carries(default)
-        self.seed(files)
+        self.repo.seed(files)
 
         run = self.repo.launch("adrs")
 
-        assert_release_fails(run, problem)
+        assert_fails_at(run, "check_adr_release", only_release_problem(problem), passes=(INDEX_PASSED, REVS_PASSED))
 
     @pytest.mark.parametrize(("files", "revs_problem"), RELEASE_SILENT)
     def test_an_adr_the_revs_stage_reports_is_left_unjudged_by_the_release_stage(
@@ -1049,11 +967,11 @@ class TestReleaseStage(Fixture):
             files: The seed.
             revs_problem: The problem the revs stage must report.
         """
-        self.seed(files)
+        self.repo.seed(files)
 
         run = self.repo.launch("adrs")
 
-        assert_revs_fails_and_release_is_silent(run, revs_problem)
+        assert_fails_at(run, "check_adr_revs", (revs_problem, Absent(RELEASE_FAILED_HEADER)), passes=(read_line(2),))
 
     def test_the_default_branch_is_the_remotes_head_not_main_and_not_the_branchs_upstream(self) -> None:
         """The remote's default branch is `trunk` (rev 1), and `main` is gone from it.
@@ -1067,19 +985,24 @@ class TestReleaseStage(Fixture):
         self.repo.run("git", "--git-dir", origin, "symbolic-ref", "HEAD", "refs/heads/trunk")
         self.repo.run("git", "push", "-q", "origin", "--delete", "main")
         self.repo.run("git", "switch", "-q", "-c", "integration")
-        self.seed(adr_0002_at(2))
+        self.repo.seed(adr_0002_at(2))
         self.repo.run("git", "commit", "-q", "-m", "integration")
         self.repo.run("git", "push", "-q", "-u", "origin", "integration")
         self.repo.run("git", "switch", "-q", "-c", "feature")
         self.repo.run("git", "branch", "-q", "-u", "origin/integration")
-        self.seed(adr_0002_at(3))
+        self.repo.seed(adr_0002_at(3))
         self.repo.run("git", "commit", "-q", "-m", "feature")
         upstream = self.repo.run("git", "rev-parse", "--abbrev-ref", "@{upstream}").strip()
         assert upstream == "origin/integration", "the fixture's upstream must be a branch other than the default branch"
 
         run = self.repo.launch("adrs")
 
-        assert_release_fails(run, too_far(f"docs/decisions/{FILE_0002}", 3, 1))
+        assert_fails_at(
+            run,
+            "check_adr_release",
+            only_release_problem(too_far(f"docs/decisions/{FILE_0002}", 3, 1)),
+            passes=(INDEX_PASSED, REVS_PASSED),
+        )
 
     def test_the_success_line_counts_the_default_branchs_adrs_not_the_trees(self) -> None:
         """The default branch carries three ADRs; the tree carries a fourth, new at rev 1."""
@@ -1087,15 +1010,10 @@ class TestReleaseStage(Fixture):
         four: Files = {
             "docs/decisions/0003-gamma.md": adr_text("0003"),
             "docs/decisions/0004-delta.md": adr_text("0004"),
-            "docs/decisions/README.md": index(
-                row("0001", 1, FILE_0001),
-                row("0002", 1, FILE_0002),
-                row("0003", 1, "0003-gamma.md"),
-                row("0004", 1, "0004-delta.md"),
-            ),
+            "docs/decisions/README.md": valid_index(row("0003", 1, "0003-gamma.md"), row("0004", 1, "0004-delta.md")),
         }
         self.default_branch_carries(three)
-        self.seed(four)
+        self.repo.seed(four)
 
         run = self.repo.launch("adrs")
 
@@ -1169,6 +1087,21 @@ class TestReleaseStage(Fixture):
         return clone
 
 
+NOTHING_TO_JUDGE = [
+    pytest.param(
+        {**NO_DECISIONS, "CITATIONS.md": f"Prose citation: {cite('0001', 1)}.\n"},
+        id="missing-decisions-folder-with-a-citation",
+    ),
+    pytest.param(
+        {**NO_DECISIONS, "CITATIONS.md": "No citations here.\n"}, id="missing-decisions-folder-with-no-citation"
+    ),
+    pytest.param(
+        {**NO_DECISIONS, "docs/decisions/0003-untracked.md": Untracked(adr_text("0003"))},
+        id="an-untracked-file-under-decisions-beside-a-citation-that-would-fail",
+    ),
+]
+
+
 class TestRun(Fixture):
     """The three stages as one check: every stage every run, and what a run that cannot read git does."""
 
@@ -1190,11 +1123,9 @@ class TestRun(Fixture):
         An index row naming no file fails the index stage, and an unrelated citation elsewhere pinning no rev fails
         the revs stage.
         """
-        self.seed(
+        self.repo.seed(
             {
-                "docs/decisions/README.md": index(
-                    row("0001", 1, FILE_0001), row("0002", 1, FILE_0002), row("0003", 1, "0003-ghost.md")
-                ),
+                "docs/decisions/README.md": valid_index(row("0003", 1, "0003-ghost.md")),
                 "STALE.md": f"Unrelated citation: {cite('0001')}.\n",
             }
         )
@@ -1216,10 +1147,9 @@ class TestRun(Fixture):
 
     def test_outside_a_repository_is_not_judged(self) -> None:
         """No stage is isolated from a crash: git finds no repository to list, and the exception propagates."""
-        shutil.rmtree(self.repo.root / ".git")
-        assert not (self.repo.root / ".git").exists(), "the fixture must hold no repository"
+        self.repo.leave_git()
 
-        run = self.repo.launch("adrs", GIT_CEILING_DIRECTORIES=str(self.tmp_path))
+        run = self.repo.launch("adrs")
 
         assert run.verdict == "not judged (exit 1)", f"expected a crash, got {run.verdict}; stderr:\n{run.stderr}"
         assert "CalledProcessError" in run.stderr, f"the traceback must name the failed git call; stderr:\n{run.stderr}"
@@ -1227,34 +1157,19 @@ class TestRun(Fixture):
             f"the release stage started after the crash; stdout:\n{run.output}"
         )
 
-    @pytest.mark.parametrize(
-        "citations",
-        [
-            pytest.param(f"Prose citation: {cite('0001', 1)}.\n", id="missing-decisions-folder-with-a-citation"),
-            pytest.param("No citations here.\n", id="missing-decisions-folder-with-no-citation"),
-        ],
-    )
-    def test_no_tracked_file_under_decisions_is_nothing_to_judge(self, citations: str) -> None:
+    @pytest.mark.parametrize("files", NOTHING_TO_JUDGE)
+    def test_no_tracked_file_under_decisions_is_nothing_to_judge(self, files: Files) -> None:
         """With no tracked file under docs/decisions/, there is nothing to judge, whatever the citations say.
 
+        The trigger reads tracked files, not the disk: an untracked file there leaves it nothing to judge too.
+
         Args:
-            citations: The text of the root citations file.
+            files: The seed.
         """
-        self.seed({**NO_DECISIONS, "CITATIONS.md": citations})
-        assert not (self.repo.root / "docs/decisions").exists(), "the fixture must hold no decisions directory"
-
-        run = self.repo.launch("adrs")
-
-        assert run.verdict == "nothing to judge", f"expected nothing to judge, got {run.verdict}; stderr:\n{run.stderr}"
-
-    def test_an_untracked_file_under_decisions_is_nothing_to_judge(self) -> None:
-        """The trigger reads tracked files, not the disk.
-
-        A decisions directory holding only an untracked file is nothing to judge, though the citations beside it
-        would fail were the check to judge them.
-        """
-        self.seed({**NO_DECISIONS, "docs/decisions/0003-untracked.md": Untracked(adr_text("0003"))})
-        assert (self.repo.root / "docs/decisions/0003-untracked.md").exists(), "the untracked file must be on disk"
+        self.repo.seed(files)
+        assert self.repo.run("git", "ls-files", "docs/decisions") == "", (
+            "the fixture must track nothing under decisions"
+        )
 
         run = self.repo.launch("adrs")
 
@@ -1265,7 +1180,7 @@ class TestRun(Fixture):
 
         Unchanged: the index stage's read of the README raises, uncaught.
         """
-        self.seed({"docs/decisions/README.md": None})
+        self.repo.seed({"docs/decisions/README.md": None})
         assert not (self.repo.root / "docs/decisions/README.md").exists(), "the README must be gone"
 
         run = self.repo.launch("adrs")
@@ -1278,7 +1193,7 @@ class TestRun(Fixture):
         The zero-count and 'no ADR declared a rev' guards fire, and a real citation present in the tree is left
         unjudged.
         """
-        self.seed(
+        self.repo.seed(
             {
                 **NO_DECISIONS,
                 "docs/decisions/README.md": index(),

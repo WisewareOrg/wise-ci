@@ -115,19 +115,59 @@ def index(*rows: str) -> str:
     return "# Architecture decision records\n\n| # | Rev | Decided | Decision |\n|---|---|---|---|\n" + "".join(rows)
 
 
+def valid_index(*extra: str, rev_0001: int | str = 1, rev_0002: int | str = 1) -> str:
+    """Build the valid repository's index text, with further rows after the two it holds.
+
+    Args:
+        *extra: Rows to append.
+        rev_0001: The rev the first ADR's row carries.
+        rev_0002: The rev the second ADR's row carries.
+
+    Returns:
+        The text of the README.
+    """
+    return index(row("0001", rev_0001, FILE_0001), row("0002", rev_0002, FILE_0002), *extra)
+
+
+def valid_citations(rev_0001: int = 1, rev_0002: int = 1) -> str:
+    """Build the valid repository's citations file: one prose citation of the first ADR, one link to the second.
+
+    Args:
+        rev_0001: The rev the prose citation pins.
+        rev_0002: The rev the link citation pins.
+
+    Returns:
+        The text of the citations file.
+    """
+    return (
+        f"Prose citation: {cite('0001', rev_0001)}.\n\n"
+        f"Link citation: {link('0002', rev_0002, f'docs/decisions/{FILE_0002}')}.\n\n"
+        "A link to a non-ADR file: [see also](README.md).\n"
+    )
+
+
+def valid_files() -> dict[str, str]:
+    """Build every file of the valid repository: two contiguous, fully indexed ADRs at rev 1 and one citation of each.
+
+    Returns:
+        Each path under the root and its text.
+    """
+    return {
+        "docs/decisions/README.md": valid_index(),
+        "docs/decisions/TEMPLATE.md": "# NNNN — Title\n",
+        f"docs/decisions/{FILE_0001}": adr_text("0001"),
+        f"docs/decisions/{FILE_0002}": adr_text("0002"),
+        "CITATIONS.md": valid_citations(),
+    }
+
+
+DECISIONS_FILES = tuple(path for path in valid_files() if path.startswith("docs/decisions/"))
+
+
 def build_valid(repo: FixtureRepo) -> None:
     """Write the valid repository: two contiguous, fully indexed ADRs at rev 1 and one citation of each, all current.
 
     Args:
         repo: The fixture repository to write into.
     """
-    repo.write("docs/decisions/README.md", index(row("0001", 1, FILE_0001), row("0002", 1, FILE_0002)))
-    repo.write("docs/decisions/TEMPLATE.md", "# NNNN — Title\n")
-    repo.write(f"docs/decisions/{FILE_0001}", adr_text("0001"))
-    repo.write(f"docs/decisions/{FILE_0002}", adr_text("0002"))
-    repo.write(
-        "CITATIONS.md",
-        f"Prose citation: {cite('0001', 1)}.\n\n"
-        f"Link citation: {link('0002', 1, f'docs/decisions/{FILE_0002}')}.\n\n"
-        "A link to a non-ADR file: [see also](README.md).\n",
-    )
+    repo.seed(valid_files())
