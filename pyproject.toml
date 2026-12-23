@@ -29,6 +29,8 @@ python-preference = "only-system"
 
 [tool.uv.build-backend]
 module-root = ""
+# Test plumbing stays out of the wheel: a uv_build wheel carries conftest.py and *_test.py by default.
+wheel-exclude = ["**/*_test.py", "**/conftest.py", "**/fixtures.py", "wise_ci/_testing/**"]
 
 [dependency-groups]
 test = [
