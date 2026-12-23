@@ -25,6 +25,10 @@ No arguments. The check runs only for a pull request: it reads the event payload
 `GITHUB_EVENT_PATH`, `GITHUB_REPOSITORY` (`owner/repo`) and `GITHUB_TOKEN`, a token that can read the
 pull request and its linked issue.
 
+A GitHub read the check cannot complete (an unreachable host, a reply status other than those it
+judges, a reply it cannot read, and a missing `GITHUB_TOKEN`) is "not judged", naming the cause,
+never failed and never passed.
+
 ## History
 
 **The branch types are built in, not a `types` input.** PROC-010 fixes the ticket-type set; a

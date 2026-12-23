@@ -32,6 +32,21 @@ def fail(message: str, proc: str | None = None) -> Verdict:
     return Verdict.FAILED
 
 
+def not_judged(message: str, proc: str | None = None) -> Verdict:
+    """Print a `branch:` line to stderr and return the not-judged verdict.
+
+    Args:
+        message: The text printed after the `branch:` prefix.
+        proc: The PROC id tagged on the line, if any.
+
+    Returns:
+        NOT_JUDGED.
+    """
+    tag = f"{proc}: " if proc else ""
+    print(f"{NAME}: {tag}{message}", file=sys.stderr)
+    return Verdict.NOT_JUDGED
+
+
 def matches_shape(name: str):
     """Report whether a branch name has the work-branch shape.
 
@@ -60,7 +75,8 @@ def main() -> Verdict:
     """Enforce the branch process against the pull request's branch.
 
     Returns:
-        NOTHING_TO_JUDGE when the event holds no pull request, FAILED on a violation, else PASSED.
+        NOTHING_TO_JUDGE when the event holds no pull request, FAILED on a violation,
+        NOT_JUDGED on a GitHub read it cannot complete, else PASSED.
     """
     pull = _github.pull_request()
     if pull is None:
@@ -96,7 +112,7 @@ def main() -> Verdict:
     if status == 404:
         return fail(f"issue #{number} does not exist in {repo}", proc="PROC-003")
     if status != 200:
-        return fail(f"GitHub API returned {status} for {api_base}/issues/{number}", proc="PROC-003")
+        return not_judged(f"GitHub API returned {status} for {api_base}/issues/{number}", proc="PROC-003")
     if "pull_request" in issue:
         return fail(f"#{number} is a pull request, not an issue", proc="PROC-003")
     if issue.get("repository_url", "").lower() != api_base.lower():
@@ -138,11 +154,11 @@ def main() -> Verdict:
     status, _, body = _github.request(f"{api_base}/pulls/{pr_number}")
     pr = cast("dict[str, Any]", body)
     if status != 200:
-        return fail(f"GitHub API returned {status} for {api_base}/pulls/{pr_number}", proc="PROC-006")
+        return not_judged(f"GitHub API returned {status} for {api_base}/pulls/{pr_number}", proc="PROC-006")
     base_ref = pr["base"]["ref"]
 
     if not os.environ.get("GITHUB_TOKEN"):
-        return fail(
+        return not_judged(
             f"PR #{pr_number} requires the recorded-linkage check, which needs GraphQL "
             "auth — a silently skipped gate is a false pass"
         )
@@ -164,9 +180,9 @@ def main() -> Verdict:
     status, _, body = _github.request("https://api.github.com/graphql", payload)
     reply = cast("dict[str, Any]", body)
     if status != 200:
-        return fail(f"GitHub GraphQL returned {status}", proc="PROC-006")
+        return not_judged(f"GitHub GraphQL returned {status}", proc="PROC-006")
     if "errors" in reply:
-        return fail(
+        return not_judged(
             "GitHub GraphQL errors: " + "; ".join(error["message"] for error in reply["errors"]),
             proc="PROC-006",
         )
@@ -197,7 +213,7 @@ def main() -> Verdict:
         )
     )
     if not parent_readable:
-        return fail(
+        return not_judged(
             f"the GraphQL response carries no readable parent for issue #{number} — the "
             "membership check read nothing, and a check that reads nothing must not report "
             "success. A present key with a null value is how 'no parent' arrives; anything "

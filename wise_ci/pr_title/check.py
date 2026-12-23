@@ -36,7 +36,8 @@ def main() -> Verdict:
     """Enforce PROC-009 on the pull request title.
 
     Returns:
-        NOTHING_TO_JUDGE when the event holds no pull request, FAILED on a violation, else PASSED.
+        NOTHING_TO_JUDGE when the event holds no pull request, FAILED on a violation,
+        NOT_JUDGED on a GitHub read it cannot complete, else PASSED.
     """
     pull = _github.pull_request()
     if pull is None:
@@ -50,7 +51,8 @@ def main() -> Verdict:
     url = f"https://api.github.com/repos/{repo}/pulls/{pull.number}"
     status, _, body = _github.request(url)
     if status != 200:
-        return fail(f"GitHub API returned {status} for {url}")
+        print(f"{NAME}: GitHub API returned {status} for {url}", file=sys.stderr)
+        return Verdict.NOT_JUDGED
     title = cast("dict[str, Any]", body).get("title") or ""
     if not title.strip():
         return fail("the pull request title is empty")

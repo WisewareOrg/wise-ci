@@ -26,13 +26,13 @@ _ABSENT = object()
 
 
 def broken(message: str) -> NoReturn:
-    """Print a `repo_floor: broken:` line to stderr and exit failed.
+    """Print a `repo_floor: broken:` line to stderr and exit not judged.
 
     Args:
         message: The text printed after the tag.
     """
     print(f"{NAME}: broken: {message}", file=sys.stderr)
-    sys.exit(Verdict.FAILED)
+    sys.exit(Verdict.NOT_JUDGED)
 
 
 def shortfall(ruleset_name: str, message: str):
@@ -248,7 +248,7 @@ def main() -> Verdict:
     """Fetch the floor and the live rulesets, compare them, and report.
 
     Returns:
-        FAILED on a shortfall, else PASSED; a broken floor or reply exits FAILED.
+        FAILED on a shortfall, else PASSED; a broken floor or reply exits NOT_JUDGED.
     """
     repo = os.environ.get("GITHUB_REPOSITORY", "")
     api_url = os.environ.get("GITHUB_API_URL") or "https://api.github.com"

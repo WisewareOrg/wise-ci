@@ -34,19 +34,20 @@ repository itself, under the names `GET /repos/{owner}/{repo}` returns them. The
 (type-strict, a nested mapping recurses, a shortfall names the full key path, a live `null` is a
 value). A floor key the live response omits, at any depth, is reported "not verified" and never
 counts as a shortfall or a pass. A floor without `repository:`, or with an empty one, makes no
-settings fetch; a `repository:` that is not a mapping, a non-200 response fails the run as "broken".
+settings fetch; a `repository:` that is not a mapping, a non-200 response are "broken": the check is not judged.
 
 **Contributing guide.** The root, `docs/` and `.github/` listings must hold no entry other than a directory (a file, symlink or submodule) named
 `CONTRIBUTING`, with any extension and in any letter case; each one found is a shortfall. On a pull
 request the listings are read at its head commit, so a pull request adding one falls short; on any
 other event, at the default branch. `WisewareOrg/.github` holds the organization's guide and is
 never listed. A `docs/` or `.github/` that does not exist, or is a file, passes; any other failure to
-read a listing fails the run as "broken".
+read a listing is "broken": the check is not judged.
 
 A required bypass actor list is never verifiable with a workflow token, so every floor-named ruleset
 found live is reported "bypass not verified" regardless of who can actually bypass it. A read
-failure — a fetch error, a 404, a rate limit, a floor file that is empty or malformed — fails the
-run as "broken", never as a shortfall and never as a pass.
+failure — an unreachable host, a 200 reply that is not JSON (its cause printed by the client, not a
+`repo_floor: broken:` line), a non-200 status, a 404, a rate limit, or a floor file that is empty or
+malformed — leaves the check "not judged", never a shortfall and never a pass.
 
 The floor's location (`WisewareOrg/.github`, `repository-floor.yml`, `main`) is fixed in
 `check.py`, not an input: `WisewareOrg/.github`'s own pull requests are the one exception, reading the
@@ -98,5 +99,5 @@ short of the floor repo_floor is itself checking.
 
 **A GitHub response of the wrong shape.** A REST response that is valid JSON but the wrong shape
 for its endpoint — an object where a list is expected, or the reverse — crashes repo_floor rather
-than reporting it "broken", though the run still exits non-zero. Accepted: GitHub does not send a
+than reporting it "broken": it is not judged (exit 1). The run still fails. Accepted: GitHub does not send a
 200 response in that shape.

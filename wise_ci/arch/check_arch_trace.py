@@ -18,6 +18,8 @@ from urllib.request import url2pathname
 
 import yaml
 
+from wise_ci._runner import Verdict
+
 from .likec4 import run, validate
 
 NAME = __name__.split(".")[1]
@@ -141,7 +143,7 @@ def read_tree(requirements: Path) -> Tree:
         requirements: The `docs/requirements` directory.
 
     Returns:
-        The tree. An unreadable file or a non-bool `active` exits through `sys.exit`.
+        The tree. An unreadable file or a non-bool `active` prints its reason and exits FAILED.
     """
     items = []
     for tier in _TIERS:
@@ -153,12 +155,15 @@ def read_tree(requirements: Path) -> Tree:
             try:
                 data = yaml.safe_load(path.read_text(encoding="utf-8"))
             except yaml.YAMLError:
-                sys.exit(f"{NAME}: {shown}: not valid YAML")
+                print(f"{NAME}: {shown}: not valid YAML", file=sys.stderr)
+                sys.exit(Verdict.FAILED)
             if not isinstance(data, dict):
-                sys.exit(f"{NAME}: {shown}: not a YAML mapping")
+                print(f"{NAME}: {shown}: not a YAML mapping", file=sys.stderr)
+                sys.exit(Verdict.FAILED)
             active = data.get("active", True)
             if not isinstance(active, bool):
-                sys.exit(f"{NAME}: {shown}: active is not true or false")
+                print(f"{NAME}: {shown}: active is not true or false", file=sys.stderr)
+                sys.exit(Verdict.FAILED)
             items.append(
                 Item(
                     tier,

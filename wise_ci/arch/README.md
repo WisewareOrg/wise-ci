@@ -82,7 +82,7 @@ read, and a subdirectory holding its own `.doorstop.yml` (an embedded document) 
 Unlike Doorstop, a file whose stem is not a valid requirement identifier is read as an item, not
 skipped. The top-level keys read are `active`, `status` and `header`; no Doorstop is imported. A
 missing `tst/` is not an error. An unparseable file, an empty file or one that is not a mapping, and
-an `active` that is not a YAML boolean each exit 1 with `arch: <path>: not valid YAML`, `not a YAML
+an `active` that is not a YAML boolean each fail the check with `arch: <path>: not valid YAML`, `not a YAML
 mapping` or `active is not true or false`.
 
 **Tags to tree.** A tag counts when it is applied to an element, a relationship, a deployment

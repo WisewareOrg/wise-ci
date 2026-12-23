@@ -32,6 +32,9 @@ directory. commitlint is installed from this directory's `package-lock.json` und
 wheel and runs under the environment `_npm.child_env()` builds, not the job's full one, so
 `GITHUB_TOKEN` and anything else the job carries never reaches it.
 
+A GitHub read the check cannot complete (an unreachable host, a reply status other than 200, a
+reply it cannot read) is "not judged", naming the cause, never failed and never passed.
+
 ## What this does not catch
 
 **A caller's job not named `pr-title`.** The floor names `pr-title` as a required-status-check
