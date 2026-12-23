@@ -15,8 +15,8 @@ from pathlib import Path
 
 import pytest
 
-from wise_checks import _npm, _testing
-from wise_checks.arch import likec4
+from wise_ci import _npm, _testing
+from wise_ci.arch import likec4
 
 GOOD_MODEL = """\
 specification {

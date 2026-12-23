@@ -1,6 +1,6 @@
 """The valid repository `eol` judges `passed`; never shipped."""
 
-from wise_checks._testing.repo import FixtureRepo
+from wise_ci._testing.repo import FixtureRepo
 
 VALID_FILE = "eol-valid.txt"
 

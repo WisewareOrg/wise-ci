@@ -4,15 +4,15 @@ import subprocess
 import sys
 from pathlib import Path
 
-import wise_checks
-from wise_checks._testing import python_project
-from wise_checks._testing.repo import FixtureRepo
+import wise_ci
+from wise_ci._testing import python_project
+from wise_ci._testing.repo import FixtureRepo
 
 
 def build_valid(repo: FixtureRepo) -> None:
     """Write the shared Python project and a `.venv` for ty to check against; a second call keeps the first `.venv`.
 
-    The `.venv` can import `wise_checks`, as a repository running the `reqs` hook does.
+    The `.venv` can import `wise_ci`, as a repository running the `reqs` hook does.
 
     Args:
         repo: The repository to write into.
@@ -26,4 +26,4 @@ def build_valid(repo: FixtureRepo) -> None:
         text=True,
         check=True,
     ).stdout.strip()
-    (Path(purelib) / "wise_checks.pth").write_text(f"{Path(wise_checks.__file__).resolve().parents[1]}\n")
+    (Path(purelib) / "wise_ci.pth").write_text(f"{Path(wise_ci.__file__).resolve().parents[1]}\n")

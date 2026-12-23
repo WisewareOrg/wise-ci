@@ -17,9 +17,9 @@ from typing import NamedTuple, cast
 
 import pytest
 
-from wise_checks._testing.repo import FixtureRepo
-from wise_checks.arch import check_arch_model, fixtures, likec4
-from wise_checks.arch.fixtures import ARTIFACT, DOCUMENT, GENERATED, MODEL_FILE, Outcome
+from wise_ci._testing.repo import FixtureRepo
+from wise_ci.arch import check_arch_model, fixtures, likec4
+from wise_ci.arch.fixtures import ARTIFACT, DOCUMENT, GENERATED, MODEL_FILE, Outcome
 
 SYMLINK_OUT = object()
 DIRECTORY = object()

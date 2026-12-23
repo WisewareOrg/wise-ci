@@ -9,7 +9,7 @@ from pathlib import Path
 
 import yaml
 
-from wise_checks._testing.repo import FixtureRepo
+from wise_ci._testing.repo import FixtureRepo
 
 DOORSTOP = str(Path(sys.executable).with_name("doorstop"))
 
@@ -30,7 +30,7 @@ _ATTRIBUTES = {
 _TST_EXTENSIONS = {"item_sha_required": True, "item_validator": ".req_sha_item_validator.py"}
 _SHIM = (
     '"""The item validator Doorstop loads."""\n\n'
-    "from wise_checks.reqs.req_sha_item_validator import item_validator\n\n"
+    "from wise_ci.reqs.req_sha_item_validator import item_validator\n\n"
     '__all__ = ["item_validator"]\n'
 )
 

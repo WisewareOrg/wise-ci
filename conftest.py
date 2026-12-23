@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from wise_checks import _testing
+from wise_ci import _testing
 
 
 @pytest.fixture(autouse=True)
@@ -59,7 +59,7 @@ def npm_cache(tmp_path_factory: pytest.TempPathFactory, worker_id: str, cache_ho
         worker_id: The xdist worker's id, `master` when not distributed.
         cache_home: The session's cache home.
     """
-    from wise_checks import _npm, _runner
+    from wise_ci import _npm, _runner
 
     root = shared_root(tmp_path_factory, worker_id)
     with open(root / "npm-install.lock", "w") as lock, pytest.MonkeyPatch.context() as monkeypatch:

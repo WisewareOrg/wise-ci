@@ -10,8 +10,8 @@ from typing import NamedTuple
 
 import pytest
 
-from wise_checks import _runner
-from wise_checks._testing.repo import FixtureRepo, compose
+from wise_ci import _runner
+from wise_ci._testing.repo import FixtureRepo, compose
 
 PASS = "return Verdict.PASSED"
 FAIL = "return Verdict.FAILED"
@@ -24,9 +24,7 @@ EXIT_9 = "sys.exit(9)"
 EXIT_14 = "sys.exit(14)"
 WRITE_MARKER_AND_FAIL = 'Path("marker").write_text("ran"); return Verdict.FAILED'
 
-MOCK_HEADER = (
-    "import os\nimport signal\nimport sys\nfrom pathlib import Path\n\nfrom wise_checks._runner import Verdict\n"
-)
+MOCK_HEADER = "import os\nimport signal\nimport sys\nfrom pathlib import Path\n\nfrom wise_ci._runner import Verdict\n"
 VALID_CHECK = f"{MOCK_HEADER}\n\ndef main():\n    return Verdict.PASSED\n"
 README = "A mock check.\n"
 INIT = ""
@@ -39,7 +37,7 @@ class RunResult(NamedTuple):
 
     Attributes:
         status: `main`'s return value, or the code of the `SystemExit` it raised.
-        verdicts: Each check's words, from the table after the last `wise-checks: verdicts` line.
+        verdicts: Each check's words, from the table after the last `wise-ci: verdicts` line.
         output: Standard output.
         stderr: Standard error.
         summary: The step-summary file's text, or None when none was written.
@@ -167,8 +165,8 @@ class TestRunner:
         captured = self.capfd.readouterr()
         summary = self.summary_path.read_text() if self.summary_path.exists() else None
         table = (
-            captured.out.rsplit("wise-checks: verdicts\n", 1)[1].splitlines()
-            if "wise-checks: verdicts\n" in captured.out
+            captured.out.rsplit("wise-ci: verdicts\n", 1)[1].splitlines()
+            if "wise-ci: verdicts\n" in captured.out
             else []
         )
         verdicts = {name: words for name, words in (line.split(None, 1) for line in table)}
@@ -283,7 +281,7 @@ class TestRunner:
 
         result = self.run()
 
-        table = result.output.rsplit("wise-checks: verdicts\n", 1)[1].splitlines()
+        table = result.output.rsplit("wise-ci: verdicts\n", 1)[1].splitlines()
         assert table == [
             "alpha_pass   passed",
             "b_fail       failed",
@@ -292,7 +290,7 @@ class TestRunner:
         ], f"verdict table lines were {table}"
         lines = result.output.splitlines()
         for name, words in result.verdicts.items():
-            header, verdict = lines.index(f"wise-checks: {name}"), lines.index(f"wise-checks: {name}: {words}")
+            header, verdict = lines.index(f"wise-ci: {name}"), lines.index(f"wise-ci: {name}: {words}")
             assert header < verdict, f"{name}'s header at line {header} is not before its verdict line at {verdict}"
         assert "d_nothing" in result.verdicts, "the check after the failure did not run"
         assert result.status == 1, f"exit status {result.status}, expected 1 with a failed and a not judged check"
@@ -304,7 +302,7 @@ class TestRunner:
         result = self.run("nosuch", **self.ci)
 
         assert result.status == 2, f"exit status {result.status}, expected argparse's usage error 2"
-        assert result.stderr.rstrip().endswith("wise-checks: error: not a check: nosuch"), (
+        assert result.stderr.rstrip().endswith("wise-ci: error: not a check: nosuch"), (
             f"standard error was {result.stderr!r}"
         )
         assert not (self.repo.root / "marker").exists(), "a check ran before the unknown name was refused"
@@ -318,7 +316,7 @@ class TestRunner:
         result = self.run("_shared", **self.ci)
 
         assert result.status == 2, f"exit status {result.status}, expected argparse's usage error 2"
-        assert result.stderr.rstrip().endswith("wise-checks: error: not a check: _shared"), (
+        assert result.stderr.rstrip().endswith("wise-ci: error: not a check: _shared"), (
             f"standard error was {result.stderr!r}"
         )
         assert result.output == "", f"standard output was {result.output!r}, expected no header or table"
@@ -328,10 +326,10 @@ class TestRunner:
         result = self.run()
 
         assert result.status == 1, f"exit status {result.status}, expected 1"
-        assert result.stderr == f"wise-checks: no check found under {self.package}\n", (
+        assert result.stderr == f"wise-ci: no check found under {self.package}\n", (
             f"standard error was {result.stderr!r}"
         )
-        assert "wise-checks: verdicts" not in result.output, "a verdict table was printed for no check"
+        assert "wise-ci: verdicts" not in result.output, "a verdict table was printed for no check"
 
     @pytest.mark.parametrize(
         ("github_api", "expected"),
@@ -378,11 +376,11 @@ class TestRunner:
 
         lines = result.output.splitlines()
         group, hello, end = (
-            lines.index(line) for line in ("::group::wise-checks: a_pass", "hello from a_pass", "::endgroup::")
+            lines.index(line) for line in ("::group::wise-ci: a_pass", "hello from a_pass", "::endgroup::")
         )
         assert group < hello < end, f"a_pass's output was not inside its group: {lines}"
-        assert lines[end + 1] == "wise-checks: a_pass: passed", f"the verdict line did not follow the group: {lines}"
-        assert "::group::wise-checks: b_reads" in lines, f"b_reads had no group title: {lines}"
+        assert lines[end + 1] == "wise-ci: a_pass: passed", f"the verdict line did not follow the group: {lines}"
+        assert "::group::wise-ci: b_reads" in lines, f"b_reads had no group title: {lines}"
         assert result.summary == ("| Check | Verdict |\n|---|---|\n| a_pass | passed |\n| b_reads | passed |\n"), (
             f"summary was {result.summary!r}"
         )

@@ -5,7 +5,7 @@ renderer of its `pyproject.toml`, which a case turns one knob of to write a viol
 floor's constants, never a retyped copy.
 """
 
-from wise_checks._testing.repo import FixtureRepo
+from wise_ci._testing.repo import FixtureRepo
 
 PYPROJECT = "pyproject.toml"
 GITIGNORE = ".gitignore"
@@ -70,7 +70,7 @@ def pyproject(
     Returns:
         The `pyproject.toml` text.
     """
-    from wise_checks.python_floor import check as floor
+    from wise_ci.python_floor import check as floor
 
     project = '[project]\nname = "fixture"\nversion = "0"\n'
     if requires is not None:

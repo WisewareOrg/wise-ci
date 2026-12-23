@@ -15,10 +15,10 @@ _ISOLATION = {
     "GIT_CONFIG_VALUE_1": "0",
 }
 _IDENTITY = {
-    "GIT_AUTHOR_NAME": "wise-checks tests",
-    "GIT_AUTHOR_EMAIL": "wise-checks-tests@wise-ci.invalid",
-    "GIT_COMMITTER_NAME": "wise-checks tests",
-    "GIT_COMMITTER_EMAIL": "wise-checks-tests@wise-ci.invalid",
+    "GIT_AUTHOR_NAME": "wise-ci tests",
+    "GIT_AUTHOR_EMAIL": "wise-ci-tests@wise-ci.invalid",
+    "GIT_COMMITTER_NAME": "wise-ci tests",
+    "GIT_COMMITTER_EMAIL": "wise-ci-tests@wise-ci.invalid",
 }
 _KEPT_COVERAGE_PREFIX = "COVERAGE_PROCESS_"
 _DROPPED_PREFIXES = ("GIT_", "GITHUB_", "RUNNER_", "COVERAGE_")

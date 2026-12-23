@@ -32,8 +32,8 @@ from typing import NamedTuple
 
 import pytest
 
-from wise_checks._testing.repo import FixtureRepo, Run
-from wise_checks.adrs.fixtures import ADR, FILE_0001, FILE_0002, adr_text, build_valid, cite, index, link, row
+from wise_ci._testing.repo import FixtureRepo, Run
+from wise_ci.adrs.fixtures import ADR, FILE_0001, FILE_0002, adr_text, build_valid, cite, index, link, row
 
 STAGES = ("check_adr_index", "check_adr_revs", "check_adr_release")
 

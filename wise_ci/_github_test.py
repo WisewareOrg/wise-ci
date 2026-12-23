@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from wise_checks import _github
-from wise_checks._runner import Verdict
+from wise_ci import _github
+from wise_ci._runner import Verdict
 
 URL = "https://api.github.com/repos/x/y"
 TOKEN = "tok-secret-123"

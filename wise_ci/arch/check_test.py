@@ -11,9 +11,9 @@ from pathlib import Path
 
 import pytest
 
-from wise_checks import _testing
-from wise_checks._testing.repo import FixtureRepo
-from wise_checks.arch import fixtures
+from wise_ci import _testing
+from wise_ci._testing.repo import FixtureRepo
+from wise_ci.arch import fixtures
 
 CHECK = "arch"
 PASSED = "passed"

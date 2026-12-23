@@ -1,7 +1,7 @@
 """The valid repository `reqs` judges `passed`; never shipped."""
 
-from wise_checks._testing import requirements_tree
-from wise_checks._testing.repo import FixtureRepo
+from wise_ci._testing import requirements_tree
+from wise_ci._testing.repo import FixtureRepo
 
 REQUIREMENTS = requirements_tree.REQUIREMENTS
 SKIP_MARKER = ".claude/.doorstop.skip-all"

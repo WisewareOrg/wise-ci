@@ -16,9 +16,9 @@ from typing import NamedTuple
 import pytest
 import yaml
 
-from wise_checks._testing import requirements_tree
-from wise_checks._testing.repo import FixtureRepo, Run
-from wise_checks.reqs.fixtures import REQUIREMENTS, SKIP_MARKER
+from wise_ci._testing import requirements_tree
+from wise_ci._testing.repo import FixtureRepo, Run
+from wise_ci.reqs.fixtures import REQUIREMENTS, SKIP_MARKER
 
 CHECK = "reqs"
 PASSED = "passed"

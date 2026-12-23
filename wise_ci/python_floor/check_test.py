@@ -14,9 +14,9 @@ from typing import Any, NamedTuple
 
 import pytest
 
-from wise_checks._testing import python_project
-from wise_checks._testing.repo import FixtureRepo, Run
-from wise_checks.python_floor import fixtures
+from wise_ci._testing import python_project
+from wise_ci._testing.repo import FixtureRepo, Run
+from wise_ci.python_floor import fixtures
 
 PASS_LINE = "python_floor: pyproject.toml meets the floor."
 NO_PYTHON_LINE = "python_floor: no Python — no tracked .py files."
@@ -351,7 +351,7 @@ class TestPythonFloor:
 
     def test_the_readme_states_the_floor_values(self) -> None:
         """The README carries every value the module enforces, so a constant cannot change unseen."""
-        from wise_checks.python_floor import check
+        from wise_ci.python_floor import check
 
         readme = (Path(check.__file__).parent / "README.md").read_text()
 

@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import NamedTuple
 
-from wise_checks import _runner, _testing
+from wise_ci import _runner, _testing
 
 
 class Run(NamedTuple):

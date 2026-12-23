@@ -7,8 +7,8 @@ from typing import NamedTuple
 
 import pytest
 
-from wise_checks._testing.repo import FixtureRepo
-from wise_checks.eol import fixtures
+from wise_ci._testing.repo import FixtureRepo
+from wise_ci.eol import fixtures
 
 UNTRACKED_MSG = "untracked, so this check cannot search them — git add or gitignore each."
 CRLF_PLAIN = "CRLF found in the files above; the repo is LF-only (.gitattributes)."

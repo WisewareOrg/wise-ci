@@ -16,10 +16,10 @@ from typing import cast
 
 import pytest
 
-from wise_checks._testing.repo import FixtureRepo
-from wise_checks.arch import check_arch_trace as trace
-from wise_checks.arch import likec4
-from wise_checks.arch.fixtures import MODEL_DIR, MODEL_FILE, Outcome
+from wise_ci._testing.repo import FixtureRepo
+from wise_ci.arch import check_arch_trace as trace
+from wise_ci.arch import likec4
+from wise_ci.arch.fixtures import MODEL_DIR, MODEL_FILE, Outcome
 
 ELEMENT_A = "element 'A'"
 RELATIONSHIP = "relationship 'uses'"

@@ -4,9 +4,9 @@ from collections.abc import Callable
 from string import Template
 from typing import NamedTuple
 
-from wise_checks._testing import requirements_tree
-from wise_checks._testing.repo import FixtureRepo
-from wise_checks.arch import check_arch_model
+from wise_ci._testing import requirements_tree
+from wise_ci._testing.repo import FixtureRepo
+from wise_ci.arch import check_arch_model
 
 MODEL_DIR = "docs/architecture/model"
 MODEL_FILE = f"{MODEL_DIR}/model.likec4"

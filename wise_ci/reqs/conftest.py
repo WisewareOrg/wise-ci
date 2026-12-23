@@ -2,8 +2,8 @@
 
 import pytest
 
-from wise_checks._testing.repo import FixtureRepo
-from wise_checks.reqs import fixtures
+from wise_ci._testing.repo import FixtureRepo
+from wise_ci.reqs import fixtures
 
 
 @pytest.fixture(scope="session")

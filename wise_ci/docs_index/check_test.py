@@ -11,9 +11,9 @@ from pathlib import Path
 
 import pytest
 
-from wise_checks._testing.repo import FixtureRepo
-from wise_checks.docs_index import fixtures
-from wise_checks.docs_index.fixtures import ALPHA, BETA, INDEX, OVERVIEW, index, row
+from wise_ci._testing.repo import FixtureRepo
+from wise_ci.docs_index import fixtures
+from wise_ci.docs_index.fixtures import ALPHA, BETA, INDEX, OVERVIEW, index, row
 
 HEADER = fixtures.HEADER
 ROW_OVERVIEW = row("OVERVIEW.md", "OVERVIEW.md")
@@ -177,7 +177,7 @@ MUST_FAIL = [
     ),
 ]
 
-# Legal Markdown the check refuses (wise_checks/docs_index/README.md § Known rejections): each fails rather than
+# Legal Markdown the check refuses (wise_ci/docs_index/README.md § Known rejections): each fails rather than
 # letting a defect through.
 KNOWN_REJECTIONS = [
     pytest.param(
@@ -357,7 +357,7 @@ class TestDocsIndex:
         assert f"{MACHINERY} .github/" in run.output, f"stdout does not name .github/: {run.output}"
 
     def test_new_dot_directory_passes_and_is_named(self) -> None:
-        """The accepted gap (wise_checks/docs_index/README.md § What this does not catch).
+        """The accepted gap (wise_ci/docs_index/README.md § What this does not catch).
 
         A new top-level dot-directory is machinery the moment it exists, with no edit anywhere, and the machinery line
         is what names it.

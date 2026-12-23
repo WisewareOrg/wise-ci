@@ -2,7 +2,7 @@
 
 import posixpath
 
-from wise_checks._testing.repo import FixtureRepo
+from wise_ci._testing.repo import FixtureRepo
 
 INDEX = "docs/README.md"
 HEADER = "| Document | Guarantees | Excludes |\n|---|---|---|\n"

@@ -4,7 +4,7 @@ No text here spells a live citation (`ADR` followed by digits) as a literal: eve
 separate parts, so this file never reads as a citation when the check judges wise-ci's own tree.
 """
 
-from wise_checks._testing.repo import FixtureRepo
+from wise_ci._testing.repo import FixtureRepo
 
 ADR = "ADR"
 FILE_0001 = "0001-decision.md"

@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from wise_checks import _npm, _testing
-from wise_checks._runner import Verdict
+from wise_ci import _npm, _testing
+from wise_ci._runner import Verdict
 
 CACHE_KEYS = [
     pytest.param(
@@ -29,9 +29,9 @@ CACHE_KEYS = [
 ]
 
 CACHE_BASES = [
-    pytest.param({"XDG_CACHE_HOME": "/xdg", "HOME": "/home/u"}, Path("/xdg/wise-checks"), id="xdg-set"),
-    pytest.param({"HOME": "/home/u"}, Path("/home/u/.cache/wise-checks"), id="xdg-unset"),
-    pytest.param({"XDG_CACHE_HOME": "", "HOME": "/home/u"}, Path("/home/u/.cache/wise-checks"), id="xdg-empty"),
+    pytest.param({"XDG_CACHE_HOME": "/xdg", "HOME": "/home/u"}, Path("/xdg/wise-ci"), id="xdg-set"),
+    pytest.param({"HOME": "/home/u"}, Path("/home/u/.cache/wise-ci"), id="xdg-unset"),
+    pytest.param({"XDG_CACHE_HOME": "", "HOME": "/home/u"}, Path("/home/u/.cache/wise-ci"), id="xdg-empty"),
 ]
 
 
