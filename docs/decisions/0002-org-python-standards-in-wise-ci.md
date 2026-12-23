@@ -34,7 +34,7 @@ repository with no local entry point, so they drift. The constraints:
   tracked `ruff.toml`, `.ruff.toml` or `ty.toml` anywhere and a `[tool.ruff]` or `[tool.ty]` in a
   non-root `pyproject.toml`; a repository tracking Python has a root `pyproject.toml`; a repository
   tracking no Python passes. The values are
-  [`wise_checks/python_floor/README.md`](../../wise_checks/python_floor/README.md)'s.
+  [`wise_ci/python_floor/README.md`](../../wise_ci/python_floor/README.md)'s.
 - **Scope is every tracked `.py` file, with no exclusions.** interrogate and pydoclint receive
   `git ls-files '*.py'`; ruff and ty honour `.gitignore`.
 - **The type checker is ty**, on its default rules. It is beta

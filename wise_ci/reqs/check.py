@@ -19,7 +19,7 @@ from pathlib import Path
 
 from doorstop.common import DoorstopError
 
-from wise_checks._runner import Verdict
+from wise_ci._runner import Verdict
 
 from . import (
     check_citations,

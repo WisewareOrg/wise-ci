@@ -11,7 +11,7 @@ import tempfile
 from collections.abc import Mapping
 from pathlib import Path
 
-from wise_checks._runner import Verdict
+from wise_ci._runner import Verdict
 
 _PACKAGE_FILES = ("package.json", "package-lock.json")
 
@@ -64,7 +64,7 @@ def cache_base(environ: Mapping[str, str]) -> Path:
     """
     xdg = environ.get("XDG_CACHE_HOME")
     root = Path(xdg) if xdg else Path(environ["HOME"]) / ".cache"
-    return root / "wise-checks"
+    return root / "wise-ci"
 
 
 def install(package_dir: Path) -> Path:

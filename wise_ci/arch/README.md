@@ -19,7 +19,7 @@ Any LikeC4 subcommand works, including ones this package never calls itself (`st
 ## The install cache
 
 The first call runs `npm ci --ignore-scripts` from the frozen lock into
-`$XDG_CACHE_HOME/wise-checks/arch/<key>/` (`~/.cache/wise-checks/arch/<key>/` when
+`$XDG_CACHE_HOME/wise-ci/arch/<key>/` (`~/.cache/wise-ci/arch/<key>/` when
 `XDG_CACHE_HOME` is unset or empty). Every later call finds it and installs nothing. `<key>` is the
 lock's SHA-256, `sys.platform` and the machine architecture: the lock carries per-platform optional
 bindings (`@rolldown/binding-*`, `lightningcss-*`) and `npm ci` installs only the current platform's.
@@ -28,7 +28,7 @@ libc is not in the key. Delete the directory to reinstall.
 The install is staged in a temporary directory beside the final one and renamed into place only when
 `npm ci` succeeds, so a failed install leaves no half-installed key. `npm ci`'s own output goes to
 stderr, which leaves stdout to LikeC4. Both `npm ci` and LikeC4 run with the one environment
-`wise_checks/_npm.py`'s `child_env()` builds, `PATH` and `HOME` only, so `GITHUB_TOKEN` never reaches them; the lock's exact pin,
+`wise_ci/_npm.py`'s `child_env()` builds, `PATH` and `HOME` only, so `GITHUB_TOKEN` never reaches them; the lock's exact pin,
 installed with `--ignore-scripts`, covers the rest. No other variable the caller set reaches them
 either: proxy variables, `NODE_OPTIONS`, `NO_COLOR` and LikeC4 settings are dropped. npm still
 reads `$HOME/.npmrc`, so a registry behind a proxy installs when the proxy is set there
@@ -148,7 +148,7 @@ With the distribution installed as [`../../README.md`](../../README.md) § Consu
 
 ```sh
 uv run --locked likec4 --version
-uv run --locked wise-checks arch
+uv run --locked wise-ci arch
 ```
 
 ## Gaps

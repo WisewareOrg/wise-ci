@@ -27,7 +27,7 @@ From the repository root, with the distribution installed as [`../../README.md`]
 § Consuming the checks describes:
 
 ```sh
-uv run --locked wise-checks eol
+uv run --locked wise-ci eol
 ```
 
 No arguments. The check reads `GITHUB_ACTIONS` itself to decide

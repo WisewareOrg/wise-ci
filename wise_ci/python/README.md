@@ -30,7 +30,7 @@ Sync the repository with the distribution installed as [`../../README.md`](../..
 § Consuming the checks describes, then run it from the repository root:
 
 ```sh
-uv run --locked wise-checks python
+uv run --locked wise-ci python
 ```
 
 No arguments.

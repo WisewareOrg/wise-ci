@@ -29,7 +29,7 @@ From the repository root, with the distribution installed as [`../../README.md`]
 § Consuming the checks describes:
 
 ```sh
-uv run --locked wise-checks python_floor
+uv run --locked wise-ci python_floor
 ```
 
 No arguments.

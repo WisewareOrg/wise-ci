@@ -9,7 +9,7 @@ The repository root is the working directory.
 import subprocess
 from pathlib import Path
 
-from wise_checks._runner import Verdict
+from wise_ci._runner import Verdict
 
 from . import check_adr_index, check_adr_release, check_adr_revs
 

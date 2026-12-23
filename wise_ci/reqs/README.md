@@ -258,7 +258,7 @@ file. A consumer's own gate runs the checks the tree references.
 
 The requirements root resolves against the working directory (`Path.cwd() / "docs/requirements"`). The
 Doorstop project root is always the working directory, never that directory —
-`references[].path` and `Item._hash_reference` resolve against it — so a consumer runs `wise-checks reqs`
+`references[].path` and `Item._hash_reference` resolve against it — so a consumer runs `wise-ci reqs`
 from its repository root, exactly as it would run bare `doorstop` there today.
 
 ## Run locally
@@ -269,14 +269,18 @@ the repository root, with the `.claude/.doorstop.skip-all` marker committed (see
 [`check_skip_marker`](#check_skip_marker)):
 
 ```sh
-uv run --locked wise-checks reqs
+uv run --locked wise-ci reqs
 ```
 
 The `tst` document's `item_validator` extension stays a one-line shim at
 `docs/requirements/tst/.req_sha_item_validator.py`, importing the shared hook:
 
 ```python
-from wise_checks.reqs.req_sha_item_validator import item_validator
+"""The item validator Doorstop loads."""
+
+from wise_ci.reqs.req_sha_item_validator import item_validator
+
+__all__ = ["item_validator"]
 ```
 
 and the document's `.doorstop.yml` keeps both extensions:

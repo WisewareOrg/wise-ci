@@ -9,7 +9,7 @@ import urllib.request
 from email.message import Message
 from typing import NamedTuple, NoReturn
 
-from wise_checks._runner import Verdict
+from wise_ci._runner import Verdict
 
 _NEXT_LINK = re.compile(r'<([^>]+)>\s*;\s*rel="next"')
 

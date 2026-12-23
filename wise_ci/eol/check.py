@@ -17,7 +17,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from wise_checks._runner import Verdict
+from wise_ci._runner import Verdict
 
 ROOT = Path.cwd()
 

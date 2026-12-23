@@ -11,8 +11,8 @@ from enum import IntEnum
 from pathlib import Path
 from typing import NamedTuple
 
-PACKAGE = "wise_checks"
-_PROG = "wise-checks"
+PACKAGE = "wise_ci"
+_PROG = "wise-ci"
 
 
 class Verdict(IntEnum):

@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 from typing import NoReturn
 
-from wise_checks import _npm
+from wise_ci import _npm
 
 NAME = __name__.split(".")[1]
 PACKAGE_DIR = Path(__file__).resolve().parent

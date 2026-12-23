@@ -83,7 +83,7 @@ From the repository root, with the distribution installed as [`../../README.md`]
 § Consuming the checks describes:
 
 ```sh
-uv run --locked wise-checks docs_index
+uv run --locked wise-ci docs_index
 ```
 
 No arguments.

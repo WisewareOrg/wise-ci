@@ -14,7 +14,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from wise_checks._runner import Verdict
+from wise_ci._runner import Verdict
 
 NAME = __name__.split(".")[1]
 LINE_LENGTH = 120

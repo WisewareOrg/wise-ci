@@ -64,9 +64,9 @@ reaches the npm tree this step installs.
 `npm ci --ignore-scripts` from the npm registry into a per-user cache, inside the consumer's own
 job. What covers it: Node and npm come from the `nodejs-wheel-binaries` wheel the distribution pins
 and the consumer's lock holds, never from `PATH`; the LikeC4 version is pinned exactly
-(`wise_checks/arch/package.json` and its `package-lock.json`), Renovate-managed like every other pin
+(`wise_ci/arch/package.json` and its `package-lock.json`), Renovate-managed like every other pin
 in this repository, and `npm ci` refuses to install anything the lockfile does not already pin.
-`npm ci` and LikeC4 run with the environment `wise_checks/_npm.py`'s `child_env()` builds, so
+`npm ci` and LikeC4 run with the environment `wise_ci/_npm.py`'s `child_env()` builds, so
 `GITHUB_TOKEN` never reaches the npm tree this step installs.
 
 **The floor repo-floor checks against is unpinned.** repo-floor reads its floor at `main`, not a

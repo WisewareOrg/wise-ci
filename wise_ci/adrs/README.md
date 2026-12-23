@@ -170,7 +170,7 @@ From the repository root, with the distribution installed as [`../../README.md`]
 § Consuming the checks describes:
 
 ```sh
-uv run --locked wise-checks adrs
+uv run --locked wise-ci adrs
 ```
 
 No arguments. The run must reach `origin`.

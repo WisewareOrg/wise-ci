@@ -12,7 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from wise_checks._runner import Verdict
+from wise_ci._runner import Verdict
 
 NAME = __name__.split(".")[1]
 CODEQL = {"language": "python", "build-mode": "none"}
