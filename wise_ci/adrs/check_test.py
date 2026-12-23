@@ -393,9 +393,6 @@ INDEX_FAILS = [
     ),
 ]
 
-# A target with a non-.md extension, unlike an index test's own "0009-nope.md": the revs stage reads the same
-# link-shaped text and would otherwise judge it as an untitled link to an ADR file. The indentation point under
-# test, a row regex anchored to line start, does not depend on the target's extension.
 INDEX_PASSES = [
     pytest.param(
         {
@@ -446,8 +443,6 @@ INDEX_PASSES = [
         },
         id="a-4-space-indented-example-row",
     ),
-    # This file lies outside docs/decisions/, so the index stage never reads it, but the revs stage scans every
-    # tracked file for citations and would flag a row-shaped link to an ADR file.
     pytest.param(
         {"docs/OTHER.md": row("0009", 1, "0009-nope.txt")},
         id="a-row-in-a-markdown-file-outside-decisions",
@@ -745,9 +740,6 @@ REVS_FAILS = [
         "untracked, so the citation scan cannot read it",
         id="an-untracked-file-anywhere-in-the-tree",
     ),
-    # A line break, optionally with a trailing separator or a blockquote marker opening the next line, sits between
-    # the three letters and the number as readily as a space does, and is reported with the same malformed template,
-    # on the line of the three letters.
     pytest.param(
         {"WRAP.md": f"A note citing {ADR}\n0017 here.\n"},
         ("WRAP.md:1:", f"'{ADR}\\n0017' is not a citation this can pin — write `{ADR} 0017 rev N`"),
@@ -768,8 +760,6 @@ REVS_FAILS = [
         f"is not a citation this can pin — write `{ADR} 0017 rev N`",
         id="a-wrap-with-the-number-indented-on-the-next-line",
     ),
-    # The same wrap pattern cannot tell a missing number from a four-digit year starting the next line; the README
-    # states the same risk.
     pytest.param(
         {"WRAP.md": f"A note:\n{ADR}\n2026 was eventful.\n"},
         f"'{ADR}\\n2026' is not a citation this can pin — write `{ADR} 2026 rev N`",
@@ -780,9 +770,6 @@ REVS_FAILS = [
         f"'{ADR}0001' is not a citation this can pin — write `{ADR} 0001 rev N`",
         id="adrnnnn-with-no-separator-is-malformed",
     ),
-    # A wrap is malformed whether the number is missing or exists: 0001 is one of the valid repository's own
-    # current ADRs, so this case tells joining the wrapped pair and judging it normally apart from reporting every
-    # wrap malformed regardless of what follows. It is the latter.
     pytest.param(
         {"WRAP.md": f"A note citing {ADR}\n0001 rev 1 here.\n"},
         ("WRAP.md:1:", f"'{ADR}\\n0001' is not a citation this can pin — write `{ADR} 0001 rev N`"),
@@ -1004,9 +991,6 @@ RELEASE_FAILS = [
     ),
 ]
 
-# Each working-tree ADR here is one the revs stage reports and the release stage leaves unjudged: judged alone, it
-# would fail the release stage (rev 3 against a default branch at rev 1, or rev 3 against a default branch with no
-# 0003).
 RELEASE_SILENT = [
     pytest.param(
         {f"docs/decisions/{FILE_0001}": adr_text("0001", no_rev_line=True)},

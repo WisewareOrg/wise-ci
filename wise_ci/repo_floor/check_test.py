@@ -107,8 +107,7 @@ def _floor_yaml(*rulesets: dict, repository: dict | None = None) -> str:
     return yaml.safe_dump(floor, sort_keys=False)
 
 
-# A single-ruleset floor used by most main()-level cases below that do not need a second ruleset or the real
-# floor's own shape.
+# A single-ruleset floor for the main()-level cases that need no second ruleset.
 ONE_CONTEXT_FLOOR = _floor_yaml(
     _ruleset(
         rules=[
@@ -120,8 +119,7 @@ ONE_CONTEXT_FLOOR = _floor_yaml(
     )
 )
 
-# The real floor (PR 7's repository-floor.yml, captured in discovery): two rulesets, used for the "fully matches" /
-# pagination / extras-pass scenario below.
+# The real floor: two rulesets, for the fully-matches, pagination and extras-pass cases.
 REAL_FLOOR_YAML = """\
 rulesets:
   - name: process-gates
@@ -291,8 +289,7 @@ def _listing(directory: str, *entries: tuple[str, str]) -> Reply:
     return _reply([{"name": name, "path": f"{prefix}{name}", "type": kind} for name, kind in entries])
 
 
-# Floor-shape faults: validate_floor_shape is pure, so every case but one calls it directly; the last proves main()
-# wires it in, before any API call beyond the floor fetch itself.
+# Floor-shape faults: validate_floor_shape is called directly, bar the last case, which goes through main().
 SHAPE_FAULTS = {
     "not_a_mapping": "- just\n- a\n- list\n",
     "no_rulesets_key": "other_key: 1\n",

@@ -63,8 +63,6 @@ MUST_FAIL = [
         id="empty-excludes-cell",
     ),
     pytest.param(
-        # The parse matching nothing must not read as every document claimed by nothing and nothing to report: the
-        # row count is asserted against the git population independently.
         {
             INDEX: "# Index\n\n"
             "- [`OVERVIEW.md`](OVERVIEW.md) — g — e\n"
@@ -82,8 +80,6 @@ MUST_FAIL = [
         id="two-rows-for-one-rendered-path",
     ),
     pytest.param(
-        # A subtree row claims beneath its directory, not every path sharing its prefix: the claim keeps its trailing
-        # slash through normalisation.
         {"docs/alpha-old.md": "# Old\n"},
         {},
         ["docs/alpha-old.md has no row in docs/README.md"],
@@ -152,24 +148,18 @@ MUST_FAIL = [
         id="untracked-document",
     ),
     pytest.param(
-        # The untracked guard is deliberately wider than the claims rule, which lets the same file through once tracked
-        # (dot-directory-document, below).
         {},
         {".github/DRAFT.md": "# Draft\n"},
         [f".github/DRAFT.md: {UNTRACKED}"],
         id="untracked-document-under-a-dot-directory",
     ),
     pytest.param(
-        # The placeholder row a documentation index might carry for a family of files: a Document cell that is not a
-        # link fails rather than claiming anything.
         {INDEX: BASE_INDEX + "| `<check>/README.md` | g | e |\n"},
         {},
         ["docs/README.md: Document cell '`<check>/README.md`' is not a backticked-path link"],
         id="placeholder-row",
     ),
     pytest.param(
-        # The index file itself is present but untracked, so the git population is empty while the table still parses:
-        # the empty population is reported in its own right.
         {path: None for path in (INDEX, OVERVIEW, ALPHA, BETA)},
         {INDEX: index(row("alpha/", "alpha/"))},
         ["git ls-files reported no tracked Markdown file"],
