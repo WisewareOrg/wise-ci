@@ -5,7 +5,6 @@ import json
 import os
 import platform
 import re
-import subprocess
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -91,32 +90,6 @@ class TestNpm:
         )
         return path
 
-    def spy(self) -> list[dict[str, str]]:
-        """Put a recorder in place of `subprocess.run`.
-
-        Returns:
-            The `env` of each call, in order; the recorder answers success.
-        """
-        environments: list[dict[str, str]] = []
-
-        def record(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
-            """Record the `env` of a child start; answer success.
-
-            Args:
-                args: The command.
-                **kwargs: The call's keyword arguments.
-
-            Returns:
-                A successful completed process.
-            """
-            env = kwargs["env"]
-            assert isinstance(env, dict), f"subprocess.run was called with env={env!r}, expected a mapping"
-            environments.append(dict(env))
-            return subprocess.CompletedProcess(args, 0)
-
-        self.monkeypatch.setattr(subprocess, "run", record)
-        return environments
-
     @pytest.mark.parametrize(("lock", "expected"), CACHE_KEYS)
     def test_cache_key_is_the_sha256_of_the_lock_then_platform_and_machine(self, lock: bytes, expected: str) -> None:
         """The cache key is the lock's SHA-256, then the platform and the machine.
@@ -162,7 +135,7 @@ class TestNpm:
         d = self.manifest(self.tmp_path / "a_check")
         self.monkeypatch.setenv("PATH", _testing.decoy_path(self.tmp_path / "decoy"))
         first = _npm.install(d)
-        environments = self.spy()
+        environments = _testing.record_child_environments(self.monkeypatch)
 
         second = _npm.install(d)
 
@@ -191,7 +164,7 @@ class TestNpm:
         d = self.manifest(self.tmp_path / "a_check")
         self.monkeypatch.setenv("GITHUB_TOKEN", "ghp_kept_out")
         self.monkeypatch.setenv("UNRELATED", "kept-out")
-        environments = self.spy()
+        environments = _testing.record_child_environments(self.monkeypatch)
 
         _npm.install(d)
 

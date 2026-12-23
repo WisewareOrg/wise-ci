@@ -251,36 +251,20 @@ class TestChildEnvironment:
 
     @pytest.fixture(autouse=True)
     def setup(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Put recorders in place of the two calls that start a child, and set secrets in the caller's environment.
+        """Record the two calls that start a child, and set secrets in the caller's environment.
 
         Args:
             tmp_path: A fresh temporary directory.
             monkeypatch: The pytest monkeypatch fixture.
         """
-        self.environments: list[dict[str, str]] = []
+        self.environments = _testing.record_child_environments(monkeypatch)
         self.model = tmp_path / "model"
         self.model.mkdir()
         (self.model / "model.likec4").write_text(GOOD_MODEL)
-        monkeypatch.setattr(subprocess, "run", self.record_run)
         monkeypatch.setattr(os, "execvpe", self.record_exec)
         monkeypatch.setattr(sys, "argv", ["likec4", "--version"])
         for name, value in SECRETS.items():
             monkeypatch.setenv(name, value)
-
-    def record_run(self, args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
-        """Record the `env` of a `subprocess.run` call; answer success.
-
-        Args:
-            args: The command.
-            **kwargs: The call's keyword arguments.
-
-        Returns:
-            A successful completed process.
-        """
-        env = kwargs["env"]
-        assert isinstance(env, dict), f"subprocess.run was called with env={env!r}, expected a mapping"
-        self.environments.append(dict(env))
-        return subprocess.CompletedProcess(args, 0)
 
     def record_exec(self, file: str, args: list[str], env: dict[str, str]) -> None:
         """Record the `env` of an `os.execvpe` call, which replaces nothing.

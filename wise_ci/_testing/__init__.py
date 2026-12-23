@@ -1,6 +1,7 @@
 """Test plumbing shared by the checks' tests; never shipped."""
 
 import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -81,3 +82,32 @@ def decoy_path(directory: Path) -> str:
     node.write_text("#!/bin/sh\nexit 1\n")
     node.chmod(0o755)
     return f"{directory}{os.pathsep}{os.environ['PATH']}"
+
+
+def record_child_environments(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, str]]:
+    """Put a recorder in place of `subprocess.run`; it answers success and starts nothing.
+
+    Args:
+        monkeypatch: The patcher that undoes the change.
+
+    Returns:
+        The `env` of each call, in order; a call made with no `env` records an empty mapping.
+    """
+    environments: list[dict[str, str]] = []
+
+    def record(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        """Record the `env` of one call.
+
+        Args:
+            args: The command.
+            **kwargs: The call's keyword arguments.
+
+        Returns:
+            A successful completed process.
+        """
+        env = kwargs.get("env")
+        environments.append(dict(env) if isinstance(env, dict) else {})
+        return subprocess.CompletedProcess(args, 0)
+
+    monkeypatch.setattr(subprocess, "run", record)
+    return environments

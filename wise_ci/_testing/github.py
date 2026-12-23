@@ -1,8 +1,16 @@
 """The mock of `_github.request` the API checks' tests share; never shipped."""
 
+import json
 from collections.abc import Mapping
 from email.message import Message
+from pathlib import Path
 from typing import NamedTuple
+
+import pytest
+
+from wise_ci import _github
+
+Reply = tuple[int, Message, object]
 
 
 class Call(NamedTuple):
@@ -44,3 +52,96 @@ class GithubMock:
         """
         self.calls.append(Call(url, payload))
         return self._answers[url]
+
+
+def reply(body: object, status: int = 200, headers: Mapping[str, str] | None = None) -> Reply:
+    """Build one answer: a status, headers of the type `_github.request` hands back, and a parsed body.
+
+    Args:
+        body: The parsed body.
+        status: The HTTP status.
+        headers: The reply's headers, if any.
+
+    Returns:
+        The status, the headers and the body.
+    """
+    message = Message()
+    for name, value in (headers or {}).items():
+        message[name] = value
+    return status, message, body
+
+
+def pull_request_event(
+    *, number: int = 7, head_ref: str = "task_7-a_branch", head_sha: str = "abc123", default_branch: str = "main"
+) -> dict[str, object]:
+    """Build a `pull_request` event payload.
+
+    Args:
+        number: The pull request's number.
+        head_ref: The pull request's head branch.
+        head_sha: The pull request's head commit.
+        default_branch: The repository's default branch.
+
+    Returns:
+        The payload.
+    """
+    return {
+        "pull_request": {"number": number, "head": {"ref": head_ref, "sha": head_sha}},
+        "repository": {"default_branch": default_branch},
+    }
+
+
+def push_event(default_branch: str = "main") -> dict[str, object]:
+    """Build a `push` event payload, which carries no pull request.
+
+    Args:
+        default_branch: The repository's default branch.
+
+    Returns:
+        The payload.
+    """
+    return {"ref": f"refs/heads/{default_branch}", "repository": {"default_branch": default_branch}}
+
+
+def merge_group_event(head_ref: str = "gh-readonly-queue/main/pr-7") -> dict[str, object]:
+    """Build a `merge_group` event payload, which carries no pull request.
+
+    Args:
+        head_ref: The merge group's head ref.
+
+    Returns:
+        The payload.
+    """
+    return {"merge_group": {"head_ref": head_ref}}
+
+
+def write_event(directory: Path, monkeypatch: pytest.MonkeyPatch, event: Mapping[str, object] | str) -> Path:
+    """Write an event payload and point `GITHUB_EVENT_PATH` at it.
+
+    Args:
+        directory: Where `event.json` is written.
+        monkeypatch: The patcher that undoes the variable.
+        event: The payload, or the file's raw text.
+
+    Returns:
+        The file's path.
+    """
+    path = directory / "event.json"
+    path.write_text(event if isinstance(event, str) else json.dumps(event))
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(path))
+    return path
+
+
+def install(monkeypatch: pytest.MonkeyPatch, answers: Mapping[str, Reply]) -> GithubMock:
+    """Put a mock in place of `_github.request`.
+
+    Args:
+        monkeypatch: The patcher that undoes the change.
+        answers: Each URL's answer; the mapping may gain entries after this call.
+
+    Returns:
+        The mock, which records every call.
+    """
+    mock = GithubMock(answers)
+    monkeypatch.setattr(_github, "request", mock.request)
+    return mock

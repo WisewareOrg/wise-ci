@@ -12,7 +12,6 @@ reports for the same title is not asserted away, since this suite pins one id pe
 """
 
 import json
-import subprocess
 from email.message import Message
 from pathlib import Path
 
@@ -206,24 +205,7 @@ class TestPrTitle:
 
     def test_commitlint_runs_under_the_npm_child_environment_alone(self) -> None:
         """Commitlint's child receives exactly `_npm.child_env()`, with secrets in the caller's environment."""
-        environments: list[dict[str, str]] = []
-
-        def record_run(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
-            """Record the `env` of a child start; answer success.
-
-            Args:
-                args: The command.
-                **kwargs: The call's keyword arguments.
-
-            Returns:
-                A successful completed process.
-            """
-            env = kwargs["env"]
-            assert isinstance(env, dict), f"subprocess.run was called with env={env!r}, expected a mapping"
-            environments.append(dict(env))
-            return subprocess.CompletedProcess(args, 0)
-
-        self.monkeypatch.setattr(subprocess, "run", record_run)
+        environments = _testing.record_child_environments(self.monkeypatch)
         for name, value in SECRETS.items():
             self.monkeypatch.setenv(name, value)
 

@@ -3,7 +3,7 @@
 import importlib
 import shutil
 import subprocess
-from collections.abc import Generator
+from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from copy import copy as shallow_copy
 from pathlib import Path
@@ -24,6 +24,26 @@ class Run(NamedTuple):
     verdict: str
     output: str
     stderr: str
+
+
+class Link(NamedTuple):
+    """A tracked symlink, for `FixtureRepo.seed`.
+
+    Attributes:
+        target: What the link points at.
+    """
+
+    target: str | Path
+
+
+class Untracked(NamedTuple):
+    """A file left untracked, for `FixtureRepo.seed`.
+
+    Attributes:
+        text: The file's text.
+    """
+
+    text: str
 
 
 class FixtureRepo:
@@ -71,6 +91,50 @@ class FixtureRepo:
         target.write_text(text)
         if tracked:
             self.track(path)
+
+    def seed(self, files: Mapping[str, str | bytes | Link | Untracked | None]) -> None:
+        """Write files over the repository: tracked text or bytes, links, untracked files, or removals.
+
+        Args:
+            files: Each path and what it becomes: text or bytes (tracked), a `Link` (tracked), an `Untracked` (left
+                untracked), or None to remove the path.
+        """
+        for path, content in files.items():
+            target = self.root / path
+            if content is None:
+                self.remove(path)
+            elif isinstance(content, Link):
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.symlink_to(content.target)
+                self.track(path)
+            elif isinstance(content, bytes):
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(content)
+                self.track(path)
+            elif isinstance(content, Untracked):
+                self.write(path, content.text, tracked=False)
+            else:
+                self.write(path, content)
+
+    def exit_status(self, *argv: str) -> int:
+        """Run a command at the root under the repository's environment and read its exit status.
+
+        Args:
+            *argv: The command and its arguments.
+
+        Returns:
+            The exit status.
+        """
+        return subprocess.run(argv, cwd=self.root, env=self.env, capture_output=True, check=False).returncode
+
+    def leave_git(self) -> None:
+        """Make the working tree no repository: `.git` removed, and git's upward search stopped above it.
+
+        A checkout enclosing the temporary directory would otherwise be found instead.
+        """
+        shutil.rmtree(self.root / ".git")
+        self.env = {**self.env, "GIT_CEILING_DIRECTORIES": str(self.root.parent)}
+        assert self.exit_status("git", "ls-files") != 0, "git still finds a repository above the working tree"
 
     def track(self, path: str) -> None:
         """Add a file to the index.
