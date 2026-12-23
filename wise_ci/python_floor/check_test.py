@@ -16,7 +16,7 @@ import pytest
 
 from wise_ci._testing import python_project
 from wise_ci._testing.repo import FixtureRepo, Run
-from wise_ci.python_floor import fixtures
+from wise_ci.python_floor import check, fixtures
 
 PASS_LINE = "python_floor: pyproject.toml meets the floor."
 NO_PYTHON_LINE = "python_floor: no Python — no tracked .py files."
@@ -25,7 +25,6 @@ NO_PYTHON_LINE = "python_floor: no Python — no tracked .py files."
 SELECT_EXPECTED = "E, F, W, I, UP, B, SIM, D, D417"  # pins check.SELECT
 SELECT_RULES = SELECT_EXPECTED.split(", ")
 SELECT_PREFIX = f"pyproject.toml: [tool.ruff.lint] select: expected {SELECT_EXPECTED} (any order), found "
-MODULE_TEXT = '"""Docstring."""\n'
 
 
 class Prefix(NamedTuple):
@@ -319,8 +318,8 @@ class TestPythonFloor:
         """A pyproject.toml below the root does not stand in for the root one."""
         self.repo.remove(python_project.PYPROJECT)
         self.repo.remove(python_project.MODULE)
-        self.repo.write("pkg/module.py", MODULE_TEXT)
-        self.repo.write("pkg/other.py", MODULE_TEXT)
+        self.repo.write("pkg/module.py", python_project.MODULE_TEXT)
+        self.repo.write("pkg/other.py", python_project.MODULE_TEXT)
         self.repo.write("pkg/pyproject.toml", python_project.pyproject(ruff=False))
 
         run = self.repo.launch("python_floor")
@@ -340,7 +339,7 @@ class TestPythonFloor:
         """An untracked `.py` file is not Python."""
         self.repo.remove(python_project.PYPROJECT)
         self.repo.remove(python_project.MODULE)
-        self.repo.write("loose.py", MODULE_TEXT, tracked=False)
+        self.repo.write("loose.py", python_project.MODULE_TEXT, tracked=False)
         status = self.repo.run("git", "status", "--porcelain")
         assert "?? loose.py" in status, f"git does not report loose.py untracked: {status!r}"
 
@@ -359,8 +358,6 @@ class TestPythonFloor:
 
     def test_the_readme_states_the_floor_values(self) -> None:
         """The README carries every value the module enforces, so a constant cannot change unseen."""
-        from wise_ci.python_floor import check
-
         readme = (Path(check.__file__).parent / "README.md").read_text()
 
         for value in (

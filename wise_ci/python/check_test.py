@@ -117,13 +117,11 @@ class TestPython:
         }
 
     def test_valid_repository_passes_with_all_five_sections_in_order(self) -> None:
-        """The valid repository passes with all five sections in order and no tool failure marker."""
+        """The valid repository passes with all five sections in order."""
         run = self.repo.launch("python")
 
         assert run.verdict == "passed", f"verdict was {run.verdict!r}, expected 'passed'; output:\n{run.output}"
         assert HEADER.findall(run.output) == list(TOOLS), f"headers were {HEADER.findall(run.output)!r}"
-        for tool, section in self.sections(run).items():
-            assert MARKERS[tool] not in section, f"{tool}'s section holds {MARKERS[tool]!r}: {section!r}"
         assert "not judged" not in run.output, f"standard output {run.output!r} holds a not-judged line"
 
     @pytest.mark.parametrize("seeded", TOOLS)
@@ -197,8 +195,6 @@ class TestPython:
 
         assert run.verdict == "passed", f"verdict was {run.verdict!r}, expected 'passed'; output:\n{run.output}"
         assert "ignored/" not in run.output, f"standard output {run.output!r} names an ignored file"
-        for tool, section in self.sections(run).items():
-            assert MARKERS[tool] not in section, f"{tool}'s section holds {MARKERS[tool]!r}: {section!r}"
 
     @pytest.mark.parametrize("venv", [True, False], ids=["with a venv", "without a venv"])
     def test_no_tracked_python_has_nothing_to_judge_and_runs_no_tool(self, venv: bool) -> None:

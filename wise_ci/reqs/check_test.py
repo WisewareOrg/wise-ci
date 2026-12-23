@@ -582,19 +582,18 @@ class TestNothingToJudge(ReqsFixture):
         self.repo.commit()
         assert self.repo.run("git", "ls-files", "--", REQUIREMENTS) == "", "git still lists a requirements file"
 
-    def test_no_tracked_requirements_file_is_nothing_to_judge(self) -> None:
-        """A repository that keeps no requirements tree has nothing to judge, and no stage fails on the missing path."""
+    @pytest.mark.parametrize(
+        "untracked_note",
+        [None, Untracked("An untracked note.\n")],
+        ids=["nothing on disk", "only an untracked file under requirements"],
+    )
+    def test_no_tracked_requirements_file_is_nothing_to_judge(self, untracked_note: Untracked | None) -> None:
+        """No tracked file under `docs/requirements/` is nothing to judge; the trigger reads tracked files, not disk."""
         self.remove_tracked_requirements()
-        assert not (self.repo.root / REQUIREMENTS).exists(), "the requirements directory is still on disk"
-
-        run = self.repo.launch(CHECK)
-
-        assert run.verdict == NOTHING_TO_JUDGE, f"verdict was {run.verdict!r}, expected 'nothing to judge'"
-
-    def test_only_an_untracked_file_under_requirements_is_nothing_to_judge(self) -> None:
-        """The trigger reads tracked files, not the disk: an untracked file under `docs/requirements/` is no subject."""
-        self.remove_tracked_requirements()
-        self.repo.seed({f"{REQUIREMENTS}/notes.md": Untracked("An untracked note.\n")})
+        if untracked_note is None:
+            assert not (self.repo.root / REQUIREMENTS).exists(), "the requirements directory is still on disk"
+        else:
+            self.repo.seed({f"{REQUIREMENTS}/notes.md": untracked_note})
 
         run = self.repo.launch(CHECK)
 
@@ -607,7 +606,8 @@ class TestNothingToJudge(ReqsFixture):
         run = self.repo.launch(CHECK)
 
         assert run.verdict == "not judged (exit 1)", f"verdict was {run.verdict!r}, expected 'not judged (exit 1)'"
-        assert "No module named" not in run.stderr, f"the check did not load, so it judged nothing: {run.stderr!r}"
+        assert "CalledProcessError" in run.stderr, f"the failure was not the git call raising: {run.stderr!r}"
+        assert "'git', 'ls-files'" in run.stderr, f"the raised error does not name the git call: {run.stderr!r}"
         for stage in STAGES:
             assert header(stage) not in run.output, f"{stage} printed its header: {run.output!r}"
 
@@ -1163,7 +1163,7 @@ class TestCitations(ReqsFixture):
         """Add an inactive item, still carrying a header the citations' header map includes, and cite it.
 
         Returns:
-            The item's UID.
+            The item file's path under the root.
         """
         uid = requirements_tree.add_reviewed_item(
             self.repo,
@@ -1175,9 +1175,10 @@ class TestCitations(ReqsFixture):
             verification_justification="",
             parent_uid="SYS001",
         )
-        self.set_fields(f"{REQUIREMENTS}/srs/{uid}.yml", {"active": False, "normative": False})
+        item_path = f"{REQUIREMENTS}/srs/{uid}.yml"
+        self.set_fields(item_path, {"active": False, "normative": False})
         self.repo.write("notes.md", f"See {uid}<!-- Extra inactive note --> for background.\n")
-        return uid
+        return item_path
 
     FAILING = [
         pytest.param(
@@ -1449,20 +1450,12 @@ class TestCitations(ReqsFixture):
 
         The one stale gloss is then the only finding.
         """
-        self.cite_inactive_item()
+        inactive_item = self.cite_inactive_item()
         self.repo.write("boundary/openapi.yaml", STALE_YAML)
         self.repo.run("git", "add", "-A")
         tracked = self.repo.run("git", "ls-files", "-z").split("\0")
-        for tree_file in (f"{REQUIREMENTS}/sys/.doorstop.yml", SYS1):
+        for tree_file in (f"{REQUIREMENTS}/sys/.doorstop.yml", SYS1, inactive_item):
             assert tree_file in tracked, f"{tree_file} is not tracked, so the case does not exercise the exclusion"
-        inactive = [
-            name
-            for name in tracked
-            if name.startswith(f"{REQUIREMENTS}/srs/")
-            and name.endswith(".yml")
-            and "active: false" in (self.repo.root / name).read_text(encoding="utf-8")
-        ]
-        assert inactive, "no tracked inactive item file, so the case does not exercise the inactive exclusion"
 
         run = self.repo.launch(CHECK)
 
