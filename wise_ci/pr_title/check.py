@@ -16,7 +16,7 @@ from wise_ci._runner import Verdict
 GITHUB_API = True
 NAME = __name__.split(".")[1]
 PACKAGE_DIR = Path(__file__).resolve().parent
-CONFIG_PATH = PACKAGE_DIR / ".commitlintrc-pr-title.json"
+CONFIG_PATH = PACKAGE_DIR / ".commitlintrc-pr_title.json"
 
 
 def fail(message: str) -> Verdict:
