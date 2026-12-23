@@ -588,7 +588,11 @@ class TestNothingToJudge(ReqsFixture):
         ids=["nothing on disk", "only an untracked file under requirements"],
     )
     def test_no_tracked_requirements_file_is_nothing_to_judge(self, untracked_note: Untracked | None) -> None:
-        """No tracked file under `docs/requirements/` is nothing to judge; the trigger reads tracked files, not disk."""
+        """No tracked file under `docs/requirements/` is nothing to judge; the trigger reads tracked files, not disk.
+
+        Args:
+            untracked_note: An untracked file left under the requirements directory, or None for none.
+        """
         self.remove_tracked_requirements()
         if untracked_note is None:
             assert not (self.repo.root / REQUIREMENTS).exists(), "the requirements directory is still on disk"
@@ -941,7 +945,11 @@ class TestReportProposed(ReqsFixture):
 
 
 class TestDocuments(ReqsFixture):
-    """Documents added, renamed or removed under the valid tree."""
+    """Documents added, renamed or removed under the valid tree.
+
+    Attributes:
+        DEFECTS: Each change to the tree and the finding a stage must print for it.
+    """
 
     DEFECTS = [
         pytest.param(Defect(remove_silo, MISSING_DOCUMENT), id="removed-silo"),
@@ -1108,7 +1116,11 @@ class TestLinks(ReqsFixture):
 
 
 class TestSkipMarker(ReqsFixture):
-    """`.claude/.doorstop.skip-all` must be a file at the working directory."""
+    """`.claude/.doorstop.skip-all` must be a file at the working directory.
+
+    Attributes:
+        SEEDS: Each way the marker can fail to be a file at the working directory.
+    """
 
     SEEDS = [
         pytest.param(remove_marker, id="missing-marker"),

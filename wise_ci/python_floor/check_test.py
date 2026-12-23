@@ -20,7 +20,8 @@ from wise_ci.python_floor import check, fixtures
 
 PASS_LINE = "python_floor: pyproject.toml meets the floor."
 NO_PYTHON_LINE = "python_floor: no Python — no tracked .py files."
-# The floor values below are retyped on purpose, not read from `check`, so a constant that drifts from ADR 0002 fails.
+# The floor values below are retyped on purpose, not read from `check`, so a constant that drifts from ADR 0002 rev 2
+# fails.
 # Each comment names the constant its literal pins.
 SELECT_EXPECTED = "E, F, W, I, UP, B, SIM, D, D417"  # pins check.SELECT
 SELECT_RULES = SELECT_EXPECTED.split(", ")
