@@ -2,6 +2,7 @@
 
 import argparse
 import importlib
+import json
 import os
 import signal
 import subprocess
@@ -232,7 +233,24 @@ def _parser() -> argparse.ArgumentParser:
     """
     parser = argparse.ArgumentParser(prog=_PROG, description="Run the checks found under the package.")
     parser.add_argument("checks", nargs="*", metavar="CHECK", help="run only the named checks")
+    parser.add_argument(
+        "--codeql-matrix", action="store_true", help="print the CodeQL matrix as a `matrix=` line and run no check"
+    )
     return parser
+
+
+def _codeql_matrix(checks: Sequence[Check]) -> str:
+    """Build the CodeQL matrix line: each declared language with files, then `actions`.
+
+    Args:
+        checks: The valid checks, in discovery order.
+
+    Returns:
+        The line `matrix=<JSON>`.
+    """
+    include = [dict(check.codeql) for check in checks if check.codeql is not None and check.file_set()]
+    include.append({"language": "actions", "build-mode": "none"})
+    return f"matrix={json.dumps({'include': include})}"
 
 
 def main(argv: Sequence[str] | None = None, *, package: str = PACKAGE) -> int:
@@ -246,7 +264,8 @@ def main(argv: Sequence[str] | None = None, *, package: str = PACKAGE) -> int:
         0 when every selected check passed or had nothing to judge or was not run, else 1.
     """
     parser = _parser()
-    names = list(dict.fromkeys(parser.parse_args(argv).checks))
+    args = parser.parse_args(argv)
+    names = list(dict.fromkeys(args.checks))
     discovery = discover(package)
     checks = {check.name: check for check in discovery.checks}
     reported = {entry.name: entry for entry in discovery.reported}
@@ -256,6 +275,10 @@ def main(argv: Sequence[str] | None = None, *, package: str = PACKAGE) -> int:
     if not checks and not reported:
         print(f"{_PROG}: no check found under {package}", file=sys.stderr)
         return 1
+
+    if args.codeql_matrix:
+        print(_codeql_matrix(discovery.checks))
+        return 0
 
     ci = _is_ci()
     summary_env = os.environ.get("GITHUB_STEP_SUMMARY")
