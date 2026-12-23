@@ -92,6 +92,18 @@ def unparseable(_request: urllib.request.Request) -> Reply:
     return Reply(200, b"<html>not json</html>")
 
 
+def not_found(request: urllib.request.Request) -> Reply:
+    """Answer 404 the way urllib delivers an error status.
+
+    Args:
+        request: The request.
+
+    Raises:
+        urllib.error.HTTPError: Always.
+    """
+    raise urllib.error.HTTPError(request.full_url, 404, "Not Found", Message(), io.BytesIO(b'{"message": "x"}'))
+
+
 FAILURES = [
     pytest.param(unparseable, f"cannot parse the reply from {URL}", id="unparseable-reply"),
     pytest.param(unreachable, f"cannot reach {URL}: boom", id="unreachable-host"),
@@ -150,15 +162,23 @@ class TestGithub:
         assert reply_headers["ETag"] == "abc", f"headers were {reply_headers}"
         assert body == {"ok": True}, f"body was {body}"
 
-    def test_a_non_200_returns_its_status_and_no_body(self) -> None:
-        def not_found(request: urllib.request.Request) -> Reply:
-            raise urllib.error.HTTPError(request.full_url, 404, "Not Found", Message(), io.BytesIO(b'{"message": "x"}'))
-
-        self.answer = not_found
+    @pytest.mark.parametrize(
+        ("answer", "expected_status"),
+        [
+            pytest.param(not_found, 404, id="an-http-error-status"),
+            pytest.param(
+                lambda _request: Reply(204, b"<html>not json</html>"), 204, id="a-success-status-other-than-200"
+            ),
+        ],
+    )
+    def test_a_non_200_returns_its_status_and_no_body(
+        self, answer: Callable[[urllib.request.Request], Reply], expected_status: int
+    ) -> None:
+        self.answer = answer
 
         status, _headers, body = _github.request(URL)
 
-        assert status == 404, f"status was {status}"
+        assert status == expected_status, f"status was {status}, expected {expected_status}"
         assert body is None, f"body was {body}, expected None for a non-200"
 
     @pytest.mark.parametrize(("answer", "message"), FAILURES)
