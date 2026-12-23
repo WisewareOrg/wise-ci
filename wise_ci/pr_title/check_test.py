@@ -65,7 +65,6 @@ COMMITLINT_PACKAGES = ("@commitlint/cli", "@commitlint/config-conventional")
 SECRETS = {"GITHUB_TOKEN": "ghp_kept_out", "PR_TITLE_SENTINEL": "kept-out"}
 
 
-@pytest.mark.usefixtures("npm_cache")
 class TestPrTitle:
     """`pr_title`'s `main` over a mocked pull request endpoint, running the real commitlint."""
 
@@ -111,6 +110,7 @@ class TestPrTitle:
         """
         return self.judge((200, {"title": title}), head_ref)
 
+    @pytest.mark.usefixtures("npm_cache")
     @pytest.mark.parametrize("title", MUST_PASS_TITLES)
     def test_a_title_commitlint_accepts_passes(self, title: str) -> None:
         """A title commitlint accepts passes, read from the pull request's endpoint.
@@ -123,6 +123,7 @@ class TestPrTitle:
         assert verdict is Verdict.PASSED, f"{title!r} was judged {verdict.name}, expected PASSED"
         assert self.github.calls == [Call(PULL_URL, None)], "the title was not read from the pull request's endpoint"
 
+    @pytest.mark.usefixtures("npm_cache")
     @pytest.mark.parametrize(("title", "rule_id"), MUST_FAIL_TITLES)
     def test_a_title_commitlint_rejects_fails_with_its_rule_id(self, title: str, rule_id: str) -> None:
         """A title commitlint rejects fails, and its rule id appears in commitlint's output.
@@ -145,6 +146,7 @@ class TestPrTitle:
         assert "exempt" in self.capfd.readouterr().out, "the exemption was not stated"
         assert self.github.calls == [], "an exempt branch's title was read"
 
+    @pytest.mark.usefixtures("npm_cache")
     def test_a_renovate_branch_is_not_exempt(self) -> None:
         """PROC-009 exempts only `dependabot/*`: Renovate's titles are still checked."""
         verdict = self.judge_title("nope", head_ref="renovate/x")
@@ -177,7 +179,8 @@ class TestPrTitle:
         verdict = self.judge_title(title)
 
         assert verdict is Verdict.FAILED, f"the title {title!r} was judged {verdict.name}"
-        assert self.capfd.readouterr().err.strip() == "pr_title: the pull request title is empty"
+        err = self.capfd.readouterr().err.strip()
+        assert err == "pr_title: the pull request title is empty", f"the empty title was reported as {err!r}"
 
     def test_an_api_error_fetching_the_title_is_not_judged(self) -> None:
         """An API error fetching the title is not judged."""
@@ -185,6 +188,7 @@ class TestPrTitle:
 
         assert verdict is Verdict.NOT_JUDGED, f"an API error was judged {verdict.name}"
 
+    @pytest.mark.usefixtures("npm_cache")
     def test_commitlint_runs_under_the_npm_child_environment_alone(self) -> None:
         """Commitlint's child receives exactly `_npm.child_env()`, with secrets in the caller's environment."""
         environments = _testing.record_child_environments(self.monkeypatch)
@@ -198,6 +202,7 @@ class TestPrTitle:
             f"commitlint was started with the variables {received}, expected one child with {sorted(_npm.child_env())}"
         )
 
+    @pytest.mark.usefixtures("npm_cache")
     def test_the_tool_runs_from_its_own_install_not_the_callers_node(self) -> None:
         """With a decoy `node` first on `PATH`, commitlint still runs, so it runs from its own install."""
         self.monkeypatch.setenv("PATH", _testing.decoy_path(self.tmp_path / "decoy"))

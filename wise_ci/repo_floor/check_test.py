@@ -25,6 +25,8 @@ from wise_ci.repo_floor import check
 API_URL = "https://github.example.test/api/v3"
 REPO = "WisewareOrg/wise-ci"
 
+# Deliberate independent pins: the floor's owner, path and the listed directories are restated here, not imported from
+# the check, so a change to any of them in the check fails these tests.
 FLOOR_OWNER_REPO = "WisewareOrg/.github"
 FLOOR_PATH = "repository-floor.yml"
 FLOOR_URL = f"{API_URL}/repos/{FLOOR_OWNER_REPO}/contents/{FLOOR_PATH}"
@@ -32,6 +34,7 @@ RULESETS_URL = f"{API_URL}/repos/{REPO}/rulesets?per_page=100"
 REPO_URL = f"{API_URL}/repos/{REPO}"
 CONTENTS_URL = f"{API_URL}/repos/{REPO}/contents"
 LISTED_DIRECTORIES = ("", "docs", ".github")
+ACTIONS_APP_ID = 15368
 
 
 def _ruleset(
@@ -89,54 +92,39 @@ ONE_CONTEXT_FLOOR = _floor_yaml(
         rules=[
             {
                 "type": "required_status_checks",
-                "parameters": {"required_status_checks": [{"context": "check-branch", "integration_id": 15368}]},
+                "parameters": {
+                    "required_status_checks": [{"context": "check-branch", "integration_id": ACTIONS_APP_ID}]
+                },
             }
         ]
     )
 )
 
-# The real floor: two rulesets, for the fully-matches, pagination and extras-pass cases.
-REAL_FLOOR_YAML = """\
-rulesets:
-  - name: process-gates
-    target: branch
-    enforcement: active
-    conditions:
-      ref_name:
-        include:
-          - "~DEFAULT_BRANCH"
-        exclude: []
-    bypass_actors: []
-    rules:
-      - type: required_status_checks
-        parameters:
-          required_status_checks:
-            - context: check-branch
-              integration_id: 15368
-            - context: pr-title
-              integration_id: 15368
-            - context: repo-floor
-              integration_id: 15368
-
-  - name: pull-request
-    target: branch
-    enforcement: active
-    conditions:
-      ref_name:
-        include:
-          - "~DEFAULT_BRANCH"
-        exclude: []
-    bypass_actors:
-      - actor_type: OrganizationAdmin
-        actor_id: null
-        bypass_mode: pull_request
-    rules:
-      - type: pull_request
-        parameters:
-          required_approving_review_count: 0
-      - type: deletion
-      - type: non_fast_forward
-"""
+# A representative two-ruleset floor, for the fully-matches, pagination and extras-pass cases.
+TWO_RULESET_FLOOR = _floor_yaml(
+    _ruleset(
+        rules=[
+            {
+                "type": "required_status_checks",
+                "parameters": {
+                    "required_status_checks": [
+                        {"context": context, "integration_id": ACTIONS_APP_ID}
+                        for context in ("check-branch", "pr-title", "repo-floor")
+                    ]
+                },
+            }
+        ]
+    ),
+    _ruleset(
+        name="pull-request",
+        bypass_actors=[{"actor_type": "OrganizationAdmin", "actor_id": None, "bypass_mode": "pull_request"}],
+        rules=[
+            {"type": "pull_request", "parameters": {"required_approving_review_count": 0}},
+            {"type": "deletion"},
+            {"type": "non_fast_forward"},
+        ],
+    ),
+)
 
 
 def _contents_body(yaml_text: str, sha: str = "deadbeef") -> dict:
@@ -312,8 +300,8 @@ class TestValuesEqual:
             pytest.param(0, 0, None, True, id="int-vs-int"),
             pytest.param([1], [True], None, False, id="list-int-vs-bool"),
             pytest.param([1], [1], None, True, id="list-int-vs-int"),
-            pytest.param(15368.0, 15368, None, False, id="float-vs-int"),
-            pytest.param(15368, 15368, None, True, id="int-vs-int-2"),
+            pytest.param(float(ACTIONS_APP_ID), ACTIONS_APP_ID, None, False, id="float-vs-int"),
+            pytest.param(ACTIONS_APP_ID, ACTIONS_APP_ID, None, True, id="int-vs-int-2"),
             pytest.param(["a", "b"], ["a", "b", "c"], None, False, id="generic_list_with_one_extra_live_element_fails"),
             pytest.param(["a", "b"], ["b", "a"], None, True, id="generic_list_is_order_independent"),
             pytest.param(
@@ -345,7 +333,7 @@ class TestValuesEqual:
                 id="required_status_checks_unknown_key_on_floor_entry_never_matches",
             ),
             pytest.param(
-                [{"context": "check-branch", "integration_id": 15368}],
+                [{"context": "check-branch", "integration_id": ACTIONS_APP_ID}],
                 [{"context": "check-branch", "integration_id": 1}],
                 "required_status_checks",
                 False,
@@ -353,7 +341,7 @@ class TestValuesEqual:
             ),
             pytest.param(
                 [{"context": "check-branch"}],
-                [{"context": "check-branch", "integration_id": 15368}],
+                [{"context": "check-branch", "integration_id": ACTIONS_APP_ID}],
                 "required_status_checks",
                 False,
                 id="required_status_checks_integration_id_required_but_absent_live_fails",
@@ -692,7 +680,7 @@ class TestValidateFloorShape:
 
     @pytest.mark.parametrize("fault", list(SHAPE_FAULTS), ids=list(SHAPE_FAULTS))
     def test_floor_shape_fault_is_broken(self, fault: str) -> None:
-        """Floor shape fault is broken.
+        """A malformed floor exits not-judged, whichever field is malformed.
 
         Args:
             fault: The name of the malformed floor.
@@ -706,7 +694,7 @@ class TestValidateFloorShape:
 
     @pytest.mark.parametrize("rules", ["", "    rules: []\n"], ids=["rules_absent", "rules_empty"])
     def test_floor_ruleset_without_rules_is_a_legal_shape(self, rules: str) -> None:
-        """Floor ruleset without rules is a legal shape.
+        """A ruleset with no `rules` key, or an empty one, is accepted.
 
         Args:
             rules: The ruleset's rules.
@@ -737,7 +725,7 @@ class TestValidateFloorShape:
 
     @pytest.mark.parametrize("repository", [{}, {"delete_branch_on_merge": True}], ids=["empty", "settings"])
     def test_floor_repository_key_mapping_is_a_legal_shape(self, repository: dict) -> None:
-        """Floor repository key mapping is a legal shape.
+        """A `repository:` mapping, empty or not, is accepted.
 
         Args:
             repository: The floor's `repository:` mapping.
@@ -842,14 +830,17 @@ class TestRepoFloor:
         """
         self.answers[f"{CONTENTS_URL}/{directory}"] = answer
 
-    def serve_matching_floor(self, repository_floor: dict | None, repository_reply: Reply | None) -> None:
+    def serve_matching_floor(
+        self, repository_floor: dict | None, repository_reply: Reply | None, floor_ruleset: dict | None = None
+    ) -> None:
         """Serve a floor of one rule-less `process-gates` ruleset the live one matches, and the settings reply.
 
         Args:
             repository_floor: The floor's `repository:` mapping; none when None.
             repository_reply: The reply for GET /repos/{repo}; unanswered when None.
+            floor_ruleset: The floor's ruleset entry; the one the live ruleset matches when None.
         """
-        self.serve_floor(_floor_yaml(_ruleset(), repository=repository_floor))
+        self.serve_floor(_floor_yaml(floor_ruleset or _ruleset(), repository=repository_floor))
         base = f"{API_URL}/repos/{self.repository}"
         self.answers[f"{base}/rulesets?per_page=100"] = reply([_list_entry(1001, "process-gates")])
         self.answers[f"{base}/rulesets/1001"] = reply(_detail_body(1001, "process-gates"))
@@ -857,13 +848,13 @@ class TestRepoFloor:
             self.answers[base] = repository_reply
 
     def test_full_floor_matches_passes_with_pagination_extras_and_org_source(self) -> None:
-        """Full floor matches passes with pagination extras and org source.
+        """A live state meeting the floor passes, however the rulesets are paged, extended or sourced.
 
         Page 1 holds an extra ruleset the floor does not name and "process-gates", linking to page 2; page 2 holds
         "pull-request", sourced from the organization rather than the repository (counted by name regardless of
         source).
         """
-        self.serve_floor(REAL_FLOOR_YAML)
+        self.serve_floor(TWO_RULESET_FLOOR)
         next_url = f"{RULESETS_URL}&page=2"
         self.answers[RULESETS_URL] = reply(
             [_list_entry(24094525, "tag immutability", target="tag"), _list_entry(1001, "process-gates")],
@@ -886,11 +877,11 @@ class TestRepoFloor:
                         "type": "required_status_checks",
                         "parameters": {
                             "required_status_checks": [
-                                {"context": "check-branch", "integration_id": 15368},
-                                {"context": "pr-title", "integration_id": 15368},
-                                {"context": "repo-floor", "integration_id": 15368},
+                                {"context": "check-branch", "integration_id": ACTIONS_APP_ID},
+                                {"context": "pr-title", "integration_id": ACTIONS_APP_ID},
+                                {"context": "repo-floor", "integration_id": ACTIONS_APP_ID},
                                 # An extra context the floor does not list.
-                                {"context": "coverage", "integration_id": 15368},
+                                {"context": "coverage", "integration_id": ACTIONS_APP_ID},
                             ]
                         },
                     },
@@ -925,7 +916,7 @@ class TestRepoFloor:
         assert "tag immutability" not in captured.err, f"a ruleset the floor does not name was reported: {captured.err}"
 
     def test_floor_named_ruleset_entirely_absent_live_is_a_shortfall_not_broken(self) -> None:
-        """Floor named ruleset entirely absent live is a shortfall not broken."""
+        """A ruleset the floor names and the repository lacks is reported missing, not broken."""
         self.serve_floor(ONE_CONTEXT_FLOOR)
         self.answers[RULESETS_URL] = reply([_list_entry(9999, "something-else")])
 
@@ -961,7 +952,9 @@ class TestRepoFloor:
         live_rules = [
             {
                 "type": "required_status_checks",
-                "parameters": {"required_status_checks": [{"context": "check-branch", "integration_id": 15368}]},
+                "parameters": {
+                    "required_status_checks": [{"context": "check-branch", "integration_id": ACTIONS_APP_ID}]
+                },
             }
         ]
         self.serve_floor(ONE_CONTEXT_FLOOR)
@@ -977,7 +970,7 @@ class TestRepoFloor:
         assert "repo_floor: broken:" not in err, f"two live rulesets of one name must not be broken: {err}"
 
     def test_multiple_shortfalls_across_rulesets_are_all_reported(self) -> None:
-        """Multiple shortfalls across rulesets are all reported.
+        """Every ruleset's shortfall is reported, not only the first.
 
         process-gates is missing the required context entirely; pull-request has an enforcement mismatch.
         """
@@ -1016,7 +1009,7 @@ class TestRepoFloor:
 
     @pytest.mark.parametrize("status", [404, 403, 429, 500])
     def test_floor_fetch_http_error_is_broken(self, status: int) -> None:
-        """Floor fetch HTTP error is broken.
+        """A non-200 on the floor read is not judged.
 
         Args:
             status: The HTTP status code.
@@ -1026,26 +1019,26 @@ class TestRepoFloor:
         self.assert_broken()
 
     def test_floor_unparseable_yaml_is_broken(self) -> None:
-        """Floor unparseable YAML is broken."""
+        """A floor that is not valid YAML is not judged."""
         self.serve_floor("rulesets: [this is not: valid: yaml")
 
         self.assert_broken()
 
     def test_floor_contents_json_list_body_is_broken(self) -> None:
-        """A JSON list where the contents envelope's own mapping (with its `content` field) is expected."""
+        """A floor body that is a JSON list, not the contents envelope mapping, is not judged."""
         self.answers[f"{FLOOR_URL}?ref=main"] = reply([1, 2, 3])
 
         self.assert_broken()
 
     def test_rulesets_list_fetch_failure_is_broken(self) -> None:
-        """Rulesets list fetch failure is broken."""
+        """A non-200 on the rulesets list is not judged."""
         self.serve_floor(ONE_CONTEXT_FLOOR)
         self.answers[RULESETS_URL] = reply(None, status=404)
 
         self.assert_broken()
 
     def test_ruleset_detail_fetch_failure_is_broken(self) -> None:
-        """Ruleset detail fetch failure is broken."""
+        """A non-200 on a ruleset detail read is not judged."""
         self.serve_floor(ONE_CONTEXT_FLOOR)
         self.answers[RULESETS_URL] = reply([_list_entry(1001, "process-gates")])
         self.answers[f"{REPO_URL}/rulesets/1001"] = reply(None, status=500)
@@ -1053,13 +1046,13 @@ class TestRepoFloor:
         self.assert_broken()
 
     def test_floor_shape_fault_is_broken_through_the_full_pipeline(self) -> None:
-        """Floor shape fault is broken through the full pipeline."""
+        """A malformed floor read through `main()` is not judged."""
         self.serve_floor(SHAPE_FAULTS["not_a_mapping"])
 
         self.assert_broken()
 
     def test_repository_settings_matching_the_floor_pass(self) -> None:
-        """Repository settings matching the floor pass."""
+        """Settings that meet the floor pass after one settings fetch, made after the rulesets comparison."""
         self.serve_matching_floor(
             {"allow_auto_merge": True, "security_and_analysis": {"secret_scanning": {"status": "enabled"}}},
             _repository_body(
@@ -1082,7 +1075,7 @@ class TestRepoFloor:
         assert requested.index(REPO_URL) > detail_call, "the settings fetch comes after the rulesets comparison"
 
     def test_repository_setting_shortfall_fails_the_run(self) -> None:
-        """Repository setting shortfall fails the run."""
+        """A setting below the floor fails the run and an absent one is reported not verified."""
         self.serve_matching_floor(
             {"delete_branch_on_merge": True, "allow_auto_merge": True},
             _repository_body(delete_branch_on_merge=False),
@@ -1107,8 +1100,11 @@ class TestRepoFloor:
         Args:
             live_value: The value the repository has.
         """
-        self.serve_matching_floor({"delete_branch_on_merge": True}, _repository_body(delete_branch_on_merge=live_value))
-        self.serve_floor(_floor_yaml(_ruleset(enforcement="evaluate"), repository={"delete_branch_on_merge": True}))
+        self.serve_matching_floor(
+            {"delete_branch_on_merge": True},
+            _repository_body(delete_branch_on_merge=live_value),
+            floor_ruleset=_ruleset(enforcement="evaluate"),
+        )
 
         verdict = self.run()
 
@@ -1123,7 +1119,7 @@ class TestRepoFloor:
         )
 
     def test_repository_nested_shortfall_names_the_full_key_path(self) -> None:
-        """Repository nested shortfall names the full key path."""
+        """A nested setting below the floor fails the run, named by its full key path."""
         self.serve_matching_floor(
             {"security_and_analysis": {"secret_scanning": {"status": "enabled"}}},
             _repository_body(security_and_analysis={"secret_scanning": {"status": "disabled"}}),
@@ -1139,7 +1135,7 @@ class TestRepoFloor:
         ) in err, f"the nested shortfall was not named by its full key path: {err}"
 
     def test_floor_without_a_repository_key_makes_no_settings_fetch(self) -> None:
-        """A floor without `repository:` makes no settings fetch."""
+        """A floor with no `repository:` key passes without reading the repository settings."""
         self.serve_matching_floor(None, None)
 
         verdict = self.run()
@@ -1149,7 +1145,7 @@ class TestRepoFloor:
         assert REPO_URL not in self.requested(), f"no settings fetch expected, saw {self.requested()}"
 
     def test_floor_with_an_empty_repository_mapping_makes_no_settings_fetch(self) -> None:
-        """Floor with an empty repository mapping makes no settings fetch."""
+        """A floor with an empty `repository:` mapping passes without reading the repository settings."""
         self.serve_matching_floor({}, None)
 
         verdict = self.run()
@@ -1159,7 +1155,7 @@ class TestRepoFloor:
         assert REPO_URL not in self.requested(), f"no settings fetch expected, saw {self.requested()}"
 
     def test_repository_key_absent_live_is_not_verified_and_the_run_passes(self) -> None:
-        """Wiring: main() compares `repository:` with absent_not_verified set."""
+        """A floor setting the repository reply lacks is reported not verified and the run passes."""
         self.serve_matching_floor({"allow_auto_merge": True}, _repository_body(delete_branch_on_merge=False))
 
         verdict = self.run()
@@ -1174,7 +1170,7 @@ class TestRepoFloor:
 
     @pytest.mark.parametrize("status", [403, 404, 500])
     def test_repository_settings_fetch_http_error_is_broken(self, status: int) -> None:
-        """Repository settings fetch HTTP error is broken.
+        """A non-200 on the repository settings read is not judged.
 
         Args:
             status: The HTTP status code.
@@ -1247,28 +1243,42 @@ class TestRepoFloor:
         err = self.capsys.readouterr().err
         assert f"repo_floor: shortfall: contents: {path}:" in err, f"the guide {path} was not reported: {err}"
 
-    def test_no_contributing_guide_passes(self) -> None:
-        """Names that only resemble a guide, a directory named like one, and a `.github` that is a file, pass."""
-        self.serve_matching_floor(None, None)
-        self.serve_listing(
-            "",
-            _listing(
-                "",
-                ("CONTRIBUTORS.md", "file"),
-                ("contributing-notes.md", "file"),
-                ("contributing", "dir"),
-                ("README.md", "file"),
+    @pytest.mark.parametrize(
+        "listings",
+        [
+            pytest.param(
+                {
+                    "": _listing(
+                        "", ("CONTRIBUTORS.md", "file"), ("contributing-notes.md", "file"), ("README.md", "file")
+                    )
+                },
+                id="names-that-only-resemble-a-guide",
             ),
-        )
-        self.serve_listing("docs", reply(None, status=404))
-        self.serve_listing(".github", reply({"name": ".github", "path": ".github", "type": "file"}))
+            pytest.param(
+                {"": _listing("", ("contributing", "dir"), ("README.md", "file"))}, id="directory-named-like-a-guide"
+            ),
+            pytest.param(
+                {".github": reply({"name": ".github", "path": ".github", "type": "file"})}, id="github-is-a-file-object"
+            ),
+            pytest.param({"docs": reply(None, status=404)}, id="docs-absent"),
+        ],
+    )
+    def test_no_contributing_guide_passes(self, listings: dict[str, Reply]) -> None:
+        """A repository with no guide of its own passes, whichever way the listings fall short of naming one.
+
+        Args:
+            listings: The reply for each directory the case answers; the others list nothing.
+        """
+        self.serve_matching_floor(None, None)
+        for directory, answer in listings.items():
+            self.serve_listing(directory, answer)
 
         verdict = self.run()
 
         assert verdict == Verdict.PASSED, f"verdict was {verdict!r}"
         captured = self.capsys.readouterr()
         assert "repo_floor: repository meets the floor" in captured.out, f"no pass line: {captured.out}"
-        assert "shortfall" not in captured.err, f"a name that only resembles a guide was reported: {captured.err}"
+        assert "shortfall" not in captured.err, f"a repository with no guide was reported short: {captured.err}"
 
     def test_floor_repository_is_exempt_from_the_contributing_check(self) -> None:
         """WisewareOrg/.github holds the organization guide, so its contents are never listed."""

@@ -2,10 +2,11 @@
 
 The process is stated once in WisewareOrg/.github PROCESS.md. The pull request comes from the event payload at
 `GITHUB_EVENT_PATH` and the GitHub API from `_testing.github.GithubMock`, which answers the issue, pull request and
-GraphQL calls from a table. Every case asserts the verdict and, for a failure, a message substring: a `PROC-NNN` tag
-(the requirement enforced) where the fault is a contributor's violation. A fault of the check's own, where a read
-cannot be completed, asserts `NOT_JUDGED` and the plain `branch: <message>` form with no PROC tag; a non-200 status for
-a lookup is `NOT_JUDGED` with the PROC tag of the rule the lookup serves.
+GraphQL calls from a table. Every case asserts the verdict. A failure also asserts a message substring: the `PROC-NNN`
+tag of the rule violated, and the check's own words where they tell apart two failures of one tag (for example "does
+not exist" against "is a pull request, not an issue" under PROC-003). A fault of the check's own, where a read cannot
+be completed, asserts `NOT_JUDGED` and the plain `branch: <message>` form with no PROC tag; a non-200 status for a
+lookup is `NOT_JUDGED` with the PROC tag of the rule the lookup serves.
 """
 
 from collections.abc import Mapping
@@ -81,6 +82,7 @@ OTHER_REPO = "OtherOrg/other-repo"
 PARENT_OF_ANCHOR = {"number": 10, "repository": {"nameWithOwner": REPO}}
 
 RULE_CASES = [
+    # The four type names are a deliberate pin of the types PROC-010 allows, not read from the check.
     pytest.param(Case(Verdict.PASSED, issue={"labels": (kind,)}, head_ref=f"{kind}_42-sample_name"), id=f"{kind}-type")
     for kind in ("task", "bug", "design", "process")
 ] + [

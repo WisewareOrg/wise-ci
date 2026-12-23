@@ -64,7 +64,12 @@ def reply(body: object, status: int = 200, headers: Mapping[str, str] | None = N
 
     Returns:
         The status, the headers and the body.
+
+    Raises:
+        ValueError: If a non-200 status carries a body, which `_github.request` never returns.
     """
+    if status != 200 and body is not None:
+        raise ValueError(f"_github.request returns no body for status {status}, but one was given")
     message = Message()
     for name, value in (headers or {}).items():
         message[name] = value
