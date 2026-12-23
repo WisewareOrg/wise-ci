@@ -12,20 +12,17 @@ rather than stopping at the first, ref selection, and the verdict.
 """
 
 import base64
-import json
 import re
-from email.message import Message
 from pathlib import Path
 
 import pytest
 import yaml
 
-from wise_ci import _github
 from wise_ci._runner import Verdict
-from wise_ci._testing.github import GithubMock
+from wise_ci._testing.github import Reply, install, pull_request_event, push_event, reply, write_event
 from wise_ci.repo_floor import check
 
-API_URL = "https://api.github.com"
+API_URL = "https://github.example.test/api/v3"
 REPO = "WisewareOrg/wise-ci"
 
 FLOOR_OWNER_REPO = "WisewareOrg/.github"
@@ -35,27 +32,6 @@ RULESETS_URL = f"{API_URL}/repos/{REPO}/rulesets?per_page=100"
 REPO_URL = f"{API_URL}/repos/{REPO}"
 CONTENTS_URL = f"{API_URL}/repos/{REPO}/contents"
 LISTED_DIRECTORIES = ("", "docs", ".github")
-
-Reply = tuple[int, Message, object]
-
-
-def _reply(body: object, status: int = 200, link: str | None = None) -> Reply:
-    """A mocked reply, its headers the type `_github.request` hands back.
-
-    Headers are case-insensitively keyed, so a reply built on this does not pin which case the check queries "Link" by.
-
-    Args:
-        body: The parsed body.
-        status: The HTTP status.
-        link: The `Link` header value, if any.
-
-    Returns:
-        The status, the headers and the body.
-    """
-    headers = Message()
-    if link:
-        headers["Link"] = link
-    return status, headers, body
 
 
 def _ruleset(
@@ -272,7 +248,7 @@ def _repository_body(**settings: object) -> Reply:
     Returns:
         A 200 reply carrying the settings.
     """
-    return _reply({"id": 1, "name": "wise-ci", **settings})
+    return reply({"id": 1, "name": "wise-ci", **settings})
 
 
 def _listing(directory: str, *entries: tuple[str, str]) -> Reply:
@@ -286,7 +262,7 @@ def _listing(directory: str, *entries: tuple[str, str]) -> Reply:
         A 200 reply listing the entries.
     """
     prefix = f"{directory}/" if directory else ""
-    return _reply([{"name": name, "path": f"{prefix}{name}", "type": kind} for name, kind in entries])
+    return reply([{"name": name, "path": f"{prefix}{name}", "type": kind} for name, kind in entries])
 
 
 # Floor-shape faults: validate_floor_shape is called directly, bar the last case, which goes through main().
@@ -330,95 +306,84 @@ class TestValuesEqual:
     """`values_equal`, called directly with plain values."""
 
     @pytest.mark.parametrize(
-        "floor_value,live_value,expected",
+        "floor_value,live_value,key,expected",
         [
-            (0, False, False),
-            (0, 0, True),
-            ([1], [True], False),
-            ([1], [1], True),
-            (15368.0, 15368, False),
-            (15368, 15368, True),
+            pytest.param(0, False, None, False, id="int-vs-bool"),
+            pytest.param(0, 0, None, True, id="int-vs-int"),
+            pytest.param([1], [True], None, False, id="list-int-vs-bool"),
+            pytest.param([1], [1], None, True, id="list-int-vs-int"),
+            pytest.param(15368.0, 15368, None, False, id="float-vs-int"),
+            pytest.param(15368, 15368, None, True, id="int-vs-int-2"),
+            pytest.param(["a", "b"], ["a", "b", "c"], None, False, id="generic_list_with_one_extra_live_element_fails"),
+            pytest.param(["a", "b"], ["b", "a"], None, True, id="generic_list_is_order_independent"),
+            pytest.param(
+                [{"tool": "CodeQL", "alerts_threshold": "errors"}, {"tool": "Snyk Code", "alerts_threshold": "all"}],
+                [{"alerts_threshold": "all", "tool": "Snyk Code"}, {"tool": "CodeQL", "alerts_threshold": "errors"}],
+                None,
+                True,
+                id="list_of_mappings_compares_as_a_set",
+            ),
+            pytest.param(
+                [{"tool": "CodeQL", "alerts_threshold": "errors"}],
+                [{"tool": "CodeQL", "alerts_threshold": "all"}],
+                None,
+                False,
+                id="list_of_mappings_mismatch_fails",
+            ),
+            pytest.param(
+                [{"context": "check-branch"}],
+                [{"context": "check-branch"}, {"context": "extra"}],
+                "required_status_checks",
+                True,
+                id="required_status_checks_floor_entry_matches_among_extra_live_entries",
+            ),
+            pytest.param(
+                [{"context": "check-branch", "bogus": 1}],
+                [{"context": "check-branch"}],
+                "required_status_checks",
+                False,
+                id="required_status_checks_unknown_key_on_floor_entry_never_matches",
+            ),
+            pytest.param(
+                [{"context": "check-branch", "integration_id": 15368}],
+                [{"context": "check-branch", "integration_id": 1}],
+                "required_status_checks",
+                False,
+                id="required_status_checks_integration_id_mismatch_fails",
+            ),
+            pytest.param(
+                [{"context": "check-branch"}],
+                [{"context": "check-branch", "integration_id": 15368}],
+                "required_status_checks",
+                False,
+                id="required_status_checks_integration_id_required_but_absent_live_fails",
+            ),
+            pytest.param(
+                [{"context": "check-branch"}],
+                [{"context": "check-branch"}],
+                "required_status_checks",
+                True,
+                id="required_status_checks_integration_id_both_absent_passes",
+            ),
         ],
-        ids=["int-vs-bool", "int-vs-int", "list-int-vs-bool", "list-int-vs-int", "float-vs-int", "int-vs-int-2"],
     )
-    def test_values_equal_is_type_strict(self, floor_value: object, live_value: object, expected: bool) -> None:
-        """0 != False, [1] != [True].
+    def test_values_equal(self, floor_value: object, live_value: object, key: str | None, expected: bool) -> None:
+        """Equality is type-strict at every level and a list compares as a set.
 
-        A float integration_id never equals the int GitHub sends -- type-strict at every level, not only at the top.
+        Only `required_status_checks` allows extra live entries, and a floor entry's absent `integration_id` matches
+        only a live entry that omits it too.
 
         Args:
             floor_value: The value the floor states.
             live_value: The value the repository has.
+            key: The field's own key, if the value belongs to one.
             expected: Whether the values are expected to be equal.
         """
-        assert check.values_equal(floor_value, live_value) == expected
+        equal = check.values_equal(floor_value, live_value, key=key)
 
-    def test_values_equal_generic_list_with_one_extra_live_element_fails(self) -> None:
-        """Unlike required_status_checks's own subset match.
-
-        Every other list must be equal as a set -- one extra live element fails it.
-        """
-        assert not check.values_equal(["a", "b"], ["a", "b", "c"])
-
-    def test_values_equal_generic_list_is_order_independent(self) -> None:
-        """Values equal generic list is order independent."""
-        assert check.values_equal(["a", "b"], ["b", "a"])
-
-    def test_values_equal_list_of_mappings_compares_as_a_set(self) -> None:
-        """Order carries no meaning at either nesting level: the list's own order, and each mapping's own key order."""
-        floor = [{"tool": "CodeQL", "alerts_threshold": "errors"}, {"tool": "Snyk Code", "alerts_threshold": "all"}]
-        live = [{"alerts_threshold": "all", "tool": "Snyk Code"}, {"tool": "CodeQL", "alerts_threshold": "errors"}]
-
-        assert check.values_equal(floor, live)
-
-    def test_values_equal_list_of_mappings_mismatch_fails(self) -> None:
-        """Values equal list of mappings mismatch fails."""
-        floor = [{"tool": "CodeQL", "alerts_threshold": "errors"}]
-        live = [{"tool": "CodeQL", "alerts_threshold": "all"}]
-
-        assert not check.values_equal(floor, live)
-
-    def test_required_status_checks_floor_entry_matches_among_extra_live_entries(self) -> None:
-        """required_status_checks allows extra live entries the floor does not name."""
-        floor = [{"context": "check-branch"}]
-        live = [{"context": "check-branch"}, {"context": "extra"}]
-
-        assert check.values_equal(floor, live, key="required_status_checks")
-
-    def test_required_status_checks_unknown_key_on_floor_entry_never_matches(self) -> None:
-        """An unknown key on a floor entry can never be satisfied.
-
-        It is compared exactly like every other field on the entry, not ignored.
-        """
-        floor = [{"context": "check-branch", "bogus": 1}]
-        live = [{"context": "check-branch"}]
-
-        assert not check.values_equal(floor, live, key="required_status_checks")
-
-    def test_required_status_checks_integration_id_mismatch_fails(self) -> None:
-        """Required status checks integration id mismatch fails."""
-        floor = [{"context": "check-branch", "integration_id": 15368}]
-        live = [{"context": "check-branch", "integration_id": 1}]
-
-        assert not check.values_equal(floor, live, key="required_status_checks")
-
-    def test_required_status_checks_integration_id_required_but_absent_live_fails(self) -> None:
-        """The floor's context carries no integration_id key.
-
-        Live must therefore carry none either -- a present integration_id of any value fails it, not only a differing
-        one.
-        """
-        floor = [{"context": "check-branch"}]
-        live = [{"context": "check-branch", "integration_id": 15368}]
-
-        assert not check.values_equal(floor, live, key="required_status_checks")
-
-    def test_required_status_checks_integration_id_both_absent_passes(self) -> None:
-        """Required status checks integration id both absent passes."""
-        floor = [{"context": "check-branch"}]
-        live = [{"context": "check-branch"}]
-
-        assert check.values_equal(floor, live, key="required_status_checks")
+        assert equal == expected, (
+            f"values_equal({floor_value!r}, {live_value!r}, key={key!r}) was {equal}, not {expected}"
+        )
 
 
 class TestCompareFields:
@@ -433,127 +398,155 @@ class TestCompareFields:
         """
         self.capsys = capsys
 
-    def test_compare_fields_null_floor_value_matches_a_live_key_present_and_null(self) -> None:
-        """Compare fields null floor value matches a live key present and null."""
-        assert check.compare_fields("x", {"actor_id": None}, {"actor_id": None})
+    @pytest.mark.parametrize(
+        "name,floor,live,absent_not_verified,expected_ok,stderr_has,stderr_lacks",
+        [
+            pytest.param(
+                "x", {"actor_id": None}, {"actor_id": None}, False, True, (), (), id="null_floor_matches_null_live"
+            ),
+            pytest.param(
+                "x", {"actor_id": None}, {}, False, False, (), (), id="null_floor_fails_against_absent_live_key"
+            ),
+            pytest.param(
+                "process-gates",
+                {"required_status_checks": {"strict_required_status_checks_policy": True}},
+                {"required_status_checks": {"strict_required_status_checks_policy": False}},
+                False,
+                False,
+                (
+                    "repo_floor: shortfall: process-gates: "
+                    "required_status_checks.strict_required_status_checks_policy: floor True, repository False",
+                ),
+                (),
+                id="shortfall_names_the_full_key_path",
+            ),
+            pytest.param(
+                "process-gates",
+                {"required_status_checks": {"strict_required_status_checks_policy": True}},
+                {"required_status_checks": {"strict_required_status_checks_policy": True}},
+                False,
+                True,
+                (),
+                (),
+                id="matching_nested_value_passes",
+            ),
+            pytest.param(
+                "repository",
+                {"allow_auto_merge": True},
+                {},
+                True,
+                True,
+                ("repo_floor: not verified: repository: allow_auto_merge",),
+                ("shortfall",),
+                id="absent_key_is_not_verified_when_flagged",
+            ),
+            pytest.param(
+                "repository",
+                {"security_and_analysis": {"secret_scanning": {"status": "enabled"}}},
+                {"security_and_analysis": {"secret_scanning": {}}},
+                True,
+                True,
+                ("repo_floor: not verified: repository: security_and_analysis.secret_scanning.status",),
+                ("shortfall",),
+                id="absent_leaf_inside_a_present_mapping_names_the_leaf_path",
+            ),
+            pytest.param(
+                "repository",
+                {
+                    "security_and_analysis": {
+                        "secret_scanning": {"status": "enabled"},
+                        "secret_scanning_push_protection": {"status": "enabled"},
+                    }
+                },
+                {},
+                True,
+                True,
+                ("repo_floor: not verified: repository: security_and_analysis\n",),
+                ("security_and_analysis.", "shortfall"),
+                id="absent_whole_mapping_is_one_not_verified_line",
+            ),
+            pytest.param(
+                "repository",
+                {"custom_property": None},
+                {},
+                True,
+                True,
+                ("repo_floor: not verified: repository: custom_property",),
+                ("shortfall",),
+                id="absent_key_with_a_null_floor_value_is_not_verified",
+            ),
+            pytest.param(
+                "repository",
+                {"allow_auto_merge": True, "delete_branch_on_merge": True},
+                {"allow_auto_merge": False},
+                True,
+                False,
+                (
+                    "repo_floor: shortfall: repository: allow_auto_merge: floor True, repository False",
+                    "repo_floor: not verified: repository: delete_branch_on_merge",
+                ),
+                (),
+                id="present_mismatch_is_still_a_shortfall_when_flagged",
+            ),
+            pytest.param(
+                "repository",
+                {"allow_auto_merge": True},
+                {"allow_auto_merge": None},
+                True,
+                False,
+                ("repo_floor: shortfall: repository: allow_auto_merge: floor True, repository None",),
+                ("not verified",),
+                id="present_null_against_a_non_null_floor_is_a_shortfall_when_flagged",
+            ),
+            pytest.param(
+                "repository",
+                {"security_and_analysis": {"a": 1}},
+                {"security_and_analysis": 5},
+                True,
+                False,
+                ("repo_floor: shortfall: repository: security_and_analysis: floor {'a': 1}, repository 5",),
+                (),
+                id="floor_mapping_against_a_live_non_mapping_is_a_shortfall_when_flagged",
+            ),
+        ],
+    )
+    def test_compare_fields(
+        self,
+        name: str,
+        floor: dict,
+        live: dict,
+        absent_not_verified: bool,
+        expected_ok: bool,
+        stderr_has: tuple[str, ...],
+        stderr_lacks: tuple[str, ...],
+    ) -> None:
+        """Every key the floor lists must equal the live value; an absent key under the flag is not verified.
 
-    def test_compare_fields_null_floor_value_fails_against_an_absent_live_key(self) -> None:
-        """An absent live key is a shortfall, never treated as an implicit null."""
-        assert not check.compare_fields("x", {"actor_id": None}, {})
-
-    def test_compare_fields_shortfall_names_the_full_key_path(self) -> None:
-        """A nested mismatch is reported by its full key path.
-
-        It is not only the leaf key -- this is what lets strict_required_status_checks_policy be told apart from any
-        other field that mismatches the same way.
+        Args:
+            name: The ruleset's name.
+            floor: The floor's fields.
+            live: The live fields.
+            absent_not_verified: Whether a floor key absent live is reported as not verified.
+            expected_ok: Whether nothing is short.
+            stderr_has: Lines each printed exactly once.
+            stderr_lacks: Text that is not printed.
         """
-        ok = check.compare_fields(
-            "process-gates",
-            {"required_status_checks": {"strict_required_status_checks_policy": True}},
-            {"required_status_checks": {"strict_required_status_checks_policy": False}},
-        )
+        ok = check.compare_fields(name, floor, live, absent_not_verified=absent_not_verified)
 
-        assert not ok
         err = self.capsys.readouterr().err
-        assert (
-            "repo_floor: shortfall: process-gates: "
-            "required_status_checks.strict_required_status_checks_policy: floor True, repository False" in err
-        )
-
-    def test_compare_fields_matching_nested_value_passes(self) -> None:
-        """Compare fields matching nested value passes."""
-        assert check.compare_fields(
-            "process-gates",
-            {"required_status_checks": {"strict_required_status_checks_policy": True}},
-            {"required_status_checks": {"strict_required_status_checks_policy": True}},
-        )
+        assert ok == expected_ok, f"compare_fields returned {ok}, expected {expected_ok}: {err}"
+        for line in stderr_has:
+            assert err.count(line) == 1, f"expected {line!r} printed exactly once: {err}"
+        for text in stderr_lacks:
+            assert text not in err, f"{text!r} must not be printed: {err}"
 
     def test_not_verified_prints_the_line_on_stderr(self) -> None:
-        """Not verified prints the line on stderr."""
+        """A not-verified line goes to stderr only."""
         check.not_verified("repository", "delete_branch_on_merge")
 
         captured = self.capsys.readouterr()
         assert "repo_floor: not verified: repository: delete_branch_on_merge" in captured.err, captured.err
         assert "not verified" not in captured.out, "the not-verified line belongs on stderr only"
-
-    def test_compare_fields_absent_key_is_not_verified_when_flagged(self) -> None:
-        """Compare fields absent key is not verified when flagged."""
-        ok = check.compare_fields("repository", {"allow_auto_merge": True}, {}, absent_not_verified=True)
-
-        assert ok, "an absent key under absent_not_verified is not a shortfall"
-        err = self.capsys.readouterr().err
-        assert "repo_floor: not verified: repository: allow_auto_merge" in err, err
-        assert "shortfall" not in err, f"an absent key must not be a shortfall: {err}"
-
-    def test_compare_fields_absent_leaf_inside_a_present_mapping_names_the_leaf_path(self) -> None:
-        """Compare fields absent leaf inside a present mapping names the leaf path."""
-        floor = {"security_and_analysis": {"secret_scanning": {"status": "enabled"}}}
-        live = {"security_and_analysis": {"secret_scanning": {}}}
-
-        ok = check.compare_fields("repository", floor, live, absent_not_verified=True)
-
-        assert ok, "an absent leaf is not a shortfall"
-        err = self.capsys.readouterr().err
-        assert "repo_floor: not verified: repository: security_and_analysis.secret_scanning.status" in err, err
-        assert "shortfall" not in err, f"an absent leaf must not be a shortfall: {err}"
-
-    def test_compare_fields_absent_whole_mapping_is_one_not_verified_line(self) -> None:
-        """Compare fields absent whole mapping is one not verified line."""
-        floor = {
-            "security_and_analysis": {
-                "secret_scanning": {"status": "enabled"},
-                "secret_scanning_push_protection": {"status": "enabled"},
-            }
-        }
-
-        ok = check.compare_fields("repository", floor, {}, absent_not_verified=True)
-
-        assert ok, "an absent mapping is not a shortfall"
-        err = self.capsys.readouterr().err
-        assert err.count("repo_floor: not verified:") == 1, f"expected one line for the whole mapping: {err}"
-        assert "repo_floor: not verified: repository: security_and_analysis\n" in err, err
-
-    def test_compare_fields_absent_key_with_a_null_floor_value_is_not_verified(self) -> None:
-        """Compare fields absent key with a null floor value is not verified."""
-        ok = check.compare_fields("repository", {"custom_property": None}, {}, absent_not_verified=True)
-
-        assert ok, "an absent key is not a shortfall whatever the floor value"
-        assert "repo_floor: not verified: repository: custom_property" in self.capsys.readouterr().err
-
-    def test_compare_fields_present_mismatch_is_still_a_shortfall_when_flagged(self) -> None:
-        """A mismatch and an absent key in one comparison report both, and the result is a shortfall."""
-        ok = check.compare_fields(
-            "repository",
-            {"allow_auto_merge": True, "delete_branch_on_merge": True},
-            {"allow_auto_merge": False},
-            absent_not_verified=True,
-        )
-
-        assert not ok, "a present mismatch is a shortfall even beside an absent key"
-        err = self.capsys.readouterr().err
-        assert "repo_floor: shortfall: repository: allow_auto_merge: floor True, repository False" in err, err
-        assert "repo_floor: not verified: repository: delete_branch_on_merge" in err, err
-
-    def test_compare_fields_present_null_against_a_non_null_floor_is_a_shortfall_when_flagged(self) -> None:
-        """A live null is a value, not an absence."""
-        ok = check.compare_fields(
-            "repository", {"allow_auto_merge": True}, {"allow_auto_merge": None}, absent_not_verified=True
-        )
-
-        assert not ok, "a live null is a value, so it is a shortfall"
-        err = self.capsys.readouterr().err
-        assert "repo_floor: shortfall: repository: allow_auto_merge: floor True, repository None" in err, err
-        assert "not verified" not in err, f"a present null must not be reported as absent: {err}"
-
-    def test_compare_fields_floor_mapping_against_a_live_non_mapping_is_a_shortfall_when_flagged(self) -> None:
-        """Compare fields floor mapping against a live non mapping is a shortfall when flagged."""
-        ok = check.compare_fields(
-            "repository", {"security_and_analysis": {"a": 1}}, {"security_and_analysis": 5}, absent_not_verified=True
-        )
-
-        assert not ok, "a live non-mapping against a floor mapping is a shortfall"
-        err = self.capsys.readouterr().err
-        assert "repo_floor: shortfall: repository: security_and_analysis: floor {'a': 1}, repository 5" in err, err
 
 
 class TestCompareRuleset:
@@ -568,184 +561,130 @@ class TestCompareRuleset:
         """
         self.capsys = capsys
 
-    def test_compare_ruleset_target_mismatch_is_a_shortfall(self) -> None:
-        """Compare ruleset target mismatch is a shortfall."""
-        floor_entry = _ruleset(target="branch")
-        live = {"target": "tag", "enforcement": "active", "conditions": floor_entry["conditions"], "rules": []}
+    @pytest.mark.parametrize(
+        "name,floor_entry,live_fields,expected_ok,stderr_has",
+        [
+            pytest.param(
+                "process-gates",
+                _ruleset(target="branch"),
+                {"target": "tag"},
+                False,
+                ("process-gates: target: floor branch, repository tag",),
+                id="target_mismatch_is_a_shortfall",
+            ),
+            pytest.param(
+                "process-gates", _ruleset(target="branch"), {"target": "branch"}, True, (), id="matching_target_passes"
+            ),
+            pytest.param(
+                "pull-request",
+                _ruleset(enforcement="actve"),
+                {"enforcement": "active"},
+                False,
+                ("repo_floor: shortfall: pull-request: enforcement: floor actve, repository active",),
+                id="enforcement_mismatch_is_a_shortfall",
+            ),
+            pytest.param(
+                "pull-request",
+                _ruleset(rules=[{"type": "non_fast_forwards"}]),
+                {"rules": [{"type": "non_fast_forward"}]},
+                False,
+                ("pull-request", "non_fast_forwards: missing"),
+                id="rule_type_with_no_live_match_is_a_shortfall",
+            ),
+            pytest.param(
+                "pull-request",
+                _ruleset(
+                    rules=[
+                        {"type": "pull_request", "parameters": {"required_approving_review_count": 0, "bogus_key": 1}}
+                    ]
+                ),
+                {"rules": [{"type": "pull_request", "parameters": {"required_approving_review_count": 0}}]},
+                False,
+                ("pull_request.parameters.bogus_key: floor 1, repository missing",),
+                id="unknown_parameter_key_never_matches",
+            ),
+            pytest.param(
+                "process-gates",
+                _ruleset(
+                    rules=[
+                        {
+                            "type": "code_scanning",
+                            "parameters": {"code_scanning_tools": [{"tool": "CodeQL", "alerts_threshold": "errors"}]},
+                        }
+                    ]
+                ),
+                {
+                    "rules": [
+                        {
+                            "type": "code_scanning",
+                            "parameters": {"code_scanning_tools": [{"tool": "CodeQL", "alerts_threshold": "all"}]},
+                        }
+                    ]
+                },
+                False,
+                ("code_scanning.parameters.code_scanning_tools",),
+                id="plumbs_a_rule_parameter_list_of_mappings",
+            ),
+            pytest.param(
+                "pull-request",
+                _ruleset(rules=[{"type": "pull_request", "paramters": {"required_approving_review_count": 2}}]),
+                {"rules": [{"type": "pull_request", "parameters": {"required_approving_review_count": 0}}]},
+                False,
+                ("pull_request.paramters: floor {'required_approving_review_count': 2}, repository missing",),
+                id="misspelled_parameters_key_is_a_shortfall",
+            ),
+            pytest.param(
+                "pull-request",
+                _ruleset(rules=[{"type": "pull_request", "parameters": {"required_approving_review_count": 2}}]),
+                {"rules": [{"type": "pull_request", "parameters": {"required_approving_review_count": 2}}]},
+                True,
+                (),
+                id="correctly_spelled_parameters_with_matching_value_passes",
+            ),
+            pytest.param(
+                "process-gates",
+                _ruleset(
+                    conditions={
+                        "repository_property": {
+                            "include": [{"name": "team", "property_values": ["platform"]}],
+                            "exclude": [],
+                        }
+                    }
+                ),
+                {
+                    "conditions": {
+                        "repository_property": {
+                            "include": [{"name": "team", "property_values": ["other"]}],
+                            "exclude": [],
+                        }
+                    }
+                },
+                False,
+                ("conditions.repository_property",),
+                id="plumbs_a_ruleset_level_list_of_mappings",
+            ),
+        ],
+    )
+    def test_compare_ruleset(
+        self, name: str, floor_entry: dict, live_fields: dict, expected_ok: bool, stderr_has: tuple[str, ...]
+    ) -> None:
+        """A ruleset's own fields, and each rule's type and parameters, compare against the live detail.
 
-        ok = check.compare_ruleset("process-gates", floor_entry, live)
+        An unknown or misspelled key is never skipped: it is absent live and so a shortfall.
 
-        assert not ok
-        assert "process-gates: target: floor branch, repository tag" in self.capsys.readouterr().err
-
-    def test_compare_ruleset_matching_target_passes(self) -> None:
-        """Compare ruleset matching target passes."""
-        floor_entry = _ruleset(target="branch")
-        live = {"target": "branch", "enforcement": "active", "conditions": floor_entry["conditions"], "rules": []}
-
-        assert check.compare_ruleset("process-gates", floor_entry, live)
-
-    def test_compare_ruleset_enforcement_mismatch_is_a_shortfall(self) -> None:
-        """A seeded typo ("actve") is not a real enforcement value.
-
-        No live value can ever satisfy it -- fail-closed, no vocabulary list needed.
+        Args:
+            name: The ruleset's name.
+            floor_entry: The floor's entry for the ruleset.
+            live_fields: The `_detail_body` fields the live ruleset sets.
+            expected_ok: Whether nothing is short.
+            stderr_has: Text the shortfall lines carry.
         """
-        floor_entry = _ruleset(enforcement="actve")
-        live = {"target": "branch", "enforcement": "active", "conditions": floor_entry["conditions"], "rules": []}
+        ok = check.compare_ruleset(name, floor_entry, _detail_body(1001, name, **live_fields))
 
-        ok = check.compare_ruleset("pull-request", floor_entry, live)
-
-        assert not ok
-        assert (
-            "repo_floor: shortfall: pull-request: enforcement: floor actve, repository active"
-            in self.capsys.readouterr().err
-        )
-
-    def test_compare_ruleset_rule_type_with_no_live_match_is_a_shortfall(self) -> None:
-        """A floor rule type no live rule carries.
-
-        "non_fast_forwards" (plural) is not a real rule type -- is reported as missing, never satisfied by
-        coincidence.
-        """
-        floor_entry = _ruleset(rules=[{"type": "non_fast_forwards"}])
-        live = {
-            "target": "branch",
-            "enforcement": "active",
-            "conditions": floor_entry["conditions"],
-            "rules": [{"type": "non_fast_forward"}],
-        }
-
-        ok = check.compare_ruleset("pull-request", floor_entry, live)
-
-        assert not ok
         err = self.capsys.readouterr().err
-        assert "pull-request" in err
-        assert "non_fast_forwards: missing" in err
-
-    def test_compare_ruleset_unknown_parameter_key_never_matches(self) -> None:
-        """A bogus parameter key the live rule's parameters do not carry can never be satisfied."""
-        floor_entry = _ruleset(
-            rules=[
-                {
-                    "type": "pull_request",
-                    "parameters": {"required_approving_review_count": 0, "bogus_key": 1},
-                }
-            ]
-        )
-        live = {
-            "target": "branch",
-            "enforcement": "active",
-            "conditions": floor_entry["conditions"],
-            "rules": [{"type": "pull_request", "parameters": {"required_approving_review_count": 0}}],
-        }
-
-        ok = check.compare_ruleset("pull-request", floor_entry, live)
-
-        assert not ok
-        assert "pull_request.parameters.bogus_key: floor 1, repository missing" in self.capsys.readouterr().err
-
-    def test_compare_ruleset_plumbs_a_rule_parameter_list_of_mappings(self) -> None:
-        """Wiring: compare_ruleset reaches a rule's own parameters.
-
-        These have their own list-of-mappings set-comparison (values_equal's own contract, proven above).
-        """
-        floor_entry = _ruleset(
-            rules=[
-                {
-                    "type": "code_scanning",
-                    "parameters": {"code_scanning_tools": [{"tool": "CodeQL", "alerts_threshold": "errors"}]},
-                }
-            ]
-        )
-        live = {
-            "target": "branch",
-            "enforcement": "active",
-            "conditions": floor_entry["conditions"],
-            "rules": [
-                {
-                    "type": "code_scanning",
-                    "parameters": {"code_scanning_tools": [{"tool": "CodeQL", "alerts_threshold": "all"}]},
-                }
-            ],
-        }
-
-        ok = check.compare_ruleset("process-gates", floor_entry, live)
-
-        assert not ok
-        assert "code_scanning.parameters.code_scanning_tools" in self.capsys.readouterr().err
-
-    def test_compare_ruleset_misspelled_parameters_key_is_a_shortfall(self) -> None:
-        """A misspelled `paramters` key (typo for `parameters`) is a rule key like any other.
-
-        The live rule carries no such key, so it is reported missing. It is never confused with "parameters" and never
-        silently skipped, even though the live rule's own (correctly spelled) parameters would fail the floor's
-        intended value too.
-        """
-        floor_entry = _ruleset(
-            rules=[
-                {
-                    "type": "pull_request",
-                    "paramters": {"required_approving_review_count": 2},
-                }
-            ]
-        )
-        live = {
-            "target": "branch",
-            "enforcement": "active",
-            "conditions": floor_entry["conditions"],
-            "rules": [{"type": "pull_request", "parameters": {"required_approving_review_count": 0}}],
-        }
-
-        ok = check.compare_ruleset("pull-request", floor_entry, live)
-
-        assert not ok
-        assert (
-            "pull_request.paramters: floor {'required_approving_review_count': 2}, repository missing"
-            in self.capsys.readouterr().err
-        )
-
-    def test_compare_ruleset_correctly_spelled_parameters_with_matching_value_passes(self) -> None:
-        """Compare ruleset correctly spelled parameters with matching value passes."""
-        floor_entry = _ruleset(
-            rules=[
-                {
-                    "type": "pull_request",
-                    "parameters": {"required_approving_review_count": 2},
-                }
-            ]
-        )
-        live = {
-            "target": "branch",
-            "enforcement": "active",
-            "conditions": floor_entry["conditions"],
-            "rules": [{"type": "pull_request", "parameters": {"required_approving_review_count": 2}}],
-        }
-
-        assert check.compare_ruleset("pull-request", floor_entry, live)
-
-    def test_compare_ruleset_plumbs_a_ruleset_level_list_of_mappings(self) -> None:
-        """Wiring: compare_ruleset reaches a ruleset's own top-level fields (conditions).
-
-        These carry the same list-of-mappings set-comparison a rule's parameters do.
-        """
-        floor_entry = _ruleset(
-            conditions={
-                "repository_property": {"include": [{"name": "team", "property_values": ["platform"]}], "exclude": []}
-            }
-        )
-        live = {
-            "target": "branch",
-            "enforcement": "active",
-            "conditions": {
-                "repository_property": {"include": [{"name": "team", "property_values": ["other"]}], "exclude": []}
-            },
-            "rules": [],
-        }
-
-        ok = check.compare_ruleset("process-gates", floor_entry, live)
-
-        assert not ok
-        assert "conditions.repository_property" in self.capsys.readouterr().err
+        assert ok == expected_ok, f"compare_ruleset returned {ok}, expected {expected_ok}: {err}"
+        for text in stderr_has:
+            assert text in err, f"expected {text!r} in the printed lines: {err}"
 
 
 class TestValidateFloorShape:
@@ -761,7 +700,9 @@ class TestValidateFloorShape:
         with pytest.raises(SystemExit) as exc_info:
             check.validate_floor_shape(yaml.safe_load(SHAPE_FAULTS[fault]))
 
-        assert exc_info.value.code == Verdict.NOT_JUDGED
+        assert exc_info.value.code == Verdict.NOT_JUDGED, (
+            f"a malformed floor exited {exc_info.value.code!r}, not not-judged"
+        )
 
     @pytest.mark.parametrize("rules", ["", "    rules: []\n"], ids=["rules_absent", "rules_empty"])
     def test_floor_ruleset_without_rules_is_a_legal_shape(self, rules: str) -> None:
@@ -790,7 +731,9 @@ class TestValidateFloorShape:
         with pytest.raises(SystemExit) as exc_info:
             check.validate_floor_shape(floor)
 
-        assert exc_info.value.code == Verdict.NOT_JUDGED
+        assert exc_info.value.code == Verdict.NOT_JUDGED, (
+            f"a malformed floor exited {exc_info.value.code!r}, not not-judged"
+        )
 
     @pytest.mark.parametrize("repository", [{}, {"delete_branch_on_merge": True}], ids=["empty", "settings"])
     def test_floor_repository_key_mapping_is_a_legal_shape(self, repository: dict) -> None:
@@ -813,7 +756,7 @@ class TestRepoFloor:
 
     @pytest.fixture(autouse=True)
     def setup(self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
-        """Mock `_github.request`, name the repository and the API, and write a `push` event.
+        """Mock `_github.request`, name the repository and an API host other than the default, write a `push` event.
 
         Args:
             monkeypatch: The pytest monkeypatch fixture.
@@ -822,14 +765,12 @@ class TestRepoFloor:
         """
         self.monkeypatch = monkeypatch
         self.capsys = capsys
-        self.event_path = tmp_path / "event.json"
+        self.tmp_path = tmp_path
         self.answers: dict[str, Reply] = {}
-        self.github = GithubMock(self.answers)
-        monkeypatch.setattr(_github, "request", self.github.request)
+        self.github = install(monkeypatch, self.answers)
         monkeypatch.setenv("GITHUB_API_URL", API_URL)
-        monkeypatch.setenv("GITHUB_EVENT_PATH", str(self.event_path))
         self.use_repository(REPO)
-        self.push()
+        write_event(tmp_path, monkeypatch, push_event())
         self.serve_contents_listings_empty()
 
     def use_repository(self, repository: str) -> None:
@@ -841,22 +782,6 @@ class TestRepoFloor:
         self.repository = repository
         self.monkeypatch.setenv("GITHUB_REPOSITORY", repository)
 
-    def push(self) -> None:
-        """Write a `push` event, which carries no pull request."""
-        self.event_path.write_text(json.dumps({"repository": {"default_branch": "main"}}))
-
-    def pull_request(self, head_sha: str) -> None:
-        """Write a `pull_request` event whose head is a commit.
-
-        Args:
-            head_sha: The pull request's head commit.
-        """
-        event = {
-            "pull_request": {"number": 7, "head": {"ref": "task_7-a_branch", "sha": head_sha}},
-            "repository": {"default_branch": "main"},
-        }
-        self.event_path.write_text(json.dumps(event))
-
     def run(self) -> Verdict:
         """Call `main()`, reading a `sys.exit` as the verdict it carries.
 
@@ -867,6 +792,20 @@ class TestRepoFloor:
             return check.main()
         except SystemExit as exit_:
             return Verdict(exit_.code)
+
+    def assert_broken(self, message: str = "") -> None:
+        """Run `main()` and judge that it was not judged: a broken line, no shortfall and no pass.
+
+        Args:
+            message: Text the broken line begins with after its tag.
+        """
+        verdict = self.run()
+
+        captured = self.capsys.readouterr()
+        assert verdict == Verdict.NOT_JUDGED, f"verdict was {verdict!r}, expected not judged"
+        assert f"repo_floor: broken: {message}" in captured.err, f"no broken line {message!r}: {captured.err}"
+        assert "shortfall" not in captured.err, f"a broken read must not be a shortfall: {captured.err}"
+        assert "repo_floor: repository meets the floor" not in captured.out, "a broken read must not pass"
 
     def requested(self) -> list[str]:
         """List every URL requested, in order.
@@ -883,7 +822,7 @@ class TestRepoFloor:
             floor: The floor file's YAML text.
             ref: The ref the floor is read at.
         """
-        self.answers[f"{FLOOR_URL}?ref={ref}"] = _reply(_contents_body(floor))
+        self.answers[f"{FLOOR_URL}?ref={ref}"] = reply(_contents_body(floor))
 
     def serve_contents_listings_empty(self, query: str = "") -> None:
         """Answer the root, `docs` and `.github` listings with no entries.
@@ -892,16 +831,16 @@ class TestRepoFloor:
             query: The query every listing's URL carries.
         """
         for directory in LISTED_DIRECTORIES:
-            self.answers[f"{CONTENTS_URL}/{directory}{query}"] = _reply([])
+            self.answers[f"{CONTENTS_URL}/{directory}{query}"] = reply([])
 
-    def serve_listing(self, directory: str, reply: Reply) -> None:
+    def serve_listing(self, directory: str, answer: Reply) -> None:
         """Answer one contents listing read at the default branch.
 
         Args:
             directory: The listed directory, "" for the root.
-            reply: The reply.
+            answer: The reply.
         """
-        self.answers[f"{CONTENTS_URL}/{directory}"] = reply
+        self.answers[f"{CONTENTS_URL}/{directory}"] = answer
 
     def serve_matching_floor(self, repository_floor: dict | None, repository_reply: Reply | None) -> None:
         """Serve a floor of one rule-less `process-gates` ruleset the live one matches, and the settings reply.
@@ -912,8 +851,8 @@ class TestRepoFloor:
         """
         self.serve_floor(_floor_yaml(_ruleset(), repository=repository_floor))
         base = f"{API_URL}/repos/{self.repository}"
-        self.answers[f"{base}/rulesets?per_page=100"] = _reply([_list_entry(1001, "process-gates")])
-        self.answers[f"{base}/rulesets/1001"] = _reply(_detail_body(1001, "process-gates"))
+        self.answers[f"{base}/rulesets?per_page=100"] = reply([_list_entry(1001, "process-gates")])
+        self.answers[f"{base}/rulesets/1001"] = reply(_detail_body(1001, "process-gates"))
         if repository_reply is not None:
             self.answers[base] = repository_reply
 
@@ -926,17 +865,17 @@ class TestRepoFloor:
         """
         self.serve_floor(REAL_FLOOR_YAML)
         next_url = f"{RULESETS_URL}&page=2"
-        self.answers[RULESETS_URL] = _reply(
+        self.answers[RULESETS_URL] = reply(
             [_list_entry(24094525, "tag immutability", target="tag"), _list_entry(1001, "process-gates")],
-            link=f'<{next_url}>; rel="next"',
+            headers={"Link": f'<{next_url}>; rel="next"'},
         )
-        self.answers[next_url] = _reply(
+        self.answers[next_url] = reply(
             [_list_entry(1002, "pull-request", source_type="Organization", source="WisewareOrg")]
         )
-        self.answers[f"{REPO_URL}/rulesets/24094525"] = _reply(
+        self.answers[f"{REPO_URL}/rulesets/24094525"] = reply(
             _detail_body(24094525, "tag immutability", target="tag", rules=[{"type": "update"}, {"type": "deletion"}])
         )
-        self.answers[f"{REPO_URL}/rulesets/1001"] = _reply(
+        self.answers[f"{REPO_URL}/rulesets/1001"] = reply(
             _detail_body(
                 1001,
                 "process-gates",
@@ -958,7 +897,7 @@ class TestRepoFloor:
                 ],
             )
         )
-        self.answers[f"{REPO_URL}/rulesets/1002"] = _reply(
+        self.answers[f"{REPO_URL}/rulesets/1002"] = reply(
             _detail_body(
                 1002,
                 "pull-request",
@@ -976,28 +915,26 @@ class TestRepoFloor:
 
         assert verdict == Verdict.PASSED, f"verdict was {verdict!r}"
         captured = self.capsys.readouterr()
-        assert "repo_floor: repository meets the floor" in captured.out
-        assert "repo_floor: shortfall:" not in captured.err
-        assert "repo_floor: broken:" not in captured.err
-        assert "repo_floor: bypass not verified: process-gates" in captured.err
-        assert "repo_floor: bypass not verified: pull-request" in captured.err
+        assert "repo_floor: repository meets the floor" in captured.out, f"no pass line: {captured.out}"
+        assert "repo_floor: shortfall:" not in captured.err, f"a matching floor reported a shortfall: {captured.err}"
+        assert "repo_floor: broken:" not in captured.err, f"a matching floor was reported broken: {captured.err}"
+        assert "repo_floor: bypass not verified: process-gates" in captured.err, captured.err
+        assert "repo_floor: bypass not verified: pull-request" in captured.err, captured.err
         # The non-floor-named extra ruleset gets no bypass line: bypass is reported only for a floor ruleset found
         # live.
-        assert "tag immutability" not in captured.err
+        assert "tag immutability" not in captured.err, f"a ruleset the floor does not name was reported: {captured.err}"
 
     def test_floor_named_ruleset_entirely_absent_live_is_a_shortfall_not_broken(self) -> None:
         """Floor named ruleset entirely absent live is a shortfall not broken."""
         self.serve_floor(ONE_CONTEXT_FLOOR)
-        self.answers[RULESETS_URL] = _reply([_list_entry(9999, "something-else")])
+        self.answers[RULESETS_URL] = reply([_list_entry(9999, "something-else")])
 
         verdict = self.run()
 
         assert verdict == Verdict.FAILED, f"verdict was {verdict!r}"
         err = self.capsys.readouterr().err
-        assert "repo_floor: shortfall:" in err
-        assert "process-gates" in err
-        assert "repository missing" in err
-        assert "repo_floor: broken:" not in err
+        assert "repo_floor: shortfall: process-gates: repository missing" in err, f"no missing-ruleset line: {err}"
+        assert "repo_floor: broken:" not in err, f"an absent ruleset must not be broken: {err}"
 
     def test_ruleset_name_differing_only_by_case_is_a_shortfall(self) -> None:
         """Matching is exact and case-sensitive.
@@ -1006,16 +943,14 @@ class TestRepoFloor:
         one is.
         """
         self.serve_floor(ONE_CONTEXT_FLOOR)
-        self.answers[RULESETS_URL] = _reply([_list_entry(1001, "Process-Gates")])
-        self.answers[f"{REPO_URL}/rulesets/1001"] = _reply(_detail_body(1001, "Process-Gates", rules=[]))
+        self.answers[RULESETS_URL] = reply([_list_entry(1001, "Process-Gates")])
+        self.answers[f"{REPO_URL}/rulesets/1001"] = reply(_detail_body(1001, "Process-Gates", rules=[]))
 
         verdict = self.run()
 
         assert verdict == Verdict.FAILED, f"verdict was {verdict!r}"
         err = self.capsys.readouterr().err
-        assert "repo_floor: shortfall:" in err
-        assert "process-gates" in err
-        assert "repository missing" in err
+        assert "repo_floor: shortfall: process-gates: repository missing" in err, f"no missing-ruleset line: {err}"
 
     def test_duplicate_live_ruleset_names_are_an_ambiguous_shortfall(self) -> None:
         """Both duplicates are built to otherwise fully satisfy the floor.
@@ -1030,18 +965,16 @@ class TestRepoFloor:
             }
         ]
         self.serve_floor(ONE_CONTEXT_FLOOR)
-        self.answers[RULESETS_URL] = _reply([_list_entry(1001, "process-gates"), _list_entry(1002, "process-gates")])
-        self.answers[f"{REPO_URL}/rulesets/1001"] = _reply(_detail_body(1001, "process-gates", rules=live_rules))
-        self.answers[f"{REPO_URL}/rulesets/1002"] = _reply(_detail_body(1002, "process-gates", rules=live_rules))
+        self.answers[RULESETS_URL] = reply([_list_entry(1001, "process-gates"), _list_entry(1002, "process-gates")])
+        self.answers[f"{REPO_URL}/rulesets/1001"] = reply(_detail_body(1001, "process-gates", rules=live_rules))
+        self.answers[f"{REPO_URL}/rulesets/1002"] = reply(_detail_body(1002, "process-gates", rules=live_rules))
 
         verdict = self.run()
 
         assert verdict == Verdict.FAILED, f"verdict was {verdict!r}"
         err = self.capsys.readouterr().err
-        assert "repo_floor: shortfall:" in err
-        assert "process-gates" in err
-        assert "ambiguous" in err
-        assert "repo_floor: broken:" not in err
+        assert "repo_floor: shortfall: process-gates: ambiguous" in err, f"no ambiguity line: {err}"
+        assert "repo_floor: broken:" not in err, f"two live rulesets of one name must not be broken: {err}"
 
     def test_multiple_shortfalls_across_rulesets_are_all_reported(self) -> None:
         """Multiple shortfalls across rulesets are all reported.
@@ -1060,15 +993,15 @@ class TestRepoFloor:
             _ruleset(name="pull-request", rules=[{"type": "deletion"}]),
         )
         self.serve_floor(floor)
-        self.answers[RULESETS_URL] = _reply([_list_entry(1001, "process-gates"), _list_entry(1002, "pull-request")])
-        self.answers[f"{REPO_URL}/rulesets/1001"] = _reply(
+        self.answers[RULESETS_URL] = reply([_list_entry(1001, "process-gates"), _list_entry(1002, "pull-request")])
+        self.answers[f"{REPO_URL}/rulesets/1001"] = reply(
             _detail_body(
                 1001,
                 "process-gates",
                 rules=[{"type": "required_status_checks", "parameters": {"required_status_checks": []}}],
             )
         )
-        self.answers[f"{REPO_URL}/rulesets/1002"] = _reply(
+        self.answers[f"{REPO_URL}/rulesets/1002"] = reply(
             _detail_body(1002, "pull-request", enforcement="disabled", rules=[{"type": "deletion"}])
         )
 
@@ -1076,8 +1009,10 @@ class TestRepoFloor:
 
         assert verdict == Verdict.FAILED, f"verdict was {verdict!r}"
         err = self.capsys.readouterr().err
-        assert "repo_floor: shortfall: process-gates:" in err
-        assert "repo_floor: shortfall: pull-request: enforcement: floor active, repository disabled" in err
+        assert "repo_floor: shortfall: process-gates:" in err, f"the first ruleset's shortfall was not reported: {err}"
+        assert "repo_floor: shortfall: pull-request: enforcement: floor active, repository disabled" in err, (
+            f"the second ruleset's shortfall was not reported: {err}"
+        )
 
     @pytest.mark.parametrize("status", [404, 403, 429, 500])
     def test_floor_fetch_http_error_is_broken(self, status: int) -> None:
@@ -1086,72 +1021,42 @@ class TestRepoFloor:
         Args:
             status: The HTTP status code.
         """
-        self.answers[f"{FLOOR_URL}?ref=main"] = _reply(None, status=status)
+        self.answers[f"{FLOOR_URL}?ref=main"] = reply(None, status=status)
 
-        verdict = self.run()
-
-        assert verdict == Verdict.NOT_JUDGED, f"verdict was {verdict!r}"
-        captured = self.capsys.readouterr()
-        assert "repo_floor: broken:" in captured.err
-        assert "repo_floor: shortfall:" not in captured.err
-        assert "repo_floor: repository meets the floor" not in captured.out
+        self.assert_broken()
 
     def test_floor_unparseable_yaml_is_broken(self) -> None:
         """Floor unparseable YAML is broken."""
         self.serve_floor("rulesets: [this is not: valid: yaml")
 
-        verdict = self.run()
-
-        assert verdict == Verdict.NOT_JUDGED, f"verdict was {verdict!r}"
-        captured = self.capsys.readouterr()
-        assert "repo_floor: broken:" in captured.err
-        assert "repo_floor: shortfall:" not in captured.err
+        self.assert_broken()
 
     def test_floor_contents_json_list_body_is_broken(self) -> None:
         """A JSON list where the contents envelope's own mapping (with its `content` field) is expected."""
-        self.answers[f"{FLOOR_URL}?ref=main"] = _reply([1, 2, 3])
+        self.answers[f"{FLOOR_URL}?ref=main"] = reply([1, 2, 3])
 
-        verdict = self.run()
-
-        assert verdict == Verdict.NOT_JUDGED, f"verdict was {verdict!r}"
-        assert "repo_floor: broken:" in self.capsys.readouterr().err
+        self.assert_broken()
 
     def test_rulesets_list_fetch_failure_is_broken(self) -> None:
         """Rulesets list fetch failure is broken."""
         self.serve_floor(ONE_CONTEXT_FLOOR)
-        self.answers[RULESETS_URL] = _reply(None, status=404)
+        self.answers[RULESETS_URL] = reply(None, status=404)
 
-        verdict = self.run()
-
-        assert verdict == Verdict.NOT_JUDGED, f"verdict was {verdict!r}"
-        err = self.capsys.readouterr().err
-        assert "repo_floor: broken:" in err
-        assert "repo_floor: shortfall:" not in err
+        self.assert_broken()
 
     def test_ruleset_detail_fetch_failure_is_broken(self) -> None:
         """Ruleset detail fetch failure is broken."""
         self.serve_floor(ONE_CONTEXT_FLOOR)
-        self.answers[RULESETS_URL] = _reply([_list_entry(1001, "process-gates")])
-        self.answers[f"{REPO_URL}/rulesets/1001"] = _reply(None, status=500)
+        self.answers[RULESETS_URL] = reply([_list_entry(1001, "process-gates")])
+        self.answers[f"{REPO_URL}/rulesets/1001"] = reply(None, status=500)
 
-        verdict = self.run()
-
-        assert verdict == Verdict.NOT_JUDGED, f"verdict was {verdict!r}"
-        err = self.capsys.readouterr().err
-        assert "repo_floor: broken:" in err
-        assert "repo_floor: shortfall:" not in err
+        self.assert_broken()
 
     def test_floor_shape_fault_is_broken_through_the_full_pipeline(self) -> None:
         """Floor shape fault is broken through the full pipeline."""
         self.serve_floor(SHAPE_FAULTS["not_a_mapping"])
 
-        verdict = self.run()
-
-        assert verdict == Verdict.NOT_JUDGED, f"verdict was {verdict!r}"
-        captured = self.capsys.readouterr()
-        assert "repo_floor: broken:" in captured.err
-        assert "repo_floor: shortfall:" not in captured.err
-        assert "repo_floor: repository meets the floor" not in captured.out
+        self.assert_broken()
 
     def test_repository_settings_matching_the_floor_pass(self) -> None:
         """Repository settings matching the floor pass."""
@@ -1168,9 +1073,9 @@ class TestRepoFloor:
 
         assert verdict == Verdict.PASSED, f"verdict was {verdict!r}"
         captured = self.capsys.readouterr()
-        assert "repo_floor: repository meets the floor" in captured.out, captured.out
-        assert "shortfall" not in captured.err, captured.err
-        assert "not verified: repository" not in captured.err, captured.err
+        assert "repo_floor: repository meets the floor" in captured.out, f"no pass line: {captured.out}"
+        assert "shortfall" not in captured.err, f"matching settings reported a shortfall: {captured.err}"
+        assert "not verified: repository" not in captured.err, f"a present setting was not verified: {captured.err}"
         requested = self.requested()
         assert requested.count(REPO_URL) == 1, f"expected exactly one GET {REPO_URL}, saw calls {requested}"
         detail_call = requested.index(f"{REPO_URL}/rulesets/1001")
@@ -1189,9 +1094,11 @@ class TestRepoFloor:
         captured = self.capsys.readouterr()
         assert (
             "repo_floor: shortfall: repository: delete_branch_on_merge: floor True, repository False" in captured.err
-        ), captured.err
-        assert "repo_floor: not verified: repository: allow_auto_merge" in captured.err, captured.err
-        assert "repo_floor: repository meets the floor" not in captured.out, captured.out
+        ), f"the settings shortfall was not reported: {captured.err}"
+        assert "repo_floor: not verified: repository: allow_auto_merge" in captured.err, (
+            f"the absent setting was not reported as not verified: {captured.err}"
+        )
+        assert "repo_floor: repository meets the floor" not in captured.out, "a shortfall run printed the pass line"
 
     @pytest.mark.parametrize("live_value", [False, True], ids=["settings_short", "settings_met"])
     def test_ruleset_shortfall_fails_the_run_whether_or_not_the_settings_fall_short(self, live_value: object) -> None:
@@ -1207,9 +1114,13 @@ class TestRepoFloor:
 
         assert verdict == Verdict.FAILED, f"verdict was {verdict!r}: a rulesets shortfall fails the run"
         err = self.capsys.readouterr().err
-        assert "repo_floor: shortfall: process-gates: enforcement: floor evaluate, repository active" in err, err
+        assert "repo_floor: shortfall: process-gates: enforcement: floor evaluate, repository active" in err, (
+            f"the rulesets shortfall was not reported: {err}"
+        )
         settings_line = "repo_floor: shortfall: repository: delete_branch_on_merge: floor True, repository False"
-        assert (settings_line in err) == (not live_value), err
+        assert (settings_line in err) == (not live_value), (
+            f"the settings shortfall line must appear exactly when the live value falls short: {err}"
+        )
 
     def test_repository_nested_shortfall_names_the_full_key_path(self) -> None:
         """Repository nested shortfall names the full key path."""
@@ -1225,7 +1136,7 @@ class TestRepoFloor:
         assert (
             "repo_floor: shortfall: repository: security_and_analysis.secret_scanning.status: "
             "floor enabled, repository disabled"
-        ) in err, err
+        ) in err, f"the nested shortfall was not named by its full key path: {err}"
 
     def test_floor_without_a_repository_key_makes_no_settings_fetch(self) -> None:
         """A floor without `repository:` makes no settings fetch."""
@@ -1234,7 +1145,7 @@ class TestRepoFloor:
         verdict = self.run()
 
         assert verdict == Verdict.PASSED, f"verdict was {verdict!r}"
-        assert "repo_floor: repository meets the floor" in self.capsys.readouterr().out
+        assert "repo_floor: repository meets the floor" in self.capsys.readouterr().out, "no pass line was printed"
         assert REPO_URL not in self.requested(), f"no settings fetch expected, saw {self.requested()}"
 
     def test_floor_with_an_empty_repository_mapping_makes_no_settings_fetch(self) -> None:
@@ -1244,7 +1155,7 @@ class TestRepoFloor:
         verdict = self.run()
 
         assert verdict == Verdict.PASSED, f"verdict was {verdict!r}"
-        assert "repo_floor: repository meets the floor" in self.capsys.readouterr().out
+        assert "repo_floor: repository meets the floor" in self.capsys.readouterr().out, "no pass line was printed"
         assert REPO_URL not in self.requested(), f"no settings fetch expected, saw {self.requested()}"
 
     def test_repository_key_absent_live_is_not_verified_and_the_run_passes(self) -> None:
@@ -1255,9 +1166,11 @@ class TestRepoFloor:
 
         assert verdict == Verdict.PASSED, f"verdict was {verdict!r}"
         captured = self.capsys.readouterr()
-        assert "repo_floor: not verified: repository: allow_auto_merge" in captured.err, captured.err
-        assert "shortfall" not in captured.err, captured.err
-        assert "repo_floor: repository meets the floor" in captured.out, captured.out
+        assert "repo_floor: not verified: repository: allow_auto_merge" in captured.err, (
+            f"the absent setting was not reported as not verified: {captured.err}"
+        )
+        assert "shortfall" not in captured.err, f"an absent setting must not be a shortfall: {captured.err}"
+        assert "repo_floor: repository meets the floor" in captured.out, f"no pass line: {captured.out}"
 
     @pytest.mark.parametrize("status", [403, 404, 500])
     def test_repository_settings_fetch_http_error_is_broken(self, status: int) -> None:
@@ -1266,15 +1179,9 @@ class TestRepoFloor:
         Args:
             status: The HTTP status code.
         """
-        self.serve_matching_floor({"allow_auto_merge": True}, _reply(None, status=status))
+        self.serve_matching_floor({"allow_auto_merge": True}, reply(None, status=status))
 
-        verdict = self.run()
-
-        assert verdict == Verdict.NOT_JUDGED, f"verdict was {verdict!r}: a {status} on the settings fetch is broken"
-        captured = self.capsys.readouterr()
-        assert f"repo_floor: broken: repository fetch returned {status} for {REPO_URL}" in captured.err, captured.err
-        assert "shortfall" not in captured.err, captured.err
-        assert "repo_floor: repository meets the floor" not in captured.out, captured.out
+        self.assert_broken(f"repository fetch returned {status} for {REPO_URL}")
 
     @pytest.mark.parametrize(
         "repository,pull_request_sha,expected_ref",
@@ -1304,9 +1211,9 @@ class TestRepoFloor:
         """
         self.use_repository(repository)
         if pull_request_sha is not None:
-            self.pull_request(pull_request_sha)
+            write_event(self.tmp_path, self.monkeypatch, pull_request_event(head_sha=pull_request_sha))
         expected_url = f"{FLOOR_URL}?ref={expected_ref}"
-        self.answers[expected_url] = _reply(None, status=404)
+        self.answers[expected_url] = reply(None, status=404)
 
         self.run()
 
@@ -1337,7 +1244,8 @@ class TestRepoFloor:
 
         assert verdict == Verdict.FAILED, f"verdict was {verdict!r}"
         path = f"{directory}/{name}" if directory else name
-        assert f"repo_floor: shortfall: contents: {path}:" in self.capsys.readouterr().err
+        err = self.capsys.readouterr().err
+        assert f"repo_floor: shortfall: contents: {path}:" in err, f"the guide {path} was not reported: {err}"
 
     def test_no_contributing_guide_passes(self) -> None:
         """Names that only resemble a guide, a directory named like one, and a `.github` that is a file, pass."""
@@ -1352,15 +1260,15 @@ class TestRepoFloor:
                 ("README.md", "file"),
             ),
         )
-        self.serve_listing("docs", _reply(None, status=404))
-        self.serve_listing(".github", _reply({"name": ".github", "path": ".github", "type": "file"}))
+        self.serve_listing("docs", reply(None, status=404))
+        self.serve_listing(".github", reply({"name": ".github", "path": ".github", "type": "file"}))
 
         verdict = self.run()
 
         assert verdict == Verdict.PASSED, f"verdict was {verdict!r}"
         captured = self.capsys.readouterr()
-        assert "repo_floor: repository meets the floor" in captured.out
-        assert "shortfall" not in captured.err
+        assert "repo_floor: repository meets the floor" in captured.out, f"no pass line: {captured.out}"
+        assert "shortfall" not in captured.err, f"a name that only resembles a guide was reported: {captured.err}"
 
     def test_floor_repository_is_exempt_from_the_contributing_check(self) -> None:
         """WisewareOrg/.github holds the organization guide, so its contents are never listed."""
@@ -1387,32 +1295,29 @@ class TestRepoFloor:
         """
         self.serve_matching_floor(None, None)
         if pull_request_sha is not None:
-            self.pull_request(pull_request_sha)
+            write_event(self.tmp_path, self.monkeypatch, pull_request_event(head_sha=pull_request_sha))
         self.serve_contents_listings_empty(expected_query)
 
         verdict = self.run()
 
         assert verdict == Verdict.PASSED, f"verdict was {verdict!r}"
         listings = [url for url in self.requested() if url.startswith(CONTENTS_URL)]
-        assert listings == [f"{CONTENTS_URL}/{directory}{expected_query}" for directory in LISTED_DIRECTORIES]
+        expected = [f"{CONTENTS_URL}/{directory}{expected_query}" for directory in LISTED_DIRECTORIES]
+        assert listings == expected, f"listings requested were {listings}, expected {expected}"
 
     @pytest.mark.parametrize(
-        "reply",
-        [_reply(None, status=404), _reply(None, status=500)],
-        ids=["root_404", "server_error"],
+        "directory,status",
+        [("", 404), ("", 500), ("docs", 500), (".github", 403)],
+        ids=["root_404", "server_error", "docs_500", "github_403"],
     )
-    def test_contents_read_failure_is_broken(self, reply: Reply) -> None:
-        """A root listing that cannot be read is not judged, never a pass.
+    def test_contents_read_failure_is_broken(self, directory: str, status: int) -> None:
+        """A listing that cannot be read is not judged, never a pass; only a 404 on a subdirectory is "nothing there".
 
         Args:
-            reply: The root listing's reply.
+            directory: The listed directory, "" for the root.
+            status: The status its listing answers with.
         """
         self.serve_matching_floor(None, None)
-        self.serve_listing("", reply)
+        self.serve_listing(directory, reply(None, status=status))
 
-        verdict = self.run()
-
-        assert verdict == Verdict.NOT_JUDGED, f"verdict was {verdict!r}"
-        err = self.capsys.readouterr().err
-        assert "repo_floor: broken: contents" in err
-        assert "shortfall" not in err
+        self.assert_broken("contents")
