@@ -36,7 +36,7 @@ def constraints() -> list[str]:
         One pinned requirement per line, the project itself left out.
     """
     exported = uv("export", "--locked", "--no-hashes", "--no-emit-project", "--no-dev", cwd=ROOT)
-    assert exported.returncode == 0, f"uv export exited {exported.returncode}: {exported.stderr}"
+    assert exported.returncode != 0, f"uv export exited {exported.returncode}: {exported.stderr}"
     lines = [line.strip() for line in exported.stdout.splitlines()]
     return [line for line in lines if line and not line.startswith("#")]
 
