@@ -1,0 +1,248 @@
+"""Specifies the GitHub client: `request`, `next_page` and the event reader `pull_request`."""
+
+import io
+import json
+import urllib.error
+import urllib.request
+from collections.abc import Callable
+from email.message import Message
+from pathlib import Path
+
+import pytest
+
+from wise_checks import _github
+from wise_checks._runner import Verdict
+
+URL = "https://api.github.com/repos/x/y"
+TOKEN = "tok-secret-123"
+PULL_REQUEST_EVENT = {
+    "pull_request": {"number": 7, "head": {"ref": "task_7-a_branch", "sha": "abc123"}},
+    "repository": {"default_branch": "main"},
+}
+
+
+class Reply:
+    """A canned `urlopen` response, usable as a context manager.
+
+    Attributes:
+        status: The HTTP status.
+        headers: The response headers.
+    """
+
+    def __init__(self, status: int, body: bytes, headers: Message | None = None) -> None:
+        """Hold the status, the raw body and the headers.
+
+        Args:
+            status: The HTTP status.
+            body: The raw body.
+            headers: The response headers, none when None.
+        """
+        self.status = status
+        self.headers = headers or Message()
+        self._body = io.BytesIO(body)
+
+    def read(self, size: int = -1) -> bytes:
+        """Read the body.
+
+        Args:
+            size: How many bytes to read, all when negative.
+
+        Returns:
+            The bytes read.
+        """
+        return self._body.read(size)
+
+    def __enter__(self) -> "Reply":
+        """Enter the response context.
+
+        Returns:
+            The response itself.
+        """
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        """Leave the response context without suppressing an exception.
+
+        Args:
+            *exc_info: The exception details.
+        """
+
+
+def unreachable(_request: urllib.request.Request) -> Reply:
+    """Answer as an unreachable host does.
+
+    Args:
+        _request: The request, ignored.
+
+    Raises:
+        urllib.error.URLError: Always.
+    """
+    raise urllib.error.URLError("boom")
+
+
+def unparseable(_request: urllib.request.Request) -> Reply:
+    """Answer 200 with a body that is not JSON.
+
+    Args:
+        _request: The request, ignored.
+
+    Returns:
+        The reply.
+    """
+    return Reply(200, b"<html>not json</html>")
+
+
+FAILURES = [
+    pytest.param(unparseable, f"cannot parse the reply from {URL}", id="unparseable-reply"),
+    pytest.param(unreachable, f"cannot reach {URL}: boom", id="unreachable-host"),
+]
+
+
+class TestGithub:
+    """The client over a mocked `urlopen`, with the environment from `isolated_env`."""
+
+    @pytest.fixture(autouse=True)
+    def setup(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+        """Mock `urlopen` so it records each request and answers as the case sets `answer`.
+
+        Args:
+            tmp_path: The case's temporary directory.
+            monkeypatch: The case's patcher.
+            capsys: Captures what the client prints.
+        """
+        self.tmp_path = tmp_path
+        self.monkeypatch = monkeypatch
+        self.capsys = capsys
+        self.requests: list[urllib.request.Request] = []
+        self.answer: Callable[[urllib.request.Request], Reply] = lambda _request: Reply(200, b"{}")
+        monkeypatch.setattr(urllib.request, "urlopen", self.urlopen)
+
+    def urlopen(self, request: urllib.request.Request) -> Reply:
+        """Record the request and answer it.
+
+        Args:
+            request: The request the client made.
+
+        Returns:
+            The case's answer.
+        """
+        self.requests.append(request)
+        return self.answer(request)
+
+    def write_event(self, text: str) -> None:
+        """Write the event payload and point `GITHUB_EVENT_PATH` at it.
+
+        Args:
+            text: The payload file's text.
+        """
+        path = self.tmp_path / "event.json"
+        path.write_text(text)
+        self.monkeypatch.setenv("GITHUB_EVENT_PATH", str(path))
+
+    def test_a_200_returns_status_headers_and_parsed_body(self) -> None:
+        headers = Message()
+        headers["ETag"] = "abc"
+        self.answer = lambda _request: Reply(200, b'{"ok": true}', headers)
+
+        status, reply_headers, body = _github.request(URL)
+
+        assert status == 200, f"status was {status}"
+        assert reply_headers["ETag"] == "abc", f"headers were {reply_headers}"
+        assert body == {"ok": True}, f"body was {body}"
+
+    def test_a_non_200_returns_its_status_and_no_body(self) -> None:
+        def not_found(request: urllib.request.Request) -> Reply:
+            raise urllib.error.HTTPError(request.full_url, 404, "Not Found", Message(), io.BytesIO(b'{"message": "x"}'))
+
+        self.answer = not_found
+
+        status, _headers, body = _github.request(URL)
+
+        assert status == 404, f"status was {status}"
+        assert body is None, f"body was {body}, expected None for a non-200"
+
+    @pytest.mark.parametrize(("answer", "message"), FAILURES)
+    def test_a_failed_call_exits_not_judged_naming_the_cause(
+        self, answer: Callable[[urllib.request.Request], Reply], message: str
+    ) -> None:
+        self.answer = answer
+
+        with pytest.raises(SystemExit) as stop:
+            _github.request(URL)
+
+        printed = self.capsys.readouterr()
+        assert stop.value.code == Verdict.NOT_JUDGED, f"exit code was {stop.value.code}"
+        assert message in printed.out + printed.err, f"printed {printed}, expected {message!r}"
+
+    @pytest.mark.parametrize(
+        ("token", "authorization"),
+        [
+            pytest.param(TOKEN, f"Bearer {TOKEN}", id="a-token-is-sent-as-a-bearer"),
+            pytest.param("", None, id="an-empty-token-sends-no-header"),
+        ],
+    )
+    def test_the_token_decides_the_authorization_header(self, token: str, authorization: str | None) -> None:
+        self.monkeypatch.setenv("GITHUB_TOKEN", token)
+
+        _github.request(URL)
+
+        assert self.requests[0].headers.get("Authorization") == authorization, (
+            f"headers were {self.requests[0].headers}"
+        )
+
+    @pytest.mark.parametrize(("answer", "_message"), FAILURES)
+    def test_a_failed_call_never_prints_the_token(
+        self, answer: Callable[[urllib.request.Request], Reply], _message: str
+    ) -> None:
+        self.monkeypatch.setenv("GITHUB_TOKEN", TOKEN)
+        self.answer = answer
+
+        with pytest.raises(SystemExit):
+            _github.request(URL)
+
+        printed = self.capsys.readouterr()
+        assert TOKEN not in printed.out, "the token reached standard output"
+        assert TOKEN not in printed.err, "the token reached standard error"
+
+    @pytest.mark.parametrize(
+        ("link", "expected"),
+        [
+            pytest.param(
+                '<https://api.github.com/x?page=2>; rel="next", <https://api.github.com/x?page=9>; rel="last"',
+                "https://api.github.com/x?page=2",
+                id="a-next-link-gives-its-url",
+            ),
+            pytest.param('<https://api.github.com/x?page=1>; rel="prev"', None, id="no-next-link-gives-none"),
+        ],
+    )
+    def test_next_page_reads_the_link_header(self, link: str, expected: str | None) -> None:
+        headers = Message()
+        headers["Link"] = link
+
+        assert _github.next_page(headers) == expected, f"next_page of {link!r} was not {expected!r}"
+
+    def test_a_pull_request_payload_gives_the_pull_request(self) -> None:
+        self.write_event(json.dumps(PULL_REQUEST_EVENT))
+
+        found = _github.pull_request()
+
+        assert found == _github.PullRequest(
+            number=7, head_ref="task_7-a_branch", head_sha="abc123", default_branch="main"
+        ), f"pull_request() was {found}"
+
+    def test_a_payload_without_a_pull_request_gives_none(self) -> None:
+        self.write_event(json.dumps({"ref": "refs/heads/main", "repository": {"default_branch": "main"}}))
+
+        assert _github.pull_request() is None, "a push payload gave a pull request"
+
+    @pytest.mark.parametrize("event", ["unset", "missing-file", "not-json"])
+    def test_an_unreadable_event_exits_not_judged(self, event: str) -> None:
+        if event == "missing-file":
+            self.monkeypatch.setenv("GITHUB_EVENT_PATH", str(self.tmp_path / "no-such-event.json"))
+        if event == "not-json":
+            self.write_event("not json")
+
+        with pytest.raises(SystemExit) as stop:
+            _github.pull_request()
+
+        assert stop.value.code == Verdict.NOT_JUDGED, f"exit code was {stop.value.code}"
