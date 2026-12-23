@@ -1134,19 +1134,18 @@ class TestRepoFloor:
             "floor enabled, repository disabled"
         ) in err, f"the nested shortfall was not named by its full key path: {err}"
 
-    def test_floor_without_a_repository_key_makes_no_settings_fetch(self) -> None:
-        """A floor with no `repository:` key passes without reading the repository settings."""
-        self.serve_matching_floor(None, None)
+    @pytest.mark.parametrize(
+        "repository_floor",
+        [None, {}],
+        ids=["no-repository-key", "empty-repository-mapping"],
+    )
+    def test_a_floor_with_no_repository_settings_makes_no_settings_fetch(self, repository_floor: dict | None) -> None:
+        """A floor with no `repository:` key, or an empty one, passes without reading the repository settings.
 
-        verdict = self.run()
-
-        assert verdict == Verdict.PASSED, f"verdict was {verdict!r}"
-        assert "repo_floor: repository meets the floor" in self.capsys.readouterr().out, "no pass line was printed"
-        assert REPO_URL not in self.requested(), f"no settings fetch expected, saw {self.requested()}"
-
-    def test_floor_with_an_empty_repository_mapping_makes_no_settings_fetch(self) -> None:
-        """A floor with an empty `repository:` mapping passes without reading the repository settings."""
-        self.serve_matching_floor({}, None)
+        Args:
+            repository_floor: The floor's `repository:` mapping, or None for no key.
+        """
+        self.serve_matching_floor(repository_floor, None)
 
         verdict = self.run()
 
