@@ -100,9 +100,53 @@ jobs:
       contents: read
     uses: ./.github/workflows/pr-title.yml
 
+  # Both run the repository's pytest through a named recipe, outside the entry: a gate cannot be
+  # the only judge of itself. Each is required under its own name.
+  test-plain:
+    name: test-plain
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: "1.59.0"
+
+      - name: Every test in the tree, no coverage
+        run: just test-plain
+
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: "1.59.0"
+
+      - name: Distribution tests, line and branch coverage at 100%
+        run: just test
+
   ci:
     name: ci
-    needs: [checks, codeql, check-eol, check-docs-index, check-adrs, check-branch, check-reqs, check-arch, check-python, check-python-floor, repo-floor, pr-title]
+    needs: [checks, codeql, check-eol, check-docs-index, check-adrs, check-branch, check-reqs, check-arch, check-python, check-python-floor, repo-floor, pr-title, test-plain, test]
     if: always()
     runs-on: ubuntu-latest
     permissions:
@@ -141,61 +185,3 @@ jobs:
             echo "$unfinished"
             exit 1
           fi
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      # A verdict moves only when a workflow or a pinned tool does (docs/CI.md § Workflow
-      # supply-chain and privilege audit); Renovate bumps this version natively.
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: "0.14.0"
-
-      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
-        with:
-          just-version: "1.59.0"
-
-      - name: Download every check's coverage data
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: coverage-*
-          merge-multiple: true
-
-      # Combines the downloaded .coverage.* data (docs/TESTING.md § In CI). justfile's
-      # merge-coverage recipe.
-      - name: Merge coverage
-        run: just merge-coverage
-
-      # Re-derives the expected file list independently of the coverage configuration that
-      # normally discovers it (docs/TESTING.md § In CI). Inline rather than a tracked script, so
-      # actionlint's own embedded shellcheck reaches it (docs/CI.md § Workflow supply-chain and
-      # privilege audit); its one coverage command is still the justfile's coverage-json recipe, so
-      # no pytest or coverage command in CI bypasses just.
-      - name: Every tracked Python file outside tests is in the merged coverage data
-        run: |
-          set -euo pipefail
-
-          tmp="$(mktemp -d)"
-          trap 'rm -rf "$tmp"' EXIT
-
-          git ls-files '*.py' ':!:**/tests/**' | sort > "$tmp/expected-py-files"
-
-          if [ ! -s "$tmp/expected-py-files" ]; then
-            echo "no tracked Python files were found outside tests — run this from the repository root" >&2
-            exit 1
-          fi
-
-          just coverage-json "$tmp/coverage.json"
-          jq -r '.files | keys[]' "$tmp/coverage.json" | sort > "$tmp/covered-py-files"
-
-          missing="$(comm -23 "$tmp/expected-py-files" "$tmp/covered-py-files")"
-          if [ -n "$missing" ]; then
-            echo "missing from the merged coverage data:"
-            echo "$missing"
-            exit 1
-          fi
-
-      # justfile's coverage-report recipe.
-      - name: Coverage report, fail under 100%
-        run: just coverage-report

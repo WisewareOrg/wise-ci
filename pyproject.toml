@@ -1,19 +1,30 @@
 [project]
-name = "wise-ci"
+name = "wise-checks"
 version = "0"
 requires-python = ">=3.12"
-# repo-floor/repo-floor.py's runtime dependency, installed by its action.yml from the frozen
-# lock (SECURITY.md); Renovate-managed like every other pin in this repository.
+# Runtime dependencies are `==`-pinned and Renovate-managed, so the one lock fixes what every
+# repository that installs the distribution runs.
 dependencies = [
   "PyYAML==6.0.5",
 ]
 
+[project.scripts]
+wise-checks = "wise_checks._runner:main"
+
+[build-system]
+requires = ["uv_build==0.14.0"]
+build-backend = "uv_build"
+
 [tool.uv]
-package = false
 default-groups = ["test"]
 python-downloads = "never"
 python-preference = "only-system"
 
+[tool.uv.build-backend]
+module-name = "wise_checks"
+module-root = ""
+
+# The check directories still to move; each leaves this list when it moves.
 [tool.uv.workspace]
 members = ["check-*"]
 
@@ -25,27 +36,23 @@ test = [
   "pytest-xdist>=3.8.0",
 ]
 
-[tool.pytest.ini_options]
+[tool.pytest]
+python_files = ["*_test.py"]
 # :skip-covered collapses a fully-covered file to the summary line instead of listing it, so a
 # green run stays short; a file under 100% still lists its missing lines.
 addopts = ["--strict-markers", "--strict-config", "-q", "--cov-report=term-missing:skip-covered"]
 
 [tool.coverage.run]
+source = ["wise_checks"]
+branch = true
 parallel = true
 patch = ["subprocess", "execv"]
-omit = ["*/tests/*"]
-# A check's tests reach its script either as a subprocess (check-eol; docs/TESTING.md § Real
-# dependencies where possible), which the main pytest process itself collects nothing for, or by
-# importing it in-process (check-branch), which the main process collects directly. Collecting
-# nothing is expected on the subprocess route, not a sign of a broken run, and
-# include_namespace_packages below still fails fail_under if a subprocess genuinely collected
-# nothing.
-disable_warnings = ["no-data-collected"]
+omit = ["*_test.py", "*/conftest.py", "*/fixtures.py", "*/_testing/*", "*/system/*"]
 
 [tool.coverage.report]
 fail_under = 100
-# Lets each check job's save record that check's unexecuted files, including folders with no
-# __init__.py, at 0%.
+# Reports a file no test imported at 0% instead of leaving it out, so an untested check fails
+# the 100% floor.
 include_namespace_packages = true
 
 [tool.ruff]

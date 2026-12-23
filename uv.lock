@@ -12,7 +12,7 @@ members = [
     "check-python",
     "check-python-floor",
     "check-reqs",
-    "wise-ci",
+    "wise-checks",
 ]
 
 [[package]]
@@ -773,9 +773,9 @@ wheels = [
 ]
 
 [[package]]
-name = "wise-ci"
+name = "wise-checks"
 version = "0"
-source = { virtual = "." }
+source = { editable = "." }
 default-groups = ["test"]
 dependencies = [
     { name = "pyyaml" },
