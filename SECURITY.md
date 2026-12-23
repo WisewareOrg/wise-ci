@@ -45,6 +45,12 @@ credential, the `GITLEAKS_LICENSE` key gitleaks-action requires of an organizati
 to the repository or its secrets, and the workflows themselves are audited
 ([`docs/CI.md`](docs/CI.md)).
 
+**A job fetches a tool at run time.** Each job's `jdx/mise-action` step installs the tools the
+repository's mise file pins, from their publishers' release downloads, at the job's start. What covers it:
+the action is pinned to a commit, the mise version and every tool version are exact and Renovate-managed,
+and the job holds read permissions only ([`docs/CI.md`](docs/CI.md), Tools). What is not covered:
+`mise.toml` carries no lockfile, so a release asset is not checked against a recorded checksum.
+
 **A caller's job fetches a package at run time.** The consumer's job runs `uv run --locked wise-ci`,
 which installs the distribution's dependencies from PyPI. What covers it: every package is pinned to
 an exact version by `==` in wise-ci's `pyproject.toml`, Renovate-managed like every other pin in this
@@ -76,6 +82,6 @@ floor's `pull-request` ruleset gives an organization admin a `pull_request`-mode
 `pull_request`, `deletion` and `non_fast_forward` rules. The bypass applies only while merging a pull request: an admin can merge one that
 fails a rule's own parameters (an unresolved review thread, a merge method
 `allowed_merge_methods` excludes), but it never permits a push to `main` or a deletion outside a
-pull request. What covers it: the `process-gates` ruleset's required contexts
+pull request. What covers it: the ruleset's required contexts
 stay unbypassable, as do `code_scanning` and `required_linear_history`; wise-ci has one
 maintainer, who could already reach the same result by editing or disabling the ruleset itself.

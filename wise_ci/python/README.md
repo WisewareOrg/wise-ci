@@ -8,8 +8,8 @@ same versions; why it is built this way is
 [ADR 0002 rev 2](../../docs/decisions/0002-org-python-standards-in-wise-ci.md)'s.
 
 - interrogate runs at `--fail-under 100 -vv --omit-covered-files`, and pydoclint with the Google style, type hints in
-  signatures and not in docstrings, return types unchecked, short docstrings checked and `__init__`
-  docstrings allowed; both receive `git ls-files '*.py'`, so every tracked Python file is in scope.
+  signatures and not in docstrings, return types unchecked, short docstrings checked, `__init__`
+  docstrings allowed and `Raises` sections not checked; both receive `git ls-files '*.py'`, so every tracked Python file is in scope.
 - ruff and ty honour `.gitignore`. ruff reads the repository's own `[tool.ruff]`, which
   [`../python_floor/README.md`](../python_floor/README.md) holds to the floor. ty runs on
   its default rules against `./.venv`.
@@ -21,7 +21,10 @@ tracked .py files.` and no tool runs, as `python_floor` does.
 uv sync first`**, makes the check not judged, and the other four tools still run. ty is never left to find an
 interpreter itself, which would silently resolve against the wrong environment.
 
-**What this does not catch:** anything ty cannot see without a build. ty and ruff see what
+**What this does not catch:** whether a `Raises` section lists the right errors. pydoclint's checks of it (DOC501,
+DOC502, DOC503) are off: no setting tells an error a function lets propagate from one it cannot raise, and a docstring
+that lists the propagated errors is valid Google style (§3.8). The list is the errors relevant to the interface, a
+judgement for review. Also not caught: anything ty cannot see without a build. ty and ruff see what
 `uv run --locked` syncs. A module the project's build backend builds is built by that sync; a module
 any other build makes is unresolved.
 

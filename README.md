@@ -47,15 +47,20 @@ dev = ["wise-ci"]
 wise-ci = { git = "https://github.com/WisewareOrg/wise-ci", rev = "<sha>" }
 ```
 
-then running `uv lock` and copying, whole, [`.github/workflows/wise-ci.yml`](.github/workflows/wise-ci.yml)
-at the commit its `rev` names. The copy is a one-time hand edit: nothing checks or rewrites it
-afterwards, and it does not move with the pin. It holds the `wise-ci` job, which runs
-`uv run --locked wise-ci`, the `codeql-matrix` job and the `codeql` job. The repository adds `wise-ci`
-to its ruleset's required status checks, deletes its own CodeQL legs for the languages the matrix
-covers, and keeps one CodeQL configuration per category. Its local `check` recipe is one line,
-`uv run --locked wise-ci`. While the `process-gates` ruleset requires those job names ([`docs/CI.md`](docs/CI.md)), its `check-branch`, `pr-title` and `repo-floor` jobs run
-`uv run --locked wise-ci branch`, `pr_title` and `repo_floor` under the same job names, each with the
-read grants its check needs (`pull-requests: read` for `pr_title`). Jobs no shared check covers stay
+then pinning uv in the repository's mise file (`mise.toml`, `[tools]`, `uv = "<version>"`), running
+`uv lock`, and copying, whole, [`.github/workflows/wise-ci.yml`](.github/workflows/wise-ci.yml) at the
+commit its `rev` names. The copy is a one-time hand edit: nothing checks or rewrites it afterwards, and
+it does not move with the pin. It holds the `wise-ci` job, which runs `uv run --locked wise-ci`, the
+`codeql-matrix` job and the `codeql` job.
+
+Each of the copy's jobs sets its tools up with `jdx/mise-action`, which installs what the repository's
+mise file pins and nothing else. The uv a job runs is therefore the repository's pinned uv; a repository
+with no mise file, or one that does not pin uv, has no `uv` in the job, and the step that runs it fails.
+
+The repository adds `wise-ci` to its ruleset's required status checks, deletes its own CodeQL legs for
+the languages the matrix covers, and keeps one CodeQL configuration per category. Its local `check`
+recipe is one line, `uv run --locked wise-ci`. The `wise-ci` job runs `branch`, `pr_title` and
+`repo_floor` too, so the repository carries no job of its own for them. Jobs no shared check covers stay
 the repository's own. The groups and extras the checks need are selected in the repository's own
 `[tool.uv]` and dependency groups.
 
@@ -72,14 +77,15 @@ reason. A green `codeql` leg means the analysis ran, never that the repository w
 wise-ci's: the checks' tools are `==`-pinned in wise-ci's `pyproject.toml`, but the rest of their
 runtime closure resolves in each repository's own lock, so the closure wise-ci tested can differ from
 the one a repository runs. A uv version the repository requires (`required-version`) that differs from
-the job's fails the step at once. Checks run under each repository's interpreter: wise-ci's code holds
+its mise pin fails the step at once. Checks run under each repository's interpreter: wise-ci's code holds
 at every Python from 3.12, and a behaviour difference between interpreters above 3.12 is unmeasured.
 A container build that installs the project's environment uses `uv sync --no-dev`; otherwise every
 check tool, Node included, lands in the runtime image.
 
 A repository pins wise-ci's commit once, in `rev`; wise-renovate's `wise-ci` group moves `rev` and the
 lock in one pull request. Renovate's ordinary `github-actions` updates keep the action pins in each
-repository's copy of the workflow current.
+repository's copy of the workflow current. The mise version in the copy's `mise-action` steps is read by a
+Renovate pattern of the repository's own (wise-ci's is in `renovate.json`); the copy does not move with the pin.
 
 ## Versioning
 

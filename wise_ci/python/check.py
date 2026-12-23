@@ -25,6 +25,7 @@ _PYDOCLINT_OPTIONS = [
     "--check-return-types=False",
     "--skip-checking-short-docstrings=False",
     "--allow-init-docstring=True",
+    "--skip-checking-raises=True",
 ]
 
 

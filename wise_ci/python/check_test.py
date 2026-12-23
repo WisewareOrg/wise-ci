@@ -86,6 +86,64 @@ def wrong() -> int:
     ),
 }
 
+# case id -> module text. Each documents `Raises` in a way Google §3.8 allows, so the valid repository stays valid.
+RAISES_CASES = {
+    "a propagated error": '''"""A function that lets a callee's error propagate."""
+
+import subprocess
+
+
+def run(command: list[str]) -> None:
+    """Run a command.
+
+    Args:
+        command: The command and its arguments.
+
+    Raises:
+        subprocess.CalledProcessError: The command exited non-zero.
+    """
+    subprocess.run(command, check=True)
+''',
+    "an own error and a propagated one": '''"""A function that raises one documented error and propagates another."""
+
+import subprocess
+
+
+def run(command: list[str]) -> None:
+    """Run a command.
+
+    Args:
+        command: The command and its arguments.
+
+    Raises:
+        ValueError: The command is empty.
+        subprocess.CalledProcessError: The command exited non-zero.
+    """
+    if not command:
+        raise ValueError(command)
+    subprocess.run(command, check=True)
+''',
+    "an own documented error": '''"""A function that raises and documents one error."""
+
+
+def positive(n: int) -> int:
+    """Return n if it is positive.
+
+    Args:
+        n: The number.
+
+    Returns:
+        The number.
+
+    Raises:
+        ValueError: The number is not positive.
+    """
+    if n <= 0:
+        raise ValueError(n)
+    return n
+''',
+}
+
 
 class TestPython:
     """`python` launched over the valid repository, plus the seeds a case writes."""
@@ -143,6 +201,20 @@ class TestPython:
             present = MARKERS[tool] in sections[tool]
             assert present == (tool == seeded), f"{tool}'s marker present was {present} for the {seeded} seed"
         assert name in sections[seeded], f"{seeded}'s section does not name {name}: {sections[seeded]!r}"
+
+    @pytest.mark.parametrize("case", RAISES_CASES)
+    def test_a_raises_entry_google_allows_passes(self, case: str) -> None:
+        """A `Raises` entry for a propagated or documented error passes every tool, pydoclint's section included.
+
+        Args:
+            case: The shape of the function's `Raises` section.
+        """
+        self.repo.write("raises_case.py", RAISES_CASES[case])
+
+        run = self.repo.launch("python")
+
+        assert run.verdict == "passed", f"verdict was {run.verdict!r}, expected 'passed'; output:\n{run.output}"
+        assert "DOC5" not in self.sections(run)["pydoclint"], f"pydoclint's section was {run.output!r}"
 
     def test_every_tool_runs_even_when_earlier_ones_fail(self) -> None:
         """Every tool runs and reports its own seed even when earlier tools fail."""

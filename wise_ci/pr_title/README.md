@@ -37,9 +37,9 @@ reply it cannot read) is "not judged", naming the cause, never failed and never 
 
 ## What this does not catch
 
-**A caller's job not named `pr-title`.** The floor names `pr-title` as a required-status-check
-context (`../repo_floor/README.md`); only a top-level job literally named that in the calling
-workflow satisfies it, whatever the step that runs this check is called inside it.
+**A caller's job not named for the required context.** The floor names the required-status-check
+contexts (`../repo_floor/README.md`); only a top-level job literally named for one satisfies it,
+whatever the step that runs this check is called inside it.
 
 **A broken commitlint config.** It fails the same way a bad title does — a failed verdict either way,
 distinguishable only by commitlint's own output.
