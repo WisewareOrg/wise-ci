@@ -16,6 +16,7 @@ from typing import cast
 
 import pytest
 
+from wise_ci._runner import Verdict
 from wise_ci._testing.repo import FixtureRepo
 from wise_ci.arch import check_arch_trace as trace
 from wise_ci.arch import likec4
@@ -510,13 +511,15 @@ class TestReadTree:
     """The reader over real files; the shown file name is relative to the working directory."""
 
     @pytest.fixture(autouse=True)
-    def setup(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def setup(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
         """Root a fixture repository in the temporary directory and run from there.
 
         Args:
             tmp_path: A fresh temporary directory.
             monkeypatch: The pytest monkeypatch fixture.
+            capsys: The pytest fixture capturing stdout and stderr.
         """
+        self.capsys = capsys
         self.repo = FixtureRepo(tmp_path / "repo")
         monkeypatch.chdir(self.repo.root)
 
@@ -545,7 +548,7 @@ class TestReadTree:
 
     @pytest.mark.parametrize(("relative", "text", "message"), TREE_REJECTS)
     def test_an_unreadable_file_exits_naming_the_file(self, relative: str, text: str, message: str):
-        """An unreadable file exits naming the file.
+        """An unreadable file exits with the `FAILED` verdict and names the file on standard error.
 
         Args:
             relative: The item file's path under docs/requirements/.
@@ -557,7 +560,9 @@ class TestReadTree:
         with pytest.raises(SystemExit) as raised:
             trace.read_tree(self.repo.root / "docs/requirements")
 
-        assert raised.value.code == message, f"exited with {raised.value.code!r}, expected {message!r}"
+        assert raised.value.code == Verdict.FAILED, f"exited with {raised.value.code!r}, expected FAILED"
+        stderr = self.capsys.readouterr().err
+        assert stderr.strip() == message, f"standard error was {stderr!r}, expected {message!r}"
 
 
 class TestResolveLinks:

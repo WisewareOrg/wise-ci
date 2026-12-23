@@ -208,7 +208,7 @@ class TestPrTitle:
         """An API error fetching the title is no pass; only that it fails closed is pinned."""
         verdict = self.judge((500, None))
 
-        assert verdict in (Verdict.FAILED, Verdict.NOT_JUDGED), f"an API error was judged {verdict.name}"
+        assert verdict is Verdict.NOT_JUDGED, f"an API error was judged {verdict.name}"
 
     def test_commitlint_runs_under_the_npm_child_environment_alone(self) -> None:
         """Commitlint's child receives exactly `_npm.child_env()`, with secrets in the caller's environment."""

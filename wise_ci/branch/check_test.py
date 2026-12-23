@@ -2,9 +2,10 @@
 
 The process is stated once in WisewareOrg/.github PROCESS.md. The pull request comes from the event payload at
 `GITHUB_EVENT_PATH` and the GitHub API from `_testing.github.GithubMock`, which answers the issue, pull request and
-GraphQL calls from a table. Every failure case asserts the `FAILED` verdict and either a `PROC-NNN` substring (the
-requirement enforced) or, for a fault that is no contributor's violation, the plain `branch: <message>` form with no
-PROC tag. Message text beyond the PROC-NNN substring is asserted only where the process pins it.
+GraphQL calls from a table. Every failure case asserts the `FAILED` verdict, except the cases where a read cannot be
+completed, which assert `NOT_JUDGED`. Each asserts either a `PROC-NNN` substring (the requirement enforced) or, for a
+fault that is no contributor's violation, the plain `branch: <message>` form with no PROC tag. Message text beyond the
+PROC-NNN substring is asserted only where the process pins it.
 """
 
 import json
@@ -197,6 +198,22 @@ class TestBranch:
             assert needle in stderr, f"stderr was {stderr!r}, expected it to hold {needle!r}"
         return stderr
 
+    def assert_not_judged(self, verdict: Verdict, *needles: str) -> str:
+        """Assert the verdict is `NOT_JUDGED` and standard error holds every needle.
+
+        Args:
+            verdict: What `main` returned.
+            *needles: The substrings standard error must hold.
+
+        Returns:
+            Standard error.
+        """
+        stderr = self.capsys.readouterr().err
+        assert verdict == Verdict.NOT_JUDGED, f"verdict was {verdict!r}, expected NOT_JUDGED; stderr: {stderr!r}"
+        for needle in needles:
+            assert needle in stderr, f"stderr was {stderr!r}, expected it to hold {needle!r}"
+        return stderr
+
     def assert_no_proc_tag(self, stderr: str) -> None:
         """Assert a fault is reported with no PROC tag.
 
@@ -283,7 +300,7 @@ class TestBranch:
 
         verdict = self.run()
 
-        self.assert_failed(verdict, "PROC-003", "GitHub API returned 500")
+        self.assert_not_judged(verdict, "PROC-003", "GitHub API returned 500")
 
     def test_issue_number_names_a_pull_request_fails(self) -> None:
         """PROC-003: the branch's number resolving to a pull request, which shares the issue counter, fails."""
@@ -372,7 +389,7 @@ class TestBranch:
 
         verdict = self.run()
 
-        self.assert_failed(verdict, "PROC-006", "GitHub API returned 500")
+        self.assert_not_judged(verdict, "PROC-006", "GitHub API returned 500")
 
     def test_no_token_fails_without_a_proc_tag(self) -> None:
         """A missing token is an auth fault of the check, not a PROC violation, so it carries no PROC tag."""
@@ -381,7 +398,7 @@ class TestBranch:
 
         verdict = self.run(token=None)
 
-        stderr = self.assert_failed(verdict, "branch:", "needs GraphQL auth")
+        stderr = self.assert_not_judged(verdict, "branch:", "needs GraphQL auth")
         self.assert_no_proc_tag(stderr)
 
     def test_graphql_non_200_fails(self) -> None:
@@ -392,7 +409,7 @@ class TestBranch:
 
         verdict = self.run()
 
-        self.assert_failed(verdict, "PROC-006", "GitHub GraphQL returned 502")
+        self.assert_not_judged(verdict, "PROC-006", "GitHub GraphQL returned 502")
 
     def test_graphql_errors_field_fails(self) -> None:
         """PROC-006: a 200 GraphQL reply can still carry an `errors` array."""
@@ -402,7 +419,7 @@ class TestBranch:
 
         verdict = self.run()
 
-        self.assert_failed(verdict, "PROC-006", "GitHub GraphQL errors")
+        self.assert_not_judged(verdict, "PROC-006", "GitHub GraphQL errors")
 
     def test_issue_not_linked_from_a_pr_targeting_the_default_branch_fails(self) -> None:
         """PROC-006: the branch's issue absent from the Development field fails."""
@@ -454,7 +471,7 @@ class TestBranch:
 
         verdict = self.run()
 
-        stderr = self.assert_failed(verdict, "branch:", "a check that reads nothing must not report success")
+        stderr = self.assert_not_judged(verdict, "branch:", "a check that reads nothing must not report success")
         self.assert_no_proc_tag(stderr)
 
     def test_parent_missing_repository_field_fails(self) -> None:
@@ -465,7 +482,7 @@ class TestBranch:
 
         verdict = self.run()
 
-        stderr = self.assert_failed(verdict, "branch:", "a check that reads nothing must not report success")
+        stderr = self.assert_not_judged(verdict, "branch:", "a check that reads nothing must not report success")
         self.assert_no_proc_tag(stderr)
 
     # PROC-007 (default-branch parent)

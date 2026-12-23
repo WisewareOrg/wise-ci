@@ -761,7 +761,7 @@ class TestValidateFloorShape:
         with pytest.raises(SystemExit) as exc_info:
             check.validate_floor_shape(yaml.safe_load(SHAPE_FAULTS[fault]))
 
-        assert exc_info.value.code == Verdict.FAILED
+        assert exc_info.value.code == Verdict.NOT_JUDGED
 
     @pytest.mark.parametrize("rules", ["", "    rules: []\n"], ids=["rules_absent", "rules_empty"])
     def test_floor_ruleset_without_rules_is_a_legal_shape(self, rules: str) -> None:
@@ -788,7 +788,7 @@ class TestValidateFloorShape:
         with pytest.raises(SystemExit) as exc_info:
             check.validate_floor_shape(floor)
 
-        assert exc_info.value.code == Verdict.FAILED
+        assert exc_info.value.code == Verdict.NOT_JUDGED
 
     @pytest.mark.parametrize("repository", [{}, {"delete_branch_on_merge": True}], ids=["empty", "settings"])
     def test_floor_repository_key_mapping_is_a_legal_shape(self, repository: dict) -> None:
@@ -1088,7 +1088,7 @@ class TestRepoFloor:
 
         verdict = self.run()
 
-        assert verdict == Verdict.FAILED, f"verdict was {verdict!r}"
+        assert verdict == Verdict.NOT_JUDGED, f"verdict was {verdict!r}"
         captured = self.capsys.readouterr()
         assert "repo_floor: broken:" in captured.err
         assert "repo_floor: shortfall:" not in captured.err
@@ -1100,7 +1100,7 @@ class TestRepoFloor:
 
         verdict = self.run()
 
-        assert verdict == Verdict.FAILED, f"verdict was {verdict!r}"
+        assert verdict == Verdict.NOT_JUDGED, f"verdict was {verdict!r}"
         captured = self.capsys.readouterr()
         assert "repo_floor: broken:" in captured.err
         assert "repo_floor: shortfall:" not in captured.err
@@ -1111,7 +1111,7 @@ class TestRepoFloor:
 
         verdict = self.run()
 
-        assert verdict == Verdict.FAILED, f"verdict was {verdict!r}"
+        assert verdict == Verdict.NOT_JUDGED, f"verdict was {verdict!r}"
         assert "repo_floor: broken:" in self.capsys.readouterr().err
 
     def test_rulesets_list_fetch_failure_is_broken(self) -> None:
@@ -1121,7 +1121,7 @@ class TestRepoFloor:
 
         verdict = self.run()
 
-        assert verdict == Verdict.FAILED, f"verdict was {verdict!r}"
+        assert verdict == Verdict.NOT_JUDGED, f"verdict was {verdict!r}"
         err = self.capsys.readouterr().err
         assert "repo_floor: broken:" in err
         assert "repo_floor: shortfall:" not in err
@@ -1134,7 +1134,7 @@ class TestRepoFloor:
 
         verdict = self.run()
 
-        assert verdict == Verdict.FAILED, f"verdict was {verdict!r}"
+        assert verdict == Verdict.NOT_JUDGED, f"verdict was {verdict!r}"
         err = self.capsys.readouterr().err
         assert "repo_floor: broken:" in err
         assert "repo_floor: shortfall:" not in err
@@ -1145,7 +1145,7 @@ class TestRepoFloor:
 
         verdict = self.run()
 
-        assert verdict == Verdict.FAILED, f"verdict was {verdict!r}"
+        assert verdict == Verdict.NOT_JUDGED, f"verdict was {verdict!r}"
         captured = self.capsys.readouterr()
         assert "repo_floor: broken:" in captured.err
         assert "repo_floor: shortfall:" not in captured.err
@@ -1256,7 +1256,7 @@ class TestRepoFloor:
 
         verdict = self.run()
 
-        assert verdict == Verdict.FAILED, f"verdict was {verdict!r}: a non-mapping repository key breaks the run"
+        assert verdict == Verdict.NOT_JUDGED, f"verdict was {verdict!r}: a non-mapping repository key breaks the run"
         captured = self.capsys.readouterr()
         assert "repo_floor: broken: floor's repository is not a mapping" in captured.err, captured.err
         assert "repo_floor: repository meets the floor" not in captured.out, captured.out
@@ -1284,7 +1284,7 @@ class TestRepoFloor:
 
         verdict = self.run()
 
-        assert verdict == Verdict.FAILED, f"verdict was {verdict!r}: a {status} on the settings fetch is broken"
+        assert verdict == Verdict.NOT_JUDGED, f"verdict was {verdict!r}: a {status} on the settings fetch is broken"
         captured = self.capsys.readouterr()
         assert f"repo_floor: broken: repository fetch returned {status} for {REPO_URL}" in captured.err, captured.err
         assert "shortfall" not in captured.err, captured.err
@@ -1426,7 +1426,7 @@ class TestRepoFloor:
 
         verdict = self.run()
 
-        assert verdict == Verdict.FAILED, f"verdict was {verdict!r}"
+        assert verdict == Verdict.NOT_JUDGED, f"verdict was {verdict!r}"
         err = self.capsys.readouterr().err
         assert "repo_floor: broken: contents" in err
         assert "shortfall" not in err
