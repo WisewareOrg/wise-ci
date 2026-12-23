@@ -1,4 +1,4 @@
-# check-docs-index
+# docs_index
 
 Fails unless every tracked Markdown file outside a top-level dot-directory is claimed by a row in
 `docs/README.md`'s index table — the rule wise-ci's own [`docs/README.md`](../docs/README.md)
@@ -40,9 +40,8 @@ depth. Paths in the table are written relative to `docs/`.
 
 On success it prints the row count and the count of tracked Markdown files — machinery and the
 index included — and **names every top-level dot-directory it skipped as machinery**. Run outside a
-git repository, it fails on the first git call: git's own message is captured, so what is printed is
-the traceback naming the failed command. Run where `docs/README.md` does not exist, it fails with a
-traceback naming the missing file.
+git repository, it is not judged: the first git call fails, and what is printed is the traceback
+naming the failed command. Run where `docs/README.md` does not exist, it fails, naming the missing index.
 
 ## Known rejections
 
@@ -80,11 +79,11 @@ of what its *Excludes* cell says — is a reviewer's judgement, not this check's
 
 ## Run locally
 
-Install the distribution as described in [`../README.md`](../README.md) § Consuming a check, then
-run it from the root of the repository it checks:
+From the repository root, with the distribution installed as [`../../README.md`](../../README.md)
+§ Consuming the checks describes:
 
 ```sh
-uv run --locked check-docs-index
+uv run --locked wise-checks docs_index
 ```
 
-No arguments and no environment variables.
+No arguments.

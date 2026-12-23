@@ -110,44 +110,6 @@ job. [`../.github/workflows/pr-title.yml`](../.github/workflows/pr-title.yml)'s 
 `expected-failure` job passes the action a `title` input that violates PROC-009 and a non-exempt
 `branch` input, and asserts the action's own step outcome is `failure` ([`TESTING.md`](TESTING.md) § The action).
 
-## check-eol
-
-Every file git treats as text is LF-only, over the whole tracked tree — `.gitattributes` decides which
-files that is; what it checks, and what it does not catch, is
-[`../check-eol/README.md`](../check-eol/README.md)'s to state. The check runs as a required gate on
-wise-ci's own tree, in [`../.github/workflows/check-eol.yml`](../.github/workflows/check-eol.yml)'s
-`self-check` job, called by the wiring workflow like every other check ([`TESTING.md`](TESTING.md)).
-
-**What the gate deliberately lets through.** [`TESTING.md`](TESTING.md) § The action states the gap
-this leaves in check-eol's own action.
-
-## check-docs-index
-
-Every tracked Markdown file outside a top-level dot-directory is claimed by a row in
-[`README.md`](README.md)'s index — what it checks, and what it does not catch, is
-[`../check-docs-index/README.md`](../check-docs-index/README.md)'s to state. The check runs as a
-required gate on wise-ci's own tree, in
-[`../.github/workflows/check-docs-index.yml`](../.github/workflows/check-docs-index.yml)'s
-`self-check` job, called by the wiring workflow like every other check ([`TESTING.md`](TESTING.md)).
-
-**What the gate deliberately lets through.**
-[`../check-docs-index/README.md`](../check-docs-index/README.md) § What this does not catch states
-it. [`TESTING.md`](TESTING.md) § The action states the gap this leaves in check-docs-index's own
-action.
-
-## check-adrs
-
-`docs/decisions/` and its index table agree, and every citation of an ADR, anywhere in the tracked
-tree, pins that ADR's current rev, and no ADR is more than one rev past its rev on the default
-branch — what it checks, and what it does not catch, is
-[`../check-adrs/README.md`](../check-adrs/README.md)'s to state. The check runs as a required gate
-on wise-ci's own tree, in [`../.github/workflows/check-adrs.yml`](../.github/workflows/check-adrs.yml)'s
-`self-check` job, called by the wiring workflow like every other check ([`TESTING.md`](TESTING.md)).
-
-**What the gate deliberately lets through.** [`../check-adrs/README.md`](../check-adrs/README.md)
-§ What this does not catch states it. [`TESTING.md`](TESTING.md) § The action states the gap this
-leaves in check-adrs's own action.
-
 ## check-arch
 
 The architecture model validates, its generated diagrams and the spliced `docs/ARCHITECTURE.md`
@@ -170,23 +132,6 @@ runs as a required gate on wise-ci's own pull requests, in
 [`../.github/workflows/process-gates.yml`](../.github/workflows/process-gates.yml)'s `check-branch`
 job; `process-gates.yml` triggers on `pull_request` only, so the job never runs outside one, rather
 than running and being skipped.
-
-## check-reqs
-
-The shared Doorstop requirements-tree gate a repository runs over its own tree — what it checks, and
-what it does not catch, is [`../check-reqs/README.md`](../check-reqs/README.md)'s to state. wise-ci
-carries no requirements tree of its own, so the check runs as a required gate over a
-minimal tree built on the fly, in
-[`../.github/workflows/check-reqs.yml`](../.github/workflows/check-reqs.yml)'s `self-check` job,
-called by the wiring workflow like every other check ([`TESTING.md`](TESTING.md)) — that job proves
-the action over the minimal tree for the Doorstop-reading stages, not any content here. The action
-runs from the wise-ci root, so `check_skip_marker` reads wise-ci's own committed
-`.claude/.doorstop.skip-all`, not the one `minimal_tree.py` writes into the minimal tree.
-`check_citations`' Markdown-, YAML- and JSON-citation paths are the exception: they read wise-ci's
-own tracked Markdown, YAML and JSON for real, and pass while every citation in them resolves and
-carries its item's header (Markdown fenced blocks excepted). The same workflow's `expected-failure`
-job seeds a defect onto that tree and asserts the action's own step outcome is `failure`
-([`TESTING.md`](TESTING.md) § The action).
 
 ## check-python
 

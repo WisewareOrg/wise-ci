@@ -1,4 +1,4 @@
-# check-reqs
+# reqs
 
 Gates a [Doorstop](https://doorstop.readthedocs.io/) requirements tree shaped as three documents —
 `sys`, `srs`, `tst` — each `SYS`/`SRS`/`TST` item one YAML file. It is the shared implementation of
@@ -7,14 +7,15 @@ the gate a repository runs over its own Doorstop requirements tree, and — thro
 
 ## Inputs
 
-See [`action.yml`](action.yml) for `root`'s description and default. The action sets up its own
-`uv`. To run the check outside CI, a consumer also installs the distribution (see
-[Run locally](#run-locally) below).
+None. The requirements root is the fixed `docs/requirements/`, and the check has nothing to judge
+when no file is tracked under it. A git failure listing the tracked files — outside a working copy,
+say — is not judged.
 
 ## Stages, in order
 
 Nine stages run in a fixed order, every one of them every run, each preceded by its own
-`check-reqs: <stage>` header. The run fails if any stage failed. A stage whose precondition failed
+`reqs: <stage>` header. The check fails if any stage failed. A stage that raises a Doorstop error
+prints it and counts as failed. A stage whose precondition failed
 prints `not judged — <reason>` instead of running it, and still fails the run:
 
 - `doorstop` is not judged when `check_unreviewed` itself failed — Doorstop writes review stamps,
@@ -24,18 +25,17 @@ prints `not judged — <reason>` instead of running it, and still fails the run:
   judged when the requirements tree did not load — each calls `doorstop.build()` directly, which
   crashes on a missing or empty document the same way `check_unreviewed` itself reports as a
   finding.
-- `check_citations` is also not judged outside a git working copy — its own `git ls-files` calls
-  would otherwise crash with no repository to search.
 
-`--root` is the directory holding `sys`/`srs`/`tst`; the Doorstop project root is always the
-working directory (see [The `root` input](#the-root-input-and-the-project-root) below).
+The requirements root is `docs/requirements/`, the directory holding `sys`/`srs`/`tst`; the
+Doorstop project root is always the working directory (see
+[The project root](#the-project-root) below).
 
 ### `check_skip_marker`
 
 Fails unless `.claude/.doorstop.skip-all` is a file at the working directory. Doorstop walks the
 whole working directory, so a git worktree nested under it — an agent's worktree under
 `.claude/worktrees/`, for one — holds a second copy of `docs/requirements`, and the first stage
-that builds the tree dies on `multiple root documents`. Doorstop skips any directory holding a
+that builds the tree fails with `multiple root documents`. Doorstop skips any directory holding a
 `.doorstop.skip-all` file, so the marker in `.claude/` takes every worktree nested there out of the
 walk. The check is presence only, by the same `is_file()` test Doorstop applies — it follows
 symlinks, a directory of that name does not count, and whether git tracks the file is not checked:
@@ -60,7 +60,7 @@ running `doorstop review <uid>`, deliberately, never by re-running the gate.
 
 A link counts as unreviewed when its own stamp is absent, or when the item holding it is: a stamp is
 a digest of the parent's content, so nothing reading the tree tells a copied one from an earned one.
-Every document under `root` is checked — found by walking for `.doorstop.yml` — and each must yield
+Every document under the requirements root is checked — found by walking for `.doorstop.yml` — and each must yield
 at least one item; a tier that yields nothing produces no finding, which reads exactly like a tier
 whose every item is reviewed.
 
@@ -78,7 +78,7 @@ runs before any Doorstop stage.
 
 Doorstop's own validation: every `SYS` need has a child `SRS`, every `SRS` has a child `TST`, no
 `SRS`/`TST` is orphaned, and — through the `tst` document's `item_validator` extension
-([`req_sha_item_validator.py`](check_reqs/req_sha_item_validator.py)) — every active `TST` item's
+([`req_sha_item_validator.py`](req_sha_item_validator.py)) — every active `TST` item's
 `references` resolve and no referenced file has changed since the item was reviewed. `--error-all`
 promotes Doorstop's own suspect/unreviewed/orphan/unresolved-reference warnings to errors, so the
 run actually blocks; plain `doorstop` only warns. `--no-reformat` stops Doorstop rewriting item
@@ -182,7 +182,7 @@ baselined, so a mis-spelled status cannot deflate the very count this exists to 
 
 ## What this gate proves, and what it leaves to the consumer
 
-Together these stages assert that, under `root`:
+Together these stages assert that, under the requirements root:
 
 - no item carries a review fingerprint nobody wrote;
 - every document yields at least one item to check;
@@ -194,7 +194,7 @@ Together these stages assert that, under `root`:
 - no item's `text` names another item;
 - every header is non-empty, within the permitted set, and prefix-free.
 
-And, over the whole repository, not only `root`:
+And, over the whole repository, not only the requirements root:
 
 - every `SYS`/`SRS`/`TST` identifier cited in tracked Markdown, YAML or JSON, outside `.claude/`, or
   in an item's `rationale` or `verification-justification`, names a real item and carries its
@@ -206,8 +206,8 @@ file. A consumer's own gate runs the checks the tree references.
 ## Known gaps
 
 - `check_skip_marker` covers `.claude/` only: a git worktree nested anywhere else under the working
-  directory is still walked, and crashes the stages that call `doorstop.build()` with `multiple
-  root documents`.
+  directory is still walked, and the stages that call `doorstop.build()` fail with `multiple
+  root documents`, the error printed.
 - A quoted, non-empty `reviewed:` string spelling falsehood passes `check_unreviewed` — it tests only
   that the value is a non-empty string, not that it is a real digest. The same gap swallows a pasted
   stamp copied from a genuinely reviewed item onto another: both are correct-looking strings for
@@ -223,10 +223,10 @@ file. A consumer's own gate runs the checks the tree references.
   own from a tier that is healthy and simply has nothing proposed. Nothing gates it on
   `check_unreviewed`, which fails that same state (`yielded no item`) in the same run, so the
   ambiguity is `report_proposed`'s own, not a hidden one.
-- `check_unreviewed`, `check_method_consistency`, and `report_proposed` read only `root`; the
+- `check_unreviewed`, `check_method_consistency`, and `report_proposed` read only the requirements root; the
   `doorstop` stage and the Doorstop-library stages (`check_suspect_links`, `check_text_citations`,
   `check_headers`, `check_citations`) read every document under the working directory. A document
-  outside `root` is invisible to the first three — its review freshness, verification-justification
+  outside the requirements root is invisible to the first three — its review freshness, verification-justification
   coverage, and backlog count are never checked — even though its links, headers and citations
   still are, by every one of the other stages, since every stage runs regardless of an earlier
   one's result.
@@ -254,29 +254,29 @@ file. A consumer's own gate runs the checks the tree references.
 - An identifier-shaped fragment in machine-written JSON, such as a hash or a lockfile entry, is
   judged as a citation, as it would be in Markdown.
 
-## The `root` input and the project root
+## The project root
 
-`--root` resolves against the working directory (`Path.cwd() / root`); an absolute value is
-accepted as given. The Doorstop project root is always the working directory, never `root` —
-`references[].path` and `Item._hash_reference` resolve against it — so a consumer runs `check-reqs`
+The requirements root resolves against the working directory (`Path.cwd() / "docs/requirements"`). The
+Doorstop project root is always the working directory, never that directory —
+`references[].path` and `Item._hash_reference` resolve against it — so a consumer runs `wise-checks reqs`
 from its repository root, exactly as it would run bare `doorstop` there today.
 
 ## Run locally
 
-Install the distribution as described in [`../README.md`](../README.md) § Consuming a check. This
+Install the distribution as [`../../README.md`](../../README.md) § Consuming the checks describes. This
 check owns the Doorstop pin; a consumer takes Doorstop from it and pins no second copy. Run it from
 the repository root, with the `.claude/.doorstop.skip-all` marker committed (see
 [`check_skip_marker`](#check_skip_marker)):
 
 ```sh
-uv run --locked check-reqs --root docs/requirements
+uv run --locked wise-checks reqs
 ```
 
 The `tst` document's `item_validator` extension stays a one-line shim at
 `docs/requirements/tst/.req_sha_item_validator.py`, importing the shared hook:
 
 ```python
-from check_reqs.req_sha_item_validator import item_validator
+from wise_checks.reqs.req_sha_item_validator import item_validator
 ```
 
 and the document's `.doorstop.yml` keeps both extensions:

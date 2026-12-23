@@ -1,11 +1,12 @@
-# check-adrs
+# adrs
 
-One console script, one Actions step, three stages. `check_adr_index` fails unless
+One check, three stages. `check_adr_index` fails unless
 `docs/decisions/` and its index table in `docs/decisions/README.md` agree; `check_adr_revs` fails
 unless every citation of an ADR, anywhere in the tracked tree, pins that ADR's current rev;
 `check_adr_release` fails if an ADR is more than one rev past its rev on the repository's default
-branch. Every stage runs every time, each preceded by its own `check-adrs: <stage>` header; the
-script exits 1 if any found a problem, and prints nothing of its own beyond each stage's own output.
+branch. Every stage runs every time, each preceded by its own `adrs: <stage>` header; the
+check fails if any found a problem, and prints nothing of its own beyond each stage's own output.
+With no file tracked under `docs/decisions/` it has nothing to judge.
 
 Run from the root of the repository it checks. It takes no inputs: `docs/decisions/` and the
 tracked tree are the only paths the first two stages read by name, and `check_adr_release` adds
@@ -13,7 +14,7 @@ tracked tree are the only paths the first two stages read by name, and `check_ad
 
 ## Stages, in order
 
-### `check_adr_index` ([`check_adrs/check_adr_index.py`](check_adrs/check_adr_index.py))
+### `check_adr_index` ([`check_adr_index.py`](check_adr_index.py))
 
 Read from `docs/decisions/`'s own directory listing, not git's tracked set — an ADR file the
 listing reports is judged whether or not it has been `git add`ed. `README.md` and `TEMPLATE.md` are
@@ -33,13 +34,12 @@ none of that is part of the filename the row claims. Only `docs/decisions/README
 row-shaped line in another file, or one indented so it no longer opens the line, is not a row at
 all.
 
-On success it prints the ADR count. A git call is never made. A missing `docs/decisions/`
-directory is the empty ADR set — it prints `0 ADR(s), contiguous from 0001` and is not a crash. A
-present directory missing its own `docs/decisions/README.md` still is: the exception propagates
-out of the script uncaught, the same traceback Python prints for one left to crash on its own,
-naming the missing path.
+On success it prints the ADR count. A git call is never made. A tracked `docs/decisions/` file or
+`docs/decisions/README.md` missing from the working tree is not handled: the exception propagates
+out of the check uncaught, the same traceback Python prints for one left to crash on its own,
+naming the missing path, and the check is not judged.
 
-### `check_adr_revs` ([`check_adrs/check_adr_revs.py`](check_adrs/check_adr_revs.py))
+### `check_adr_revs` ([`check_adrs/check_adr_revs.py`](check_adr_revs.py))
 
 The ADR set is read from `docs/decisions/` directly, the same as the index check, so an uncommitted
 ADR is judged; the citation scan reads the tracked set instead (`git ls-files`), and fails outright
@@ -75,13 +75,8 @@ it prints the ADR count and the citation count, split by whether each was judged
 citation — and fails if either count is zero, since a scan that stops recognising a whole citation
 form would otherwise report the smaller population it can still see as complete.
 
-A missing `docs/decisions/` directory is the empty ADR set here too, judged the same way the index
-check treats it: every citation fails `not an ADR` rather than going unjudged, and the zero-count
-and `no ADR declared a rev` guards do not fire for a directory that is not there. A present
-directory missing its own `docs/decisions/README.md` still crashes in the index check, before the
-revs check is ever called. A present directory holding only its `README.md` — present, but
-declaring no ADR at all — instead reports `no ADR declared a rev`, and leaves every citation
-unjudged exactly as before.
+A directory holding only its `README.md` — present, but declaring no ADR at all — reports
+`no ADR declared a rev`, and leaves every citation unjudged.
 
 **A citation wrapped across a line break right after `ADR` is reported, not invisible.** `ADR`
 ending a line, with the next line opening in digits — a blockquote marker or indentation
@@ -94,7 +89,7 @@ are all documented false positives (a test pins the year). There is no fence
 blanking here (see Known rejections above), so this paragraph names the rule without spelling a
 real wrap: this check reads its own README too.
 
-### `check_adr_release` ([`check_adrs/check_adr_release.py`](check_adrs/check_adr_release.py))
+### `check_adr_release` ([`check_adrs/check_adr_release.py`](check_adr_release.py))
 
 Runs last, so a failure to reach `origin` cannot keep the other two stages from reporting. The rule
 is [`../docs/decisions/README.md`](../docs/decisions/README.md)'s: a rev is burned once it reaches
@@ -106,8 +101,8 @@ has been released rather than to what its base holds.
 **Ruling: the stage fetches the default branch from `origin` itself.** It runs
 `git fetch -q origin HEAD`, which the remote resolves to its default branch, with no `--depth`, so
 the clone's own history is untouched and a shallow clone downloads the default-branch history it
-lacks. The fetch writes `FETCH_HEAD` and downloads objects into the consumer's clone. The action
-keeps no inputs and no environment variables. Rejected: the GitHub API, which
+lacks. The fetch writes `FETCH_HEAD` and downloads objects into the consumer's clone. The check
+keeps no inputs. Rejected: the GitHub API, which
 needs a token input and makes the local run token-gated.
 
 - It reads `docs/decisions/` from `FETCH_HEAD`, and fetches on every run, with or without an ADR in
@@ -171,11 +166,11 @@ present on the default branch and deleted in the tree; and `docs/decisions/READM
 
 ## Run locally
 
-Install the distribution as described in [`../README.md`](../README.md) § Consuming a check, then
-run it from the root of the repository it checks:
+From the repository root, with the distribution installed as [`../../README.md`](../../README.md)
+§ Consuming the checks describes:
 
 ```sh
-uv run --locked check-adrs
+uv run --locked wise-checks adrs
 ```
 
-No arguments and no environment variables. The run must reach `origin`.
+No arguments. The run must reach `origin`.
