@@ -57,8 +57,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
 
-  # Both run the repository's pytest through a named recipe, outside the entry: a gate cannot be
-  # the only judge of itself. Each is required under its own name.
+  # Both sit outside the wise-ci job (docs/TESTING.md § In CI) and are required under their own names.
   test-plain:
     name: test-plain
     runs-on: ubuntu-latest

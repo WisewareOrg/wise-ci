@@ -2,8 +2,8 @@
 name = "wise-ci"
 version = "0"
 requires-python = ">=3.12"
-# Runtime dependencies are `==`-pinned and Renovate-managed, so the one lock fixes what every
-# repository that installs the distribution runs.
+# Runtime dependencies are `==`-pinned and Renovate-managed: the pins bound what a consuming
+# repository's resolver may pick, and this lock fixes only this repository's own runs.
 dependencies = [
   "doorstop==3.2",
   "interrogate==1.7.0",
