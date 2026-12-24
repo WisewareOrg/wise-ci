@@ -618,3 +618,283 @@ class TestJsonc:
         found = _toolchain.jsonc(text)
 
         assert found == expected, f"jsonc was {found}, expected {expected}"
+
+
+DIGEST = "sha256:" + "ab" * 32
+IMAGE_PLACES = {
+    "from": ["Dockerfile"],
+    "copy-from": ["copy/Dockerfile"],
+    "compose": ["compose.yaml", "docker-compose.override.yml"],
+    "container": [".github/workflows/container-string.yml", ".github/workflows/container-mapping.yml"],
+    "services": [".github/workflows/services.yml"],
+    "devcontainer": [".devcontainer/devcontainer.json"],
+}
+
+
+def image_files(reference: str) -> dict[str, str]:
+    """Write one tracked file per place of the image rows, each naming one image reference.
+
+    Args:
+        reference: The image reference every file names.
+
+    Returns:
+        The files' text by path: a `FROM`, a `COPY --from`, two compose files, a workflow `container` as a string and as
+        a mapping, a workflow service and a devcontainer.
+    """
+    workflow = "on: push\njobs:\n  a:\n"
+    return {
+        "Dockerfile": f"FROM {reference}\n",
+        "copy/Dockerfile": f"FROM scratch\nCOPY --from={reference} /x /x\n",
+        "compose.yaml": f"services:\n  a:\n    image: {reference}\n",
+        "docker-compose.override.yml": f"services:\n  a:\n    image: {reference}\n",
+        ".github/workflows/container-string.yml": f"{workflow}    container: {reference}\n",
+        ".github/workflows/container-mapping.yml": f"{workflow}    container:\n      image: {reference}\n",
+        ".github/workflows/services.yml": f"{workflow}    services:\n      db:\n        image: {reference}\n",
+        ".devcontainer/devcontainer.json": f'{{"image": "{reference}"}}\n',
+    }
+
+
+class TestImagePins:
+    """`image_pins` over tracked files naming images: the `FROM` reader, its places and the reference's names."""
+
+    @pytest.fixture(autouse=True)
+    def setup(self, tmp_path: Path) -> None:
+        """Create the fixture repository.
+
+        Args:
+            tmp_path: The case's temporary directory.
+        """
+        self.repo = FixtureRepo(tmp_path / "repo")
+        self.repo.commit()
+
+    def pins(self, language: _toolchain.Language, files: Mapping[str, str | bytes | Untracked]) -> list[Pin]:
+        """Seed the files and read the pins of one language's images.
+
+        Args:
+            language: The language.
+            files: The files to seed, by path.
+
+        Returns:
+            The pins, in the order `image_pins` gives them.
+        """
+        self.repo.seed(dict(files))
+        return list(_toolchain.image_pins(self.repo.root, language))
+
+    @pytest.mark.parametrize(
+        ("dockerfile", "name", "value"),
+        [
+            pytest.param("FROM golang:1.26 AS build\n", "golang", "1.26", id="a-tag-and-a-stage-name"),
+            pytest.param(
+                f"FROM --platform=$BUILDPLATFORM docker.io/library/golang@{DIGEST}\n",
+                "docker.io/library/golang",
+                DIGEST,
+                id="a-platform-flag-and-a-digest",
+            ),
+            pytest.param("FROM golang:${GO_VERSION}\n", "golang", "${GO_VERSION}", id="a-tag-that-is-a-variable"),
+            pytest.param("from golang:1.26\n", "golang", "1.26", id="lower-case"),
+            pytest.param("FROM \\\n    golang:1.26\n", "golang", "1.26", id="split-over-a-backslash-line"),
+            pytest.param("FROM library/golang:1.26\n", "library/golang", "1.26", id="the-library-namespace"),
+            pytest.param("ARG BASE=golang:1.26\nFROM ${BASE}\n", "golang", "1.26", id="an-arg-with-a-default"),
+        ],
+    )
+    def test_a_from_naming_golang_is_a_pin(self, dockerfile: str, name: str, value: str) -> None:
+        """The reference as the file writes it, less its tag and digest, is the pin's name; the tag is its value.
+
+        Args:
+            dockerfile: The Dockerfile's text.
+            name: The pin's expected name.
+            value: The pin's expected value.
+        """
+        found = self.pins("go", {"Dockerfile": dockerfile})
+
+        assert found == [Pin("Dockerfile", name, value)], f"image_pins was {found}"
+
+    @pytest.mark.parametrize("path", ["Dockerfile", "build.Dockerfile", "Containerfile", "app/Dockerfile"])
+    def test_a_dockerfile_under_each_name_is_read(self, path: str) -> None:
+        """`Dockerfile`, `build.Dockerfile`, `Containerfile` and `app/Dockerfile` are read.
+
+        Args:
+            path: The file's path.
+        """
+        found = self.pins("go", {path: "FROM golang:1.26\n"})
+
+        assert found == [Pin(path, "golang", "1.26")], f"image_pins was {found}"
+
+    @pytest.mark.parametrize(
+        "dockerfile",
+        [
+            pytest.param("# FROM golang:1.26\n", id="a-comment"),
+            pytest.param("FROM scratch\nRUN echo FROM golang:1.26\n", id="inside-a-run"),
+            pytest.param("FROM node:24\n", id="another-image"),
+            pytest.param("FROM golangci/golangci-lint:v2\n", id="another-image-that-starts-with-golang"),
+            pytest.param("ARG BASE=node:24\nFROM ${BASE}\n", id="an-arg-naming-another-image"),
+        ],
+    )
+    def test_a_from_that_does_not_name_golang_is_no_pin(self, dockerfile: str) -> None:
+        """A comment, a `RUN` text, another image and an `ARG` naming another image give none.
+
+        Args:
+            dockerfile: The Dockerfile's text.
+        """
+        found = self.pins("go", {"Dockerfile": dockerfile})
+
+        assert found == [], f"image_pins was {found}"
+
+    def test_a_dockerfile_dev_and_an_untracked_dockerfile_are_not_read(self) -> None:
+        """`Dockerfile.dev` is no Dockerfile name, and an untracked `Dockerfile` is not read."""
+        found = self.pins("go", {"Dockerfile.dev": "FROM golang:1.26\n", "Dockerfile": Untracked("FROM golang:1.26\n")})
+
+        assert found == [], f"image_pins was {found}"
+
+    def test_an_arg_with_no_default_before_a_from_that_names_it_is_unreadable(self) -> None:
+        """`ARG BASE` then `FROM ${BASE}` raises, naming the Dockerfile and the cause whole."""
+        with pytest.raises(Unreadable) as raised:
+            self.pins("go", {"Dockerfile": "ARG BASE\nFROM ${BASE}\n"})
+
+        assert (raised.value.path, raised.value.why) == ("Dockerfile", "FROM names ${BASE}, which has no default"), (
+            f"raised {raised.value!r}"
+        )
+
+    def test_a_dockerfile_that_does_not_decode_is_unreadable(self) -> None:
+        """Bytes that are not UTF-8 raise `Unreadable` naming the file."""
+        with pytest.raises(Unreadable) as raised:
+            self.pins("go", {"Dockerfile": b"FROM golang:1.26\n\xff\xfe"})
+
+        assert raised.value.path == "Dockerfile", f"raised {raised.value!r}"
+
+    @pytest.mark.parametrize(
+        ("language", "image", "places"),
+        [
+            pytest.param("go", "golang:1.26", ["from", "copy-from", "compose", "container", "devcontainer"], id="go"),
+            pytest.param(
+                "python",
+                "python:3.13",
+                ["from", "copy-from", "compose", "container", "services", "devcontainer"],
+                id="python",
+            ),
+        ],
+    )
+    def test_a_language_reads_its_image_in_each_of_its_places(
+        self, language: _toolchain.Language, image: str, places: list[str]
+    ) -> None:
+        """One tracked file per place names the image; the language's places each give a pin, the others none.
+
+        Args:
+            language: The language.
+            image: The language's image reference.
+            places: The places the language reads.
+        """
+        found = self.pins(language, image_files(image))
+
+        expected = sorted(path for place in places for path in IMAGE_PLACES[place])
+        assert sorted(pin.path for pin in found) == expected, f"image_pins was {found}"
+        name, _, tag = image.partition(":")
+        assert {(pin.name, pin.value) for pin in found} == {(name, tag)}, f"image_pins was {found}"
+
+    @pytest.mark.parametrize(
+        "dockerfile",
+        [
+            pytest.param("FROM golang:1.26 AS build\nCOPY --from=build /x /x\n", id="a-stage-declared-earlier"),
+            pytest.param("FROM golang:1.26\nFROM scratch\nCOPY --from=0 /x /x\n", id="a-stage-number"),
+        ],
+    )
+    def test_a_copy_from_a_stage_is_no_second_pin(self, dockerfile: str) -> None:
+        """`COPY --from=build` and `COPY --from=0` name no image: the `FROM` is the file's one pin.
+
+        Args:
+            dockerfile: The Dockerfile's text.
+        """
+        found = self.pins("go", {"Dockerfile": dockerfile})
+
+        assert found == [Pin("Dockerfile", "golang", "1.26")], f"image_pins was {found}"
+
+    @pytest.mark.parametrize(
+        ("language", "reference", "pinned"),
+        [
+            pytest.param("go", "docker.io/library/golang:1.26", True, id="a-registry-host-and-library"),
+            pytest.param("go", "localhost:5000/golang:1.26", True, id="localhost-with-a-port"),
+            pytest.param("python", "mcr.microsoft.com/devcontainers/python:3.13", True, id="a-devcontainers-python"),
+            pytest.param("python", "ghcr.io/astral-sh/uv:python3.13-bookworm", True, id="a-python-part-in-the-tag"),
+            pytest.param("python", "ghcr.io/astral-sh/uv:0.9", False, id="a-tag-with-no-python-part"),
+        ],
+    )
+    def test_a_reference_is_matched_by_its_normalised_name(
+        self, language: _toolchain.Language, reference: str, pinned: bool
+    ) -> None:
+        """A registry host and `library/` are dropped before the name is matched; a tag may name python.
+
+        Args:
+            language: The language.
+            reference: The `FROM` reference.
+            pinned: Whether the reference is a pin of the language.
+        """
+        found = self.pins(language, {"Dockerfile": f"FROM {reference}\n"})
+
+        assert [pin.path for pin in found] == (["Dockerfile"] if pinned else []), f"image_pins was {found}"
+
+    @pytest.mark.parametrize(
+        ("dockerfile", "name", "value"),
+        [
+            pytest.param("FROM golang:1.26\n", "golang", "1.26", id="a-tag"),
+            pytest.param(
+                f"FROM docker.io/library/golang@{DIGEST}\n", "docker.io/library/golang", DIGEST, id="a-digest"
+            ),
+            pytest.param(f"FROM golang:1.26@{DIGEST}\n", "golang", "1.26", id="a-tag-before-a-digest"),
+            pytest.param("FROM localhost:5000/golang\n", "localhost:5000/golang", "", id="a-port-is-not-a-tag"),
+            pytest.param("ARG BASE=golang:1.26\nFROM ${BASE}\n", "golang", "1.26", id="the-resolved-text"),
+        ],
+    )
+    def test_a_pin_names_the_reference_less_its_tag_and_holds_the_tag_or_digest(
+        self, dockerfile: str, name: str, value: str
+    ) -> None:
+        """`name` is the reference as written without tag and digest; `value` the tag, else the digest, else empty.
+
+        Args:
+            dockerfile: The Dockerfile's text.
+            name: The pin's expected name.
+            value: The pin's expected value.
+        """
+        found = self.pins("go", {"Dockerfile": dockerfile})
+
+        assert [(pin.name, pin.value) for pin in found] == [(name, value)], f"image_pins was {found}"
+
+    @pytest.mark.parametrize(
+        "path", [".devcontainer.json", ".devcontainer/devcontainer.json", ".devcontainer/x/devcontainer.json"]
+    )
+    def test_a_devcontainer_image_is_read_from_each_of_the_three_file_names(self, path: str) -> None:
+        """The `image` of a devcontainer file is a pin, under each of the specification's three locations.
+
+        Args:
+            path: The devcontainer file's path.
+        """
+        found = self.pins("go", {path: '// the image\n{"image": "golang:1.26",}\n'})
+
+        assert found == [Pin(path, "golang", "1.26")], f"image_pins was {found}"
+
+    @pytest.mark.parametrize(
+        ("path", "text", "why"),
+        [
+            pytest.param(
+                ".github/workflows/a.yml",
+                "on: push\njobs:\n  a:\n    container: ${{ matrix.image }}\n",
+                "names an image through an expression",
+                id="an-expression",
+            ),
+            pytest.param(
+                "compose.yaml", "services: [unclosed\n", DOES_NOT_PARSE, id="a-compose-file-that-does-not-parse"
+            ),
+            pytest.param(".devcontainer.json", '{"image": ', DOES_NOT_PARSE, id="a-devcontainer-that-does-not-parse"),
+        ],
+    )
+    def test_an_image_field_that_cannot_be_read_is_unreadable(self, path: str, text: str, why: str) -> None:
+        """An expression for an image, and a compose or devcontainer file that does not parse, raise `Unreadable`.
+
+        Args:
+            path: The file's path.
+            text: The file's text.
+            why: The expected cause.
+        """
+        with pytest.raises(Unreadable) as raised:
+            self.pins("go", {path: text})
+
+        assert (raised.value.path, raised.value.why) == (path, why), f"raised {raised.value!r}"
