@@ -180,7 +180,7 @@ def _simple_commands(node: object) -> Iterator[Mapping[str, object]]:
         node: Any node of the tree.
 
     Yields:
-        Each `CallExpr` and `DeclClause`.
+        Mapping[str, object]: Each `CallExpr` and `DeclClause`.
     """
     if isinstance(node, dict):
         if node.get("Type") in {"CallExpr", "DeclClause"}:
@@ -401,7 +401,7 @@ def _step_texts(document: Mapping[str, object]) -> Iterator[tuple[int, str]]:
         document: The loaded workflow or action.
 
     Yields:
-        Each text's first line and the text, with every Actions expression a placeholder.
+        tuple[int, str]: Each text's first line and the text, with every Actions expression a placeholder.
     """
     jobs = document.get("jobs")
     holders: list[tuple[Mapping[str, object], object]] = []
@@ -428,7 +428,7 @@ def _run_instructions(text: str) -> Iterator[tuple[int, str]]:
         text: The Dockerfile's text.
 
     Yields:
-        Each instruction's first line and its shell text, its flags removed and its continuations as written.
+        tuple[int, str]: Each instruction's first line and its shell text, its flags removed and its continuations as written.
     """
     lines = text.splitlines()
     index = 0
@@ -461,7 +461,7 @@ def _texts(root: Path, just: Path) -> Iterator[tuple[str, int, Kind, str, bool]]
         just: The just binary.
 
     Yields:
-        Each body's path, first line, kind, text and whether it is a shebang recipe.
+        tuple[str, int, Kind, str, bool]: Each body's path, first line, kind, text and whether it is a shebang recipe.
 
     Raises:
         Unparsed: When a justfile or an Actions file cannot be read.

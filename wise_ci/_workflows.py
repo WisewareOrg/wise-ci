@@ -101,7 +101,8 @@ def load(root: Path, path: str) -> Mapping[str, object] | None:
         The mapping the file holds, or None when it does not decode, does not parse or is not a mapping.
     """
     try:
-        document = yaml.load((root / path).read_bytes().decode("utf-8"), Loader=_Loader)  # noqa: S506 -- `_Loader` is a safe loader
+        text = (root / path).read_bytes().decode("utf-8")
+        document = yaml.load(text, Loader=_Loader)  # noqa: S506 -- `_Loader` is a safe loader
     except (UnicodeDecodeError, yaml.YAMLError):
         return None
     return document if isinstance(document, dict) else None

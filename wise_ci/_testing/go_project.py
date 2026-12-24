@@ -55,7 +55,8 @@ func BestEffort() {
 	defer mayFail() //nolint:errcheck // the call is best effort and its error is deliberately ignored.
 }
 
-// LongLine returns a sentence longer than one hundred and twenty characters, which Go's rules allow because no Go tool sets a line length.
+// LongLine returns a sentence longer than one hundred and twenty characters, \
+which Go's rules allow because no Go tool sets a line length.
 func LongLine() string {
 	return "a sentence long enough that its line runs past one hundred and twenty characters, which Go does not forbid"
 }

@@ -1,4 +1,4 @@
-"""Judges that every npm project has a committed, current lock, installs by `npm ci`, and that no lock holds an unrecorded advisory.
+"""Judges that every npm project has a committed, current lock, installs by `npm ci`, and holds no unrecorded advisory.
 
 The parts run in the order `committed`, `current`, `advisories`, `installs`, each under a `typescript_audit: <name>`
 header, and a clean part prints nothing. Every npm child runs from a temporary directory holding copies of the lock and

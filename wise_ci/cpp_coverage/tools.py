@@ -27,6 +27,10 @@ class ToolsError(Exception):
         cause: Why it was refused.
     """
 
+    compiler: str
+    tried: str
+    cause: str
+
     def __init__(self, compiler: str, tried: str, cause: str) -> None:
         """Keep the compiler, what was tried and why it was refused.
 

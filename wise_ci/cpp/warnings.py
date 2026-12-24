@@ -64,6 +64,9 @@ class DatabaseError(Exception):
         cause: Why it could not be read.
     """
 
+    path: Path
+    cause: str
+
     def __init__(self, path: Path, cause: str) -> None:
         """Keep the path and the cause.
 

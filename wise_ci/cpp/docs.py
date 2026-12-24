@@ -31,7 +31,7 @@ def _compounds(xml: Path) -> Iterator[ET.Element]:
         xml: Doxygen's XML output directory.
 
     Yields:
-        Each `<compounddef>`.
+        ET.Element: Each `<compounddef>`.
     """
     index = ET.parse(xml / "index.xml").getroot()  # noqa: S314 -- Doxygen's own output, in a temporary directory
     for listed in index.iter("compound"):
@@ -46,7 +46,7 @@ def _declarations(compound: ET.Element) -> Iterator[tuple[str, int, str]]:
         compound: A `<compounddef>`.
 
     Yields:
-        The file, line and name of each compound, member or enumerator with no description.
+        tuple[str, int, str]: The file, line and name of each compound, member or enumerator with no description.
     """
     kind = compound.get("kind")
     scope = (compound.findtext("compoundname") or "").strip()
@@ -71,7 +71,7 @@ def _entry(element: ET.Element, name: str, located: ET.Element | None = None) ->
         located: The element whose `<location>` stands for this one, when it has none of its own.
 
     Yields:
-        The file, line and name, or nothing when the element is described or has no line.
+        tuple[str, int, str]: The file, line and name, or nothing when the element is described or has no line.
     """
     location = (located if located is not None else element).find("location")
     if location is None or location.get("line") is None:

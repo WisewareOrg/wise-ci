@@ -15,7 +15,7 @@ def _own(node: object) -> Iterator[Mapping[str, Any]]:
         node: A part of shfmt's document.
 
     Yields:
-        Each object under the node, the node included, not entering a nested function.
+        Mapping[str, Any]: Each object under the node, the node included, not entering a nested function.
     """
     if isinstance(node, dict):
         if node.get("Type") == "FuncDecl":
@@ -83,7 +83,7 @@ def _functions(node: object) -> Iterator[Mapping[str, Any]]:
         node: A part of shfmt's document.
 
     Yields:
-        Each function at any depth, in source order.
+        Mapping[str, Any]: Each function at any depth, in source order.
     """
     if isinstance(node, dict):
         if node.get("Type") == "FuncDecl":

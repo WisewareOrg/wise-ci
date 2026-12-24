@@ -27,7 +27,8 @@ func Greet(name string) string {
     },
     ("golang.org/x/text", "v0.3.7"): {
         "go.mod": "module golang.org/x/text\n\ngo 1.17\n",
-        "language/language.go": """// Package language is a trimmed stand-in holding the one function the advisory snapshot names.
+        "language/language.go": """\
+// Package language is a trimmed stand-in holding the one function the advisory snapshot names.
 package language
 
 // Tag identifies a language.

@@ -25,7 +25,7 @@ def _nodes(node: object) -> Iterator[Mapping[str, Any]]:
         node: A part of shfmt's document.
 
     Yields:
-        Each object under the node, the node itself included, in document order.
+        Mapping[str, Any]: Each object under the node, the node itself included, in document order.
     """
     if isinstance(node, dict):
         yield node
@@ -43,7 +43,7 @@ def _outside_functions(node: object) -> Iterator[Mapping[str, Any]]:
         node: A part of shfmt's document.
 
     Yields:
-        Each object under the node, the node itself included, in document order.
+        Mapping[str, Any]: Each object under the node, the node itself included, in document order.
     """
     if isinstance(node, dict):
         if node.get("Type") in FUNCTIONS:
