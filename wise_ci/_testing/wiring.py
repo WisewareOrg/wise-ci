@@ -15,6 +15,8 @@ from wise_ci import _testing
 from wise_ci._testing.repo import FixtureRepo, render_toml
 
 CONFIG_FILE = "wise-ci.toml"
+NOT_READ_LINE = "not judged: the JUnit report is missing, does not parse or holds no test case"
+NO_SYSTEM_LINE = "not judged: wise-ci.toml states no [tests] system, which this check requires (README § Versioning)"
 
 
 class Wiring:
@@ -80,16 +82,14 @@ class JunitWiring(Wiring):
         raise NotImplementedError
 
     def test_a_report_that_does_not_parse_makes_the_part_reading_it_not_judged(self) -> None:
-        """The check ends not judged, with a `not judged` line in the section of the part that reads the report."""
+        """The check ends not judged, with the not-read line whole in the section of the part that reads the report."""
         self.unparseable_report()
 
         run = self.repo.launch(self.CHECK)
 
         section = _testing.sections(run.output, self.CHECK).get(self.JUNIT_PART, "")
         assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}"
-        assert any(line.startswith("not judged") for line in section.splitlines()), (
-            f"{self.JUNIT_PART}'s section holds no not-judged line: {section!r}"
-        )
+        assert NOT_READ_LINE in section.splitlines(), f"{self.JUNIT_PART}'s section was {section!r}"
 
 
 class AbsentLocation(Wiring):
@@ -108,16 +108,30 @@ class AbsentLocation(Wiring):
 
 
 class CoverageKeys(Wiring):
-    """Without `[tests] system` the check is not judged, naming the key; a stale product location fails `locations`."""
+    """Without `[tests] system` the check is not judged, in one line; a stale product location fails `locations`."""
 
-    def test_no_system_key_is_not_judged_naming_it(self) -> None:
-        """With no `[tests] system` the check is not judged, and the key is named."""
-        self.drop_tests_keys("system")
-
+    def assert_only_the_no_system_line(self) -> None:
+        """Launch the check and assert it ended not judged with `locations` holding exactly the no-system line."""
         run = self.repo.launch(self.CHECK)
 
+        found = _testing.sections(run.output, self.CHECK)
         assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}"
-        assert "[tests] system" in run.output + run.stderr, f"no output named [tests] system: {run.output!r}"
+        assert found.get("locations", "").strip("\n").splitlines() == [NO_SYSTEM_LINE], (
+            f"locations' section was {found!r}"
+        )
+        assert list(found) == ["locations"], f"parts printed were {list(found)!r}, expected only locations"
+
+    def test_no_system_key_is_not_judged_naming_it(self) -> None:
+        """With no `[tests] system` the check is not judged, and `locations` holds exactly the no-system line."""
+        self.drop_tests_keys("system")
+
+        self.assert_only_the_no_system_line()
+
+    def test_no_wise_ci_toml_is_not_judged_naming_it(self) -> None:
+        """With no `wise-ci.toml` the check is not judged, and `locations` holds exactly the same line."""
+        self.repo.remove(CONFIG_FILE)
+
+        self.assert_only_the_no_system_line()
 
     def test_an_absent_product_location_fails_locations_naming_it_and_stops_the_check(self) -> None:
         """`[tests] product-code = ["absent"]` fails `locations` naming `absent`, and no later part is printed."""
@@ -156,7 +170,7 @@ class NothingToJudge:
         Args:
             tmp_path: The case's temporary directory.
         """
-        self.bare = FixtureRepo(tmp_path / "bare")
+        self.bare = FixtureRepo(tmp_path / "bare" / "repo")
         self.bare.write("README.md", "# A repository with nothing for the check to judge\n")
         self.bare.commit()
 

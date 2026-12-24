@@ -522,6 +522,11 @@ class TestPython:
         fixtures.build_valid(self.repo)
         self.repo.commit()
 
+    def remove_project_python(self) -> None:
+        """Remove every Python file of the shared project, leaving the repository with no Python of its own."""
+        for path in python_project.PYTHON_FILES:
+            self.repo.remove(path)
+
     def test_valid_repository_passes_with_every_section_in_order(self) -> None:
         """The valid repository passes with exactly the parts' sections, in order, and no marker in any."""
         run = self.repo.launch("python")
@@ -647,7 +652,7 @@ class TestPython:
 
     def test_a_python_script_alone_is_judged_and_passes_with_interrogate_reading_nothing(self) -> None:
         """A repository whose only Python is a documented script passes; interrogate has no file to read."""
-        self.repo.remove(python_project.MODULE)
+        self.remove_project_python()
         self.repo.write("bin/only", SCRIPT)
 
         run = self.repo.launch("python")
@@ -663,7 +668,7 @@ class TestPython:
         text = python_project.pyproject()
         edited = text.replace(f"line-length = {shipped}", "line-length = 100")
         assert edited != text, f"the shipped text holds no 'line-length = {shipped}'"
-        self.repo.remove(python_project.MODULE)
+        self.remove_project_python()
         self.repo.write("bin/only", SCRIPT)
         self.repo.write(python_project.PYPROJECT, edited)
 
@@ -702,7 +707,7 @@ class TestPython:
         Args:
             venv: Whether the repository has a `.venv`.
         """
-        self.repo.remove(python_project.MODULE)
+        self.remove_project_python()
         self.repo.write(python_project.GITIGNORE, IGNORED_GITIGNORE)
         self.repo.write("ignored/x.py", "x =", tracked=False)
         self.repo.run("git", "check-ignore", "-q", "ignored/x.py")

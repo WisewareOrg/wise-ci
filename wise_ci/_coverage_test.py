@@ -12,6 +12,40 @@ PYTHON_NAMES = ("*_test.py", "conftest.py")
 README_TEST_WORDS = ("mock", "mocks", "test", "tests", "testing", "fixture", "fixtures")
 
 
+class TestDescribe:
+    """`describe`, the one printing form of an unreached finding."""
+
+    @pytest.mark.parametrize(
+        ("item", "expected"),
+        [
+            pytest.param(
+                _coverage.Unreached("src/a.py", "absent", ""),
+                "src/a.py: absent from the coverage report (not built or not loaded in the measured run)",
+                id="absent",
+            ),
+            pytest.param(_coverage.Unreached("src/a.py", "line", "12"), "src/a.py:12: line not reached", id="line"),
+            pytest.param(
+                _coverage.Unreached("src/a.py", "branch", "3->5"), "src/a.py: branch 3->5 not taken", id="branch"
+            ),
+            pytest.param(
+                _coverage.Unreached("tests/system/a.py", "system", ""),
+                "tests/system/a.py: a system-tier file ran in the measured run",
+                id="system",
+            ),
+        ],
+    )
+    def test_each_kind_of_finding_has_its_one_line(self, item: _coverage.Unreached, expected: str) -> None:
+        """A finding prints as SD section 7.11 writes its kind.
+
+        Args:
+            item: The finding.
+            expected: Its line.
+        """
+        found = _coverage.describe(item)
+
+        assert found == expected, f"describe({item!r}) was {found!r}, expected {expected!r}"
+
+
 class TestWords:
     """`words` over a path."""
 

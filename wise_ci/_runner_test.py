@@ -1115,13 +1115,15 @@ class TestRunner:
 
     @pytest.mark.usefixtures("npm_cache")
     def test_the_composed_valid_repository_passes_every_check(self) -> None:
-        """The composed valid repository passes every check, and each `GITHUB_API` check is not run."""
+        """The composed repository passes its `wise-ci.toml` row and every check; each `GITHUB_API` check is not run."""
         composed = compose(self.package_dir.parent / "composed")
         discovery = _runner.discover(_runner.PACKAGE)
 
         result = self.run(package=_runner.PACKAGE, cwd=composed.root)
 
-        expected = {c.name: "not run (CI only)" if c.github_api else "passed" for c in discovery.checks}
+        expected = {FILE_ROW: "passed"} | {
+            c.name: "not run (CI only)" if c.github_api else "passed" for c in discovery.checks
+        }
         without_fixtures = [
             c.name for c in discovery.checks if not c.github_api and not (c.path / "fixtures.py").exists()
         ]
