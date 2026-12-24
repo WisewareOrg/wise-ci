@@ -56,20 +56,27 @@ def at(text: str, needle: str) -> int:
     return next(number for number, line in enumerate(text.splitlines(), start=1) if needle in line)
 
 
-def package(name: str, dependencies: dict[str, str] | None = None, workspaces: list[str] | None = None) -> str:
+def package(
+    name: str,
+    dependencies: dict[str, str] | None = None,
+    workspaces: list[str] | None = None,
+    *,
+    section: str = "devDependencies",
+) -> str:
     """Write a `package.json`.
 
     Args:
         name: The package's name.
-        dependencies: The development dependencies it declares, by name and version.
+        dependencies: The dependencies it declares, by name and version; an empty map is written under its section.
         workspaces: The workspace members it names, if any.
+        section: The dependency map the dependencies go in.
 
     Returns:
         The file's text.
     """
     data: dict[str, object] = {"name": name, "version": "0.0.0", "private": True}
-    if dependencies:
-        data["devDependencies"] = dependencies
+    if dependencies is not None:
+        data[section] = dependencies
     if workspaces:
         data["workspaces"] = workspaces
     return json.dumps(data, indent=2) + "\n"
@@ -128,6 +135,17 @@ COMMITTED_FILES: dict[str, str | None] = {
     "linked/package.json": package("linked", {"y": "file:../y"}),
     "linked/package-lock.json": lock("linked", {"y": "file:../y"}, {"node_modules/y": {"link": True}}),
     "nodeps/package.json": package("nodeps"),
+    "prod/package.json": package("prod", {LEFT_PAD: "1.3.0"}, section="dependencies"),
+    "optional/package.json": package("optional", {LEFT_PAD: "1.3.0"}, section="optionalDependencies"),
+    "peer/package.json": package("peer", {LEFT_PAD: "1.3.0"}, section="peerDependencies"),
+    "emptymap/package.json": package("emptymap", {}, section="dependencies"),
+    "dotws/package.json": package("dotws", workspaces=["./member"]),
+    "dotws/package-lock.json": lock("dotws"),
+    "dotws/member/package.json": package("member", {LEFT_PAD: "1.3.0"}),
+    "globws/package.json": package("globws", workspaces=["packages/*"]),
+    "globws/package-lock.json": lock("globws"),
+    "globws/packages/a/package.json": package("a", {LEFT_PAD: "1.3.0"}),
+    "globws/x/packages/b/package.json": package("b", {LEFT_PAD: "1.3.0"}),
 }
 COMMITTED_LINES = {
     "nolock": "nolock/package.json: nolock/package-lock.json is not tracked",
@@ -137,8 +155,12 @@ COMMITTED_LINES = {
     "bun": "bun/bun.lockb: a lock other than package-lock.json",
     "shrinkwrap": "shrinkwrap/npm-shrinkwrap.json: a lock other than package-lock.json",
     "noversion": "noversion/package-lock.json: node_modules/x: has neither version nor resolved",
+    "prod": "prod/package.json: prod/package-lock.json is not tracked",
+    "optional": "optional/package.json: optional/package-lock.json is not tracked",
+    "peer": "peer/package.json: peer/package-lock.json is not tracked",
+    "globws/x/packages/b": "globws/x/packages/b/package.json: globws/x/packages/b/package-lock.json is not tracked",
 }
-COMMITTED_PASSING = ("ws/member", "linked", "nodeps")
+COMMITTED_PASSING = ("ws/member", "linked", "nodeps", "emptymap", "dotws/member", "globws/packages/a")
 
 
 class TestCommittedTree:
@@ -245,6 +267,23 @@ class TestAudit:
         lines = section_lines(run, "current")
         assert lines[0] == "lacking/package-lock.json: npm ci --dry-run exited 1", f"current was {lines!r}"
         assert len(lines) >= 2, f"npm's own text did not follow the line: {lines!r}"
+
+    @pytest.mark.parametrize("broken", ["package.json", "package-lock.json"])
+    def test_a_package_json_or_lock_that_is_not_valid_json_is_not_judged_naming_the_file(self, broken: str) -> None:
+        """A manifest or a lock that does not parse ends `committed` not judged on the file's own line.
+
+        Args:
+            broken: The file written as text that is not JSON.
+        """
+        files = {"proj/package.json": package("proj", {LEFT_PAD: "1.3.0"}), "proj/package-lock.json": lock("proj")}
+        files[f"proj/{broken}"] = "this is not json {\n"
+        self.repo.seed(files)
+
+        run = self.launch()
+
+        lines = section_lines(run, "committed")
+        assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
+        assert f"not judged: proj/{broken}: not valid JSON" in lines, f"committed was {lines!r}"
 
     def test_an_extraneous_lock_entry_fails_current_naming_the_package(self) -> None:
         """A package the lock holds and `package.json` no longer declares, which `npm ci --dry-run` passes."""
