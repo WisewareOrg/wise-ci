@@ -107,11 +107,18 @@ before the new version reaches its `main`.
 A tool someone else maintains — zizmor, commitlint, and the like — is decided tool by tool. As much as
 possible is centralised here, though many such tools carry configuration specific to each project.
 
-The org Python standard is the one tool set run from here: see
-[`wise_ci/python/README.md`](wise_ci/python/README.md) for the tools and
-[`wise_ci/python_floor/README.md`](wise_ci/python_floor/README.md) for the ruff floor, since ruff's
-configuration is read by the editor from the repository. See
-[ADR 0002 rev 2](docs/decisions/0002-org-python-standards-in-wise-ci.md).
+The org language standards run here as off-the-shelf tools with the one configuration this package ships beside
+each check, and each tool's exit status is the verdict: [`python`](wise_ci/python/README.md),
+[`go`](wise_ci/go/README.md), [`shell`](wise_ci/shell/README.md),
+[`typescript`](wise_ci/typescript/README.md) and [`cpp`](wise_ci/cpp/README.md) over the tracked files of their
+language, [`workflow_audit`](wise_ci/workflow_audit/README.md) over the workflows and
+[`secret_scan`](wise_ci/secret_scan/README.md) over the history. A language's check has nothing to judge in a
+repository that tracks none of its files, so a repository states nothing to select them. The checks' tools come
+from [`wise_ci/_tools/mise.toml`](wise_ci/_tools/mise.toml), installed as its lock pins them, apart from the Python
+and Node tools, which the distribution's own pins bring; a language's toolchain is the repository's own, from its
+root mise file. `iconv`, which the UTF-8 step runs, is the host system's own and unpinned; a host without it is not judged. A check of
+this kind is a few lines of data over `wise_ci/_steps.py`, which also holds the line-length and UTF-8 steps the language
+checks share.
 
 ## Documentation
 

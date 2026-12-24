@@ -14,7 +14,7 @@ import pytest
 from wise_ci import _runner
 from wise_ci._testing.repo import FixtureRepo, compose
 
-PASS = "return Verdict.PASSED"
+PASS = "return Verdict.PASSED"  # noqa: S105 -- source text of a mock check, not a credential
 FAIL = "return Verdict.FAILED"
 NOT_JUDGED = "return Verdict.NOT_JUDGED"
 NOTHING_TO_JUDGE = "return Verdict.NOTHING_TO_JUDGE"

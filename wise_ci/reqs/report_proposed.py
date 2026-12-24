@@ -6,6 +6,7 @@ status outside `proposed` | `accepted`.
 """
 
 from pathlib import Path
+from typing import Any
 
 import yaml
 
@@ -15,7 +16,7 @@ STATUSES = ("proposed", "accepted")
 TIER_ORDER = ("SYS", "SRS", "TST")
 
 
-def _load(root: Path):
+def _load(root: Path) -> dict[str, dict[str, Any]]:
     """Read item statuses per document prefix from each document's own `.doorstop.yml`.
 
     Args:

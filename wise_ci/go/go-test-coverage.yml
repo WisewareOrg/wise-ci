@@ -1,0 +1,9 @@
+threshold:
+  file: 100
+  package: 100
+  total: 100
+exclude:
+  paths:
+    - '(?i)(^|[/._-])(mocks?|tests?|testing|fixtures?)([/._-]|$)'
+    - '(^|[/._-])(Mocks?|Tests?|Testing|Fixtures?)[A-Z]'
+    - '[a-z](Mocks?|Tests?|Testing|Fixtures?)([/._A-Z-]|$)'

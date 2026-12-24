@@ -1,43 +1,27 @@
 # python
 
-Runs the org Python standard against the repository at the working directory: `ruff check`,
-`ruff format --check`, `interrogate`, `pydoclint` and `ty check`, in that order, every tool every
-run. Each tool's own output follows a `python: <name>` header, unfiltered. The verdict is not judged if any tool was not judged, else
-failed if any tool failed. The tools are `==`-pinned in this package, so CI and a local run use the
-same versions; why it is built this way is
-[ADR 0002 rev 2](../../docs/decisions/0002-org-python-standards-in-wise-ci.md)'s.
+Runs the org Python standard over every tracked `*.py` file, with the settings in this directory and not the
+repository's own: `ruff check` and `ruff format --check` ([`ruff.toml`](ruff.toml)), `interrogate` and `pydoclint`
+([`docstrings.toml`](docstrings.toml)), and, per tracked `uv.lock`, the tests, collected from `*_test.py` files only (`-o python_files=*_test.py`, so a test in a file named otherwise is not run
+and the code it tests reads unreached), under coverage.py with
+[`coverage.toml`](coverage.toml) (branch, `subprocess` patch, 100%, only `if TYPE_CHECKING:` blocks and `...` stub bodies
+excluded; no `source` or `omit`, so a repository's own `[tool.coverage]` is not read), reported over every tracked `.py`
+file whose path does not name test code or is stated as product code ([`product_coverage.py`](product_coverage.py)), then `ty check`
+([`ty.toml`](ty.toml)) against `./.venv`, which that run has synced, then `uv lock --check` and `pip-audit` over
+`uv export`, and then the shared line-length (LANG-7) and UTF-8 (LANG-10) steps over every tracked `.py` file
+([`../_steps.py`](../_steps.py)). Each tool's exit status is the verdict. The Python tools are the `==` pins of the
+distribution; uv comes from the repository's mise file. A repository tracking no `.py` file has nothing to judge, and a tracked `.py` file under no `uv.lock` is reached by the lock steps, so the check reports it not judged.
 
-- interrogate runs at `--fail-under 100 -vv --omit-covered-files`, and pydoclint with the Google style, type hints in
-  signatures and not in docstrings, return types unchecked, short docstrings checked, `__init__`
-  docstrings allowed and `Raises` sections not checked; both receive `git ls-files '*.py'`, so every tracked Python file is in scope.
-- ruff and ty honour `.gitignore`. ruff reads the repository's own `[tool.ruff]`, which
-  [`../python_floor/README.md`](../python_floor/README.md) holds to the floor. ty runs on
-  its default rules against `./.venv`.
+In this repository `[tool.ruff]` in `pyproject.toml` is `extend = "wise_ci/python/ruff.toml"` and nothing else, so the editor
+reads the rules the check runs.
 
-**A repository tracking no `.py` file has nothing to judge**: it prints the one line `python: no Python — no
-tracked .py files.` and no tool runs, as `python_floor` does.
+`ty` with no `./.venv` fails with its own message. Not decided by a tool's exit status, and so not run: the
+interpreter pin, the install-command and Dockerfile rules, and the shebang rule.
 
-**Run with no `.venv` at the working directory, and ty prints `not judged — no .venv at ./.venv; run
-uv sync first`**, makes the check not judged, and the other four tools still run. ty is never left to find an
-interpreter itself, which would silently resolve against the wrong environment.
-
-**What this does not catch:** whether a `Raises` section lists the right errors. pydoclint's checks of it (DOC501,
-DOC502, DOC503) are off: no setting tells an error a function lets propagate from one it cannot raise, and a docstring
-that lists the propagated errors is valid Google style (§3.8). The list is the errors relevant to the interface, a
-judgement for review. Also not caught: anything ty cannot see without a build. ty and ruff see what
-`uv run --locked` syncs. A module the project's build backend builds is built by that sync; a module
-any other build makes is unresolved.
-
-## Run locally
-
-Sync the repository with the distribution installed as [`../../README.md`](../../README.md)
-§ Consuming the checks describes, then run it from the repository root:
+| `wise-ci.toml` key | Meaning |
+|---|---|
+| `[tests] product-code` | A list of strings, each a tracked file or a directory (by whole path segments) measured as product code though its path holds a test word, such as a fixture that is the product. The only way a repository states product code. A value that is not a list of strings, or an entry matching no tracked `.py` file, fails the check naming it. |
 
 ```sh
 uv run --locked wise-ci python
 ```
-
-No arguments.
-
-Run it from the root of the repository it checks: the repository is the working directory, so a run
-from a subfolder sees only that subtree, and a subtree with no `.py` file has nothing to judge.

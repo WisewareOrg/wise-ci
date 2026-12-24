@@ -1,0 +1,100 @@
+"""Measures a Python project's tests over its product code, with the coverage settings this package ships."""
+
+import os
+import re
+import subprocess
+import tempfile
+import tomllib
+from pathlib import Path
+from typing import Any
+
+_TEST_WORDS = frozenset({"mock", "mocks", "test", "tests", "testing", "fixture", "fixtures"})
+
+
+def _is_under(path: str, entry: str) -> bool:
+    """Say whether a path is the entry or lies under it, by whole path segments.
+
+    Args:
+        path: The tracked path.
+        entry: A stated file or directory.
+
+    Returns:
+        True for the entry itself or a path beneath it.
+    """
+    return path == entry or path.startswith(f"{entry.rstrip('/')}/")
+
+
+def is_test_code(path: str, product_code: tuple[str, ...]) -> bool:
+    """Say whether the standard's naming makes a tracked path test code.
+
+    Args:
+        path: The tracked path.
+        product_code: The paths the repository states as product code, each a file or a directory.
+
+    Returns:
+        False for a path equal to, or under, one of `product_code`. Otherwise True for a `conftest.py`, or a path
+        with a test word in it, the words split at `/`, `.`, `_` and `-` and before an upper-case letter that
+        follows a lower-case one.
+    """
+    if any(_is_under(path, stated) for stated in product_code):
+        return False
+    words = re.split(r"[/._-]", re.sub(r"(?<=[a-z])(?=[A-Z])", "/", path))
+    return path.rsplit("/", 1)[-1] == "conftest.py" or not _TEST_WORDS.isdisjoint(word.lower() for word in words)
+
+
+def stated_product_code(config: dict[str, Any], tracked: list[str]) -> tuple[str, ...]:
+    """Read the paths a repository states as product code, each a file or a directory by whole path segments.
+
+    Args:
+        config: The parsed `wise-ci.toml`.
+        tracked: The tracked `.py` paths.
+
+    Returns:
+        The `[tests] product-code` entries.
+
+    Raises:
+        ValueError: The value is not a list of strings, or an entry matches no tracked path.
+    """
+    entries = config.get("tests", {}).get("product-code", [])
+    if not isinstance(entries, list) or not all(isinstance(entry, str) for entry in entries):
+        raise ValueError("[tests] product-code in wise-ci.toml is not a list of strings")
+    for entry in entries:
+        if not any(_is_under(name, entry) for name in tracked):
+            raise ValueError(f"[tests] product-code entry {entry!r} in wise-ci.toml matches no tracked .py file")
+    return tuple(entries)
+
+
+def main(rcfile: str) -> int:
+    """Run the tests under coverage and report the product code, which is every tracked `.py` file not test code.
+
+    Args:
+        rcfile: The shipped coverage settings.
+
+    Returns:
+        0 when the tests pass and the report meets its threshold, else 1.
+
+    Raises:
+        ValueError: `wise-ci.toml` states product code that is malformed or matches no tracked `.py` file.
+    """
+    listing = subprocess.run(["git", "ls-files", "-z", "--", "*.py"], capture_output=True, text=True, check=True)
+    tracked = [name for name in listing.stdout.split("\0") if name]
+    config = Path("wise-ci.toml")
+    stated = stated_product_code(tomllib.loads(config.read_text()) if config.is_file() else {}, tracked)
+    product = [name for name in tracked if not is_test_code(name, stated)]
+    coverage = ["uv", "run", "--locked", "coverage"]
+    with tempfile.TemporaryDirectory() as data:
+        env = {**os.environ, "COVERAGE_FILE": f"{data}/data"}
+        commands = (
+            [*coverage, "run", f"--rcfile={rcfile}", "--source=.", "-m", "pytest", "-o", "python_files=*_test.py"],
+            [*coverage, "combine", f"--rcfile={rcfile}"],
+            [
+                *coverage,
+                "report",
+                f"--rcfile={rcfile}",
+                "--show-missing",
+                "--skip-covered",
+                f"--include={','.join(product)}",
+            ],
+        )
+        codes = [subprocess.run(command, env=env).returncode for command in commands]
+    return int(any(codes))

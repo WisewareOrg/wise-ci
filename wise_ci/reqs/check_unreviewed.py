@@ -24,7 +24,7 @@ def _unstamped(value: object) -> bool:
     return not isinstance(value, str) or not value.strip()
 
 
-def _load(root: Path):
+def _load(root: Path) -> tuple[list[str], list[str], dict[str, int]]:
     """Read every item from every `.doorstop.yml` document below `root`.
 
     A link is a bare string or a single-key mapping whose value is the stamp or `None`.

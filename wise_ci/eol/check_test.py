@@ -30,7 +30,7 @@ class Seed(NamedTuple):
 
     files: dict[str, str | None]
     attributes: str | None = None
-    loose: dict[str, str] = {}  # noqa: RUF012
+    loose: dict[str, str] = {}
     stdout: str = ""
 
 

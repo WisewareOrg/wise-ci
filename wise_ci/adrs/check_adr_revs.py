@@ -84,7 +84,7 @@ TAIL = re.compile(r"\bADRs?[ _#\-]{0,3}$", re.I)
 NEXT_LINE = re.compile(r"^[^\S\n]*>?[^\S\n]*(\d{1,4})\b(?: +rev +(\d+))?")
 
 
-def fail(problems: list[str]):
+def fail(problems: list[str]) -> int:
     """Print the problems to stderr.
 
     Args:
@@ -99,7 +99,7 @@ def fail(problems: list[str]):
     return 1
 
 
-def tracked(root: Path):
+def tracked(root: Path) -> list[Path]:
     """Every tracked path, from git rather than a walk — the set CI is asked to judge.
 
     Args:
@@ -112,7 +112,7 @@ def tracked(root: Path):
     return [root / name.decode() for name in listing.split(b"\0") if name]
 
 
-def untracked(root: Path):
+def untracked(root: Path) -> list[str]:
     """Untracked, non-ignored paths, which lie outside the citation scan's population.
 
     They are reported rather than silently unscanned.
@@ -165,7 +165,7 @@ def adr_links(line: str) -> Iterator[tuple[str | None, range, str]]:
             yield line[start + 1 : match.start()], range(start + 1, match.start()), name
 
 
-def changelog_revs(text: str):
+def changelog_revs(text: str) -> list[int]:
     """The rev numbers a document's *Revisions* section declares.
 
     Args:
@@ -187,7 +187,7 @@ def changelog_revs(text: str):
     return found
 
 
-def current_revs(decisions: Path, problems: list[str]):
+def current_revs(decisions: Path, problems: list[str]) -> tuple[dict[str, int], set[str]]:
     """Each ADR's number and the rev its own head declares, and the numbers carried by two files.
 
     Args:
@@ -258,7 +258,7 @@ def current_revs(decisions: Path, problems: list[str]):
     return revs, collided
 
 
-def check_index(index: Path, revs: dict[str, int], problems: list[str]):
+def check_index(index: Path, revs: dict[str, int], problems: list[str]) -> None:
     """The index table's rev column repeats the head, and is checked against it.
 
     Args:
@@ -324,7 +324,7 @@ def readable(path: Path, text: str, decisions: Path, index: Path) -> Iterator[tu
         yield number, row.group(2) if row else line, False
 
 
-def wrapped_citations(where: str, rows: list[tuple[int, str, bool]]):
+def wrapped_citations(where: str, rows: list[tuple[int, str, bool]]) -> list[str]:
     """A citation whose `ADR` keyword and number are split across a line break.
 
     It is reported with the same template a same-line malformed spelling gets, on the line the citation opens. Malformed
@@ -351,9 +351,28 @@ def wrapped_citations(where: str, rows: list[tuple[int, str, bool]]):
     return problems
 
 
+def revless_links(where: str, number: int, line: str) -> list[str]:
+    """Name each ADR cited as a reference-style link or a raw `<a href>`, which carry no rev.
+
+    Args:
+        where: The file's path relative to the repository root.
+        number: The line number.
+        line: The line's text.
+
+    Returns:
+        One problem string per such citation.
+    """
+    return [
+        f"{where}:{number}: cites an ADR as a {form}, which carries no rev — write it inline as `[ADR NNNN rev M](...)`"
+        for form, pattern in (("reference-style link", REF_DEF), ("raw <a href>", RAW_HREF))
+        for target in pattern.findall(line)
+        if ADR_FILE.match(target.split("#")[0].split("/")[-1])
+    ]
+
+
 def check_citations(
     root: Path, decisions: Path, index: Path, revs: dict[str, int], collided: set[str], problems: list[str]
-):
+) -> int:
     """Judge every citation in the tracked tree.
 
     Args:
@@ -408,14 +427,9 @@ def check_citations(
                         judge(revs, collided, where, number, titled.group(1), titled.group(2), title, historical)
                     )
 
-            for form, pattern in (("reference-style link", REF_DEF), ("raw <a href>", RAW_HREF)):
-                for target in pattern.findall(line):
-                    if ADR_FILE.match(target.split("#")[0].split("/")[-1]):
-                        judged["link"] += 1
-                        problems.append(
-                            f"{where}:{number}: cites an ADR as a {form}, which carries no rev — "
-                            f"write it inline as `[ADR NNNN rev M](...)`"
-                        )
+            revless = revless_links(where, number, line)
+            judged["link"] += len(revless)
+            problems.extend(revless)
 
             for match in CITATION.finditer(line):
                 # A title already judged above; judging it again would report one defect twice.
@@ -459,7 +473,7 @@ def judge(
     pinned: str | None,
     context: str,
     historical: bool = False,
-):
+) -> list[str]:
     """One citation against the ADR it names.
 
     `historical` drops the comparison against the ADR's current rev, and drops nothing else: a changelog entry may

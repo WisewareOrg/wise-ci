@@ -14,13 +14,28 @@ the rulings made about it and what it does not catch are in `wise_ci/<check>/REA
 states only what CI provides and what blocks a merge. The runner prints one verdict per check, and
 the job fails when any check failed or was not judged.
 
-[`../.github/workflows/ci.yml`](../.github/workflows/ci.yml) holds the jobs outside the entry, among them
-the repository's pytest jobs, which sit outside it for the reason [`TESTING.md`](TESTING.md) gives.
+[`../.github/workflows/ci.yml`](../.github/workflows/ci.yml) holds the `test-plain` job, which sits outside the entry
+for the reason [`TESTING.md`](TESTING.md) gives; the `python` check's own pytest step runs the suite in the entry too.
+
+## Language checks
+
+The entry runs the org language standards as the off-the-shelf tools each standard names, one check per language
+(`python`, `go`, `shell`, `typescript`, `cpp`), plus `workflow_audit` (zizmor, actionlint) and `secret_scan`
+(gitleaks over every commit, so the job's checkout holds the full history). A check selects the tracked files of its
+language and has nothing to judge when there are none; each tool's exit status is the verdict, with the one
+configuration beside the check. [`../wise_ci/_steps.py`](../wise_ci/_steps.py) is the code they share. Each check's
+README says what its tools do not decide. A tracked `.go` file under no `go.mod`, or `.py` file under no `uv.lock`, is
+reached by no
+anchored step, so its check reports not judged. The `python` check runs the repository's own tests under coverage, so
+the
+`wise-ci` job lasts about as long as the suite.
 
 ## Tools
 
 Every job that runs a tool sets it up with `jdx/mise-action`, which installs the versions
-[`../mise.toml`](../mise.toml) pins (uv and just); no job installs a tool by a `setup-*` action, a
+[`../mise.toml`](../mise.toml) pins (uv, just and the Go the tests of the Go check need), and the checks install their
+own tools from [`../wise_ci/_tools/mise.toml`](../wise_ci/_tools/mise.toml); no job installs a tool by a `setup-*`
+action, a
 download or a package manager, so a tool has one version, in the mise file. The action runs with its
 cache off and its shims off the `PATH`. Renovate moves the pins in `mise.toml` through its own `mise`
 manager, and the mise version in each workflow's step through the pattern in
@@ -59,9 +74,10 @@ This mechanises the security review a solo project has no second reader to perfo
 
 ## Workflow supply-chain and privilege audit
 
-The workflows are themselves a supply chain and themselves privileged. Audited from the files in the
-`workflow-audit` job ([`../.github/workflows/ci.yml`](../.github/workflows/ci.yml)), each tool
-run from a digest-pinned official image: `zizmor` at the `pedantic` persona, with `--strict-collection`,
+The workflows are themselves a supply chain and themselves privileged. Audited from the files by the
+[`workflow_audit`](../wise_ci/workflow_audit/README.md) check of the entry, each tool pinned in
+[`../wise_ci/_tools/mise.toml`](../wise_ci/_tools/mise.toml): `zizmor` at the `pedantic` persona, with
+`--strict-collection`,
 over the `.github/workflows` input set, for what a workflow may do — action pinning, permission grants,
 credential persistence and template injection among its audit set — and `actionlint`, over the same
 input set, for whether a workflow is well-formed at all: schema, expression and reference errors, with
@@ -84,7 +100,7 @@ input set, for whether a workflow is well-formed at all: schema, expression and 
   is what turns that warning into a failure instead, so a workflow neither tool could read fails the
   step rather than being silently absent from zizmor's own audited set.
 
-**What the gate deliberately lets through.** The `workflow-audit` job's zizmor step runs with no
+**What the gate deliberately lets through.** The `workflow_audit` check's zizmor step runs with no
 `GITHUB_TOKEN`, so the audits needing the GitHub API — `known-vulnerable-actions` and
 `ref-version-mismatch` among them — do not run: the gate runs the offline audit set,
 deterministically, so a verdict moves only when a workflow or a pinned image does. A stale or absent
@@ -96,20 +112,14 @@ they are what the rule above constrains.
 
 ## Secret scanning
 
-A pull request, every push to the default branch, and `ci.yml`'s weekly run are scanned
-for committed credentials in the `secret-scan` job. A finding fails the merge on a pull request; on a
-push or the weekly run there is no merge to fail, so it fails that run instead.
+Every run of the entry, which is every pull request, every push to the default branch and the weekly run, scans for
+committed credentials in the [`secret_scan`](../wise_ci/secret_scan/README.md) check. A finding fails the merge on a
+pull request; on a push or the weekly run there is no merge to fail, so it fails that run instead.
 
-On a pull request or a push, the scan walks **the commits the event carries** rather than the tree at
-its tip — the pull request's own commits, or the commits a push delivered — so a secret added and then
-removed within one branch still fails: the value is compromised from the moment it is pushed, and the
-commit that removes it changes nothing. On `schedule`, gitleaks-action scans the repository's full
-history instead of a commit range — the one path by which this gate does reach behind the branch
-point, on a week's delay.
+The scan walks **every commit reachable from `HEAD`**, so a secret added and then removed within one branch still
+fails: the value is compromised from the moment it is pushed, and the commit that removes it changes nothing. The
+job's checkout holds the full history for this.
 
-**What a pull request or a push does not reach**, and what may therefore not be read into a green
-result between weekly runs: history behind the branch point; a commit reachable only through a merge's
-second parent, because the walk follows first parents and skips merges; and the tail of a range longer
-than the event's own commit list. The scan is pattern-based besides, so it catches the credential
+**What a green result does not show.** The scan is pattern-based, so it catches the credential
 shapes it holds rules for and nothing reports what it missed. It raises the cost of committing a
 credential; it is not an assertion that the repository holds none.

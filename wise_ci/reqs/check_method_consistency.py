@@ -16,7 +16,7 @@ import yaml
 RANK = {"test": 4, "analysis": 3, "inspection": 2, "demonstration": 1}
 
 
-def _load(root: Path):
+def _load(root: Path) -> tuple[dict[str, str], dict[str, list[str]], set[str], set[str]]:
     """Read every item's `verification-method`, parent links, and whether it is normative and justified.
 
     The items come from the three required silos below `root`.

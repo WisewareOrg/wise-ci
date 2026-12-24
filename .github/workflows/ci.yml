@@ -13,51 +13,15 @@ permissions: {}
 
 # A superseded pull-request head cancels its own run. A push or schedule run gets a group of its
 # own, keyed on the sha: in a shared group a newly queued run would replace the pending one even
-# with cancel-in-progress false, and a replaced push run is a push whose commits secret-scan never
-# walks.
+# with cancel-in-progress false, and a replaced push run is a push the entry never ran on.
 concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Every job's `name:` equals its id, and each is a required status-check context under that bare
-  # name, so each is a top-level job and none a reusable-workflow call, which GitHub reports as
-  # `<caller> / <called>`.
-  workflow-audit:
-    name: workflow-audit
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Workflow supply-chain and privilege audit (zizmor, pedantic persona, offline audit set)
-        uses: docker://ghcr.io/zizmorcore/zizmor@sha256:863026d54f91271b10b60b67ad8054cb37120167e162482597db102b3026a284 # 1.29.0
-        with:
-          args: --strict-collection --persona=pedantic .github/workflows
-
-      - name: Workflow schema and expression lint (actionlint)
-        uses: docker://rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 # 1.7.12
-
-  secret-scan:
-    name: secret-scan
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0 # the scan walks a commit range, which a shallow clone does not carry
-      - name: gitleaks
-        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
-
-  # Both sit outside the wise-ci job (docs/TESTING.md § In CI) and are required under their own names.
+  # The job's `name:` equals its id, and it is a required status-check context under that bare name, so
+  # it is a top-level job and no reusable-workflow call, which GitHub reports as `<caller> / <called>`.
+  # It sits outside the wise-ci job (docs/TESTING.md § In CI).
   test-plain:
     name: test-plain
     runs-on: ubuntu-latest
@@ -76,22 +40,3 @@ jobs:
 
       - name: Every test in the tree, no coverage
         run: just test-plain
-
-  test:
-    name: test
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
-        with:
-          version: 2026.12.15
-          add_shims_to_path: false
-          cache: false
-
-      - name: Distribution tests, line and branch coverage at 100%
-        run: just test

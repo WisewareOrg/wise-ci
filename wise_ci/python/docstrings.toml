@@ -1,0 +1,12 @@
+[tool.interrogate]
+fail-under = 100
+ignore-overloaded-functions = true
+
+[tool.pydoclint]
+style = "google"
+arg-type-hints-in-signature = true
+arg-type-hints-in-docstring = false
+check-return-types = false
+skip-checking-short-docstrings = false
+allow-init-docstring = true
+skip-checking-raises = true
