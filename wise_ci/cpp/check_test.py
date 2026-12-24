@@ -1330,7 +1330,7 @@ class TestSeedTree:
         assert named == [], f"the untracked header was named: {named!r}"
 
     def test_the_fpp_part_prints_exactly_the_eleven_lines_of_the_flat_file_in_the_tools_order(self, run: Run) -> None:
-        """Seven names and four layouts, each definition's names before its layout; nothing else, the mock file included.
+        """Seven names and four layouts, each definition's names before its layout; nothing else, mock file included.
 
         Args:
             run: The run.

@@ -1,0 +1,17 @@
+=================================================================
+==2088647==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x7612829e0020 at pc 0x5e2311907256 bp 0x7ffd75e52160 sp 0x7ffd75e52158
+READ of size 4 at 0x7612829e0020 thread T0
+    #0 0x5e2311907255 in main /repo/cppsrc/test/overflow_test.cpp:3
+    #1 0x79f28362b390 in __libc_start_call_main (/nix/store/fnbham638axrrfpkmkhrmkhs50d76cyh-glibc-2.44-79/lib/libc.so.6+0x2b390) (BuildId: df5f109b431d3ff559740b81fa4ce649ae725318)
+    #2 0x79f28362b4a7 in __libc_start_main@@GLIBC_2.34 (/nix/store/fnbham638axrrfpkmkhrmkhs50d76cyh-glibc-2.44-79/lib/libc.so.6+0x2b4a7) (BuildId: df5f109b431d3ff559740b81fa4ce649ae725318)
+    #3 0x5e23119070f4 in _start (/repo/ov+0x10f4)
+
+0x7612829e0020 is located 0 bytes after 16-byte region [0x7612829e0010,0x7612829e0020)
+allocated by thread T0 here:
+    #0 0x79f28471c36b in operator new[](unsigned long) ../../../../libsanitizer/asan/asan_new_delete.cpp:89
+    #1 0x5e23119071ca in main /repo/cppsrc/test/overflow_test.cpp:2
+    #2 0x79f28362b390 in __libc_start_call_main (/nix/store/fnbham638axrrfpkmkhrmkhs50d76cyh-glibc-2.44-79/lib/libc.so.6+0x2b390) (BuildId: df5f109b431d3ff559740b81fa4ce649ae725318)
+    #3 0x79f28362b4a7 in __libc_start_main@@GLIBC_2.34 (/nix/store/fnbham638axrrfpkmkhrmkhs50d76cyh-glibc-2.44-79/lib/libc.so.6+0x2b4a7) (BuildId: df5f109b431d3ff559740b81fa4ce649ae725318)
+    #4 0x5e23119070f4 in _start (/repo/ov+0x10f4)
+
+SUMMARY: AddressSanitizer: heap-buffer-overflow /repo/cppsrc/test/overflow_test.cpp:3 in main

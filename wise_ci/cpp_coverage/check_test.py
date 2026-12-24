@@ -9,6 +9,7 @@ declarations or the tracked set has its own launch. The reach seeds are asserted
 """
 
 import json
+import re
 import shlex
 import subprocess
 import tomllib
@@ -18,14 +19,14 @@ from typing import cast
 
 import pytest
 
-from wise_ci import _testing
+from wise_ci import _junit, _testing
 from wise_ci._runner import Verdict
 from wise_ci._testing import compiler, cpp_project, wiring
 from wise_ci._testing.repo import FixtureRepo, Run, render_toml
 from wise_ci.cpp_coverage import check, fixtures
 
 CHECK = "cpp_coverage"
-PARTS = ("locations", "tests", "skips", "system tier", "reach")
+PARTS = ("locations", "tests", "skips", "sanitizers", "system tier", "reach")
 GROUND = cpp_project.DIRECTORY
 CMAKE = f"{GROUND}/CMakeLists.txt"
 REACH = f"{GROUND}/reach"
@@ -37,6 +38,15 @@ NOT_XML = "this is not a JUnit report\n"
 PASSING_REPORT = '<testsuite name="s"><testcase name="t" classname="c"/></testsuite>\n'
 BARE_CAUSE = "the compiler answered a bare name for readelf, not a path"
 BUILD_AND_TEST = ["sh", "-c", "cmake --build cppsrc/build && cd cppsrc/build && ctest --output-junit junit.xml"]
+EXCLUDING_MONTECARLO = [
+    "sh",
+    "-c",
+    "cmake --build cppsrc/build && cd cppsrc/build && ctest -LE montecarlo --output-junit junit.xml",
+]
+OVERFLOW_TEST = f"{GROUND}/test/overflow_test.cpp"
+SHIFT_TEST = f"{GROUND}/test/shift_test.cpp"
+RUNTIME_ERROR = "runtime error: shift exponent 40 is too large for 32-bit type 'int'"
+FAILED_RUN = "failed: [cpp] test exited "
 
 
 def lines(*rows: str) -> str:
@@ -219,6 +229,78 @@ REACH_FILES = {
     f"{MOCK}/Template.hpp": MOCK_TEMPLATE,
     **cmake(*REACH_CMAKE),
 }
+OVERFLOW_TEXT = lines(
+    "int main() {",
+    "    int* const values = new int[4];",
+    "    const int past = values[4];",
+    "    delete[] values;",
+    "    return past;",
+    "}",
+)
+SHIFT_TEXT = lines("int main() {", "    const int one = 1;", "    volatile int by = 40;", "    return one << by;", "}")
+OVERFLOW_CMAKE = (
+    "add_executable(overflow_test test/overflow_test.cpp)",
+    "add_test(NAME overflow_test COMMAND overflow_test)",
+)
+SHIFT_REGISTRATION = (
+    "add_executable(shift_test test/shift_test.cpp)",
+    "add_test(NAME shift_test COMMAND shift_test)",
+    "set_tests_properties(shift_test PROPERTIES LABELS montecarlo)",
+)
+UNSANITIZED_SOURCE = f"{GROUND}/unsanitized/unsanitized.cpp"
+NO_DEBUG_SOURCE = f"{GROUND}/nodebug/nodebug.cpp"
+NO_DEBUG_OBJECT = f"{cpp_project.BUILD}/nodebug/CMakeFiles/nodebug.dir/nodebug.cpp.o"
+EXECUTED = lines("int executed(int value) {", "    return value + 1;", "}")
+EXECUTES = lines("int executed(int value);", "", "int main() {", "    return executed(0) == 1 ? 0 : 1;", "}")
+
+
+def library(directory: str, flags: str) -> dict[str, str]:
+    """Write a product library built under its own compile flags and a test that executes it.
+
+    Args:
+        directory: The library's directory under the project, also its target's name.
+        flags: The `CMAKE_CXX_FLAGS` the library is compiled with.
+
+    Returns:
+        The files by path, the project's `CMakeLists.txt` among them.
+    """
+    return {
+        f"{GROUND}/{directory}/{directory}.cpp": EXECUTED,
+        f"{GROUND}/{directory}/CMakeLists.txt": (
+            f'set(CMAKE_CXX_FLAGS "{flags}")\nadd_library({directory} {directory}.cpp)\n'
+        ),
+        f"{GROUND}/test/{directory}_test.cpp": EXECUTES,
+        **cmake(
+            f"add_subdirectory({directory})",
+            f"add_executable({directory}_test test/{directory}_test.cpp)",
+            f"target_link_libraries({directory}_test {directory})",
+            f"add_test(NAME {directory}_test COMMAND {directory}_test)",
+        ),
+    }
+
+
+RELATIVE_COMMAND = [
+    "sh",
+    "-c",
+    "cmake --build cppsrc/build && cd cppsrc/build && ctest --output-junit junit.xml"
+    " && g++ -g --coverage -O0 -c ../relative/relative.cpp -o relative.o && g++ --coverage relative.o -o relative_run"
+    " && ./relative_run",
+]
+NO_DEBUG_FLAGS = "--coverage -O0 -fsanitize=address,undefined -fno-sanitize-recover=all"
+TEST_CODE_NO_DEBUG_FILES = {
+    f"{GROUND}/nodebug/nodebug_test.cpp": "int main() {\n    return 0;\n}\n",
+    f"{GROUND}/nodebug/CMakeLists.txt": (
+        f'set(CMAKE_CXX_FLAGS "{NO_DEBUG_FLAGS}")\nadd_executable(nodebug_test nodebug_test.cpp)\n'
+    ),
+    **cmake("add_subdirectory(nodebug)", "add_test(NAME nodebug_test COMMAND nodebug_test)"),
+}
+TEST_CODE_FILES = {
+    f"{GROUND}/plain/plain_test.cpp": "int main() {\n    return 0;\n}\n",
+    f"{GROUND}/plain/CMakeLists.txt": (
+        'set(CMAKE_CXX_FLAGS "-g --coverage -O0")\nadd_executable(plain_test plain_test.cpp)\n'
+    ),
+    **cmake("add_subdirectory(plain)", "add_test(NAME plain_test COMMAND plain_test)"),
+}
 SKIPPER = lines("int main() {", "    return 77;", "}")
 SKIP_CMAKE = (
     "add_executable(skipper test/skipper_test.cpp)",
@@ -242,7 +324,8 @@ cat > "$directory$1" <<REPORT
 <?xml version="1.0" encoding="UTF-8"?>
 <testsuites tests="1" failures="0" disabled="0" errors="0" time="0." timestamp="$stamp" name="AllTests">
   <testsuite name="$3" tests="1" failures="0" disabled="0" skipped="$skipped" errors="0" time="0." timestamp="$stamp">
-    <testcase name="$4" file="$2" line="2" status="run" result="$5" time="0." timestamp="$stamp" classname="$3">$child</testcase>
+    <testcase name="$4" file="$2" line="2" status="run" result="$5" time="0." timestamp="$stamp"
+      classname="$3">$child</testcase>
   </testsuite>
 </testsuites>
 REPORT
@@ -343,7 +426,7 @@ class TestReachTree:
         cpp_project.Compiled(repo).stage(REACH_FILES)
         return repo.launch(CHECK)
 
-    def test_the_run_fails_with_the_five_parts_in_order_and_only_reach_has_findings(self, run: Run) -> None:
+    def test_the_run_fails_with_the_six_parts_in_order_and_only_reach_has_findings(self, run: Run) -> None:
         """Every test passes and none is skipped, so only `reach` prints, and the parts are the design's in order.
 
         Args:
@@ -517,6 +600,71 @@ class TestSkipsTree:
         assert section_lines(run, "skips") == ["skipper::skipper: skipped"], f"skips was:\n{run.output}"
 
 
+class TestValidRun:
+    """One launch over the valid project, whose tests include one that leaks and one that frees by a mismatched size."""
+
+    @pytest.fixture(scope="class")
+    def repo(self, tmp_path_factory: pytest.TempPathFactory) -> FixtureRepo:
+        """Build and commit the valid project.
+
+        Args:
+            tmp_path_factory: The session's temporary directory factory.
+
+        Returns:
+            The repository.
+        """
+        repo = FixtureRepo(tmp_path_factory.mktemp("cpp-coverage-valid") / "repo")
+        fixtures.build_valid(repo)
+        cpp_project.assert_toolchain()
+        repo.commit()
+        return repo
+
+    @pytest.fixture(scope="class")
+    def run(self, repo: FixtureRepo) -> Run:
+        """Launch `cpp_coverage` once over the valid project.
+
+        Args:
+            repo: The repository.
+
+        Returns:
+            The run.
+        """
+        return repo.launch(CHECK)
+
+    def test_the_valid_project_passes_and_every_part_prints_nothing(self, run: Run) -> None:
+        """Every line and branch of product code is reached, nothing is skipped and the system tier ran nothing.
+
+        Args:
+            run: The run.
+        """
+        found = _testing.sections(run.output, CHECK)
+        assert run.verdict == "passed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
+        assert list(found) == list(PARTS), f"parts printed were {list(found)!r}"
+        assert all(not text.strip() for text in found.values()), f"a part printed:\n{run.output}"
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            pytest.param("leak_test", id="a-test-that-leaks-detect-leaks-0"),
+            pytest.param("mismatch_test", id="a-test-that-frees-through-a-mismatched-size-new-delete-type-mismatch-0"),
+        ],
+    )
+    def test_a_test_the_sanitizer_setting_forgives_ran_and_passed_and_sanitizers_passed(
+        self, repo: FixtureRepo, run: Run, name: str
+    ) -> None:
+        """The report holds the test as passed, so the setting changed the outcome, and `sanitizers` printed nothing.
+
+        Args:
+            repo: The repository.
+            run: The run.
+            name: The test the setting forgives.
+        """
+        cases = {case.name: case.outcome for case in _junit.read(repo.root / cpp_project.JUNIT) or ()}
+
+        assert cases.get(name) == "passed", f"{name} was {cases.get(name)!r} in {cases!r}"
+        assert section_lines(run, "sanitizers") == [], f"sanitizers was:\n{run.output}"
+
+
 class TestOwnLaunches:
     """Rows that change the command, the environment, the declarations or the tracked set: each its own launch."""
 
@@ -557,15 +705,6 @@ class TestOwnLaunches:
         self.compiled.stage(files or {}, untracked)
         return self.repo.launch(CHECK, **(env or {}))
 
-    def test_the_valid_project_passes_and_every_part_prints_nothing(self) -> None:
-        """Every line and branch of product code is reached, nothing is skipped and the system tier ran nothing."""
-        run = self.launch()
-
-        found = _testing.sections(run.output, CHECK)
-        assert run.verdict == "passed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
-        assert list(found) == list(PARTS), f"parts printed were {list(found)!r}"
-        assert all(not text.strip() for text in found.values()), f"a part printed:\n{run.output}"
-
     def test_the_command_elements_reach_the_program_literally_and_not_through_a_shell(self) -> None:
         """`a;b`, `$(x)` and `*` arrive as three arguments, as written; a shell would split, expand or glob them."""
         run = self.launch({ARGUMENTS: ARGUMENTS_TEXT}, command=["sh", ARGUMENTS, "a;b", "$(x)", "*"])
@@ -598,7 +737,7 @@ class TestOwnLaunches:
     def test_a_command_that_does_not_succeed_fails_tests_with_the_status_the_signal_or_the_error_and_reads_nothing_else(
         self, command: list[str], expected: str, output: str
     ) -> None:
-        """`tests` prints the one line, the verdict is failed, and `skips`, `system tier` and `reach` print the not-read line.
+        """`tests` prints the one line, the verdict is failed, and the parts after it print the not-read line.
 
         Args:
             command: The `[cpp] test` command.
@@ -666,7 +805,7 @@ class TestOwnLaunches:
     def test_a_missing_test_or_junit_key_is_not_judged_naming_it_and_stops_the_check(
         self, keys: tuple[str, ...]
     ) -> None:
-        """`tests` prints `not judged: wise-ci.toml has no [cpp] <key>` for each, `test` first, and no later part prints.
+        """`tests` prints `not judged: wise-ci.toml has no [cpp] <key>` for each, `test` first, and no part after.
 
         Args:
             keys: The keys removed from `[cpp]`.
@@ -687,7 +826,7 @@ class TestOwnLaunches:
         assert list(found) == ["locations", "tests"], f"parts printed were {list(found)!r}"
 
     def test_no_compile_commands_key_is_not_judged_under_reach_with_cpps_line(self) -> None:
-        """Without `[cpp] compile-commands`, `reach` prints the line `cpp` prints for it, and the other parts still run."""
+        """Without `[cpp] compile-commands`, `reach` prints the line `cpp` prints for it; the other parts run."""
         self.compiled.stage({})
         tables = tomllib.loads((self.repo.root / "wise-ci.toml").read_text(encoding="utf-8"))
         del tables["cpp"]["compile-commands"]
@@ -701,7 +840,7 @@ class TestOwnLaunches:
         )
 
     def test_a_listed_database_that_does_not_exist_is_not_judged_naming_it_and_the_cause(self) -> None:
-        """The second database is absent: `reach` prints `not judged: <database>: <cause>`, the cause the missing file."""
+        """The second database is absent: `reach` prints `not judged: <database>: <cause>`, the missing file."""
         absent = f"{cpp_project.BUILD}/absent/compile_commands.json"
         self.repo.declare_key("cpp", "compile-commands", [cpp_project.DATABASE, absent])
         self.compiled.stage({})
@@ -758,7 +897,7 @@ class TestOwnLaunches:
         assert section_lines(run, "skips") == [], f"skips was:\n{run.output}"
 
     def test_a_gcda_an_earlier_run_left_does_not_make_a_line_its_deleted_test_reached_read_as_reached(self) -> None:
-        """The earlier run's counts are merged into a `.gcda` unless the check deletes it, so the line stays unreached."""
+        """The earlier run's counts merge into a `.gcda` unless the check deletes it, so the line stays unreached."""
         files = {
             f"{STALE}/stale.cpp": STALE_SOURCE,
             f"{STALE}/stale_idle_test.cpp": STALE_IDLE,
@@ -833,7 +972,7 @@ class TestOwnLaunches:
         assert expected in section_lines(run, "reach"), f"reach was:\n{run.output}"
 
     def test_a_function_only_one_of_two_databases_uses_passes_because_cppchecks_verdict_is_the_and(self) -> None:
-        """The second database lacks the unit that calls `secondOnly`, so cppcheck reports it there and not in the first."""
+        """The second database lacks the unit that calls `secondOnly`, so cppcheck reports it only there."""
         files = {
             f"{GROUND}/second/second.cpp": SECOND_CONFIGURATION,
             f"{GROUND}/second/user.cpp": SECOND_USER,
@@ -854,7 +993,7 @@ class TestOwnLaunches:
         assert run.verdict == "passed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
 
     def test_a_product_code_location_makes_a_file_under_it_product_code(self) -> None:
-        """`[tests] product-code = ["cppsrc/fsw/mock"]`: the mock source's unreached lines and its header fail `reach`."""
+        """`[tests] product-code = ["cppsrc/fsw/mock"]`: the mock source's unreached lines and header fail `reach`."""
         self.repo.declare_key("tests", "product-code", [f"{GROUND}/fsw/mock"])
         files = {
             f"{MOCK}/Actuator.cpp": MOCK_SOURCE,
@@ -872,9 +1011,169 @@ class TestOwnLaunches:
         printed = section_lines(run, "reach")
         assert [line for line in expected if line not in printed] == [], f"reach was:\n{run.output}"
 
+    def test_a_test_reading_past_a_new_array_fails_tests_and_sanitizers_naming_the_line_and_the_build_is_not_read(
+        self,
+    ) -> None:
+        """AddressSanitizer's log gives the line whole; the failed run leaves the build read unread."""
+        run = self.launch({OVERFLOW_TEST: OVERFLOW_TEXT, **cmake(*OVERFLOW_CMAKE)})
+
+        line = at(OVERFLOW_TEXT, "values[4]")
+        assert run.verdict == "failed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
+        assert any(text.startswith(FAILED_RUN) for text in section_lines(run, "tests")), f"tests was:\n{run.output}"
+        assert section_lines(run, "sanitizers") == [
+            f"{OVERFLOW_TEST}:{line}: AddressSanitizer: heap-buffer-overflow",
+            NOT_READ,
+        ], f"sanitizers was:\n{run.output}"
+
+    def test_a_test_shifting_an_int_by_forty_fails_tests_with_ubsans_line_above_and_leaves_the_build_unread(
+        self,
+    ) -> None:
+        """UBSan writes no log: its `runtime error:` line is the command's output, printed before the failed line."""
+        run = self.launch({SHIFT_TEST: SHIFT_TEXT, **cmake(*SHIFT_REGISTRATION)})
+
+        printed = section_lines(run, "tests")
+        reported = [number for number, text in enumerate(printed) if RUNTIME_ERROR in text]
+        failed = [number for number, text in enumerate(printed) if text.startswith(FAILED_RUN)]
+        assert run.verdict == "failed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
+        assert reported and failed and reported[0] < failed[0], f"tests was:\n{run.output}"
+        assert section_lines(run, "sanitizers") == [NOT_READ], f"sanitizers was:\n{run.output}"
+
+    def test_a_command_that_leaves_out_the_montecarlo_label_runs_none_of_it_and_nothing_reports(self) -> None:
+        """The same seed under `ctest -LE montecarlo` passes `tests` and `sanitizers`: they judge the command's run."""
+        run = self.launch({SHIFT_TEST: SHIFT_TEXT, **cmake(*SHIFT_REGISTRATION)}, command=EXCLUDING_MONTECARLO)
+
+        assert run.verdict == "passed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
+        assert "runtime error:" not in run.output, f"a report was printed:\n{run.output}"
+        assert section_lines(run, "tests") == [], f"tests was:\n{run.output}"
+        assert section_lines(run, "sanitizers") == [], f"sanitizers was:\n{run.output}"
+
+    @pytest.mark.parametrize(
+        ("files", "command", "expected"),
+        [
+            pytest.param(
+                library("unsanitized", "-g --coverage -O0"),
+                None,
+                [f"{UNSANITIZED_SOURCE}: built without the sanitizers"],
+                id="a-product-object-cmake-compiled-from-an-absolute-source",
+            ),
+            pytest.param(
+                {
+                    f"{GROUND}/relative/relative.cpp": "int main() {\n    return 0;\n}\n",
+                },
+                RELATIVE_COMMAND,
+                [f"{GROUND}/relative/relative.cpp: built without the sanitizers"],
+                id="a-product-object-compiled-from-a-relative-path-in-its-build-directory",
+            ),
+            pytest.param(
+                TEST_CODE_FILES,
+                None,
+                [],
+                id="an-executed-test-code-object-without-fsanitize-is-named-by-no-line",
+            ),
+        ],
+    )
+    def test_an_executed_object_built_without_fsanitize_is_named_only_where_it_is_product_code(
+        self, files: dict[str, str], command: list[str] | None, expected: list[str]
+    ) -> None:
+        """`<source>: built without the sanitizers`, the source repository-relative, whole and alone.
+
+        Args:
+            files: The tracked files to add to the valid project.
+            command: The `[cpp] test` command, or None for the valid project's own.
+            expected: The lines `sanitizers` prints.
+        """
+        run = self.launch(files, command=command)
+
+        assert section_lines(run, "sanitizers") == expected, f"sanitizers was:\n{run.output}"
+        assert run.verdict == ("failed" if expected else "passed"), (
+            f"verdict was {run.verdict!r}; output:\n{run.output}"
+        )
+
+    @pytest.mark.parametrize(
+        ("files", "object_file"),
+        [
+            pytest.param(library("nodebug", NO_DEBUG_FLAGS), NO_DEBUG_OBJECT, id="a-product-object"),
+            pytest.param(
+                TEST_CODE_NO_DEBUG_FILES,
+                f"{cpp_project.BUILD}/nodebug/CMakeFiles/nodebug_test.dir/nodebug_test.cpp.o",
+                id="a-test-code-object",
+            ),
+        ],
+    )
+    def test_an_executed_object_built_without_g_is_named_by_its_object_whatever_its_source(
+        self, files: dict[str, str], object_file: str
+    ) -> None:
+        """No DWARF, so no source and no way to tell test code: the object's repository-relative path leads the line.
+
+        Args:
+            files: The tracked files to add to the valid project.
+            object_file: The object, repository-relative.
+        """
+        run = self.launch(files)
+
+        assert section_lines(run, "sanitizers") == [f"{object_file}: built without -g, so its flags cannot be read"], (
+            f"sanitizers was:\n{run.output}"
+        )
+        assert run.verdict == "failed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
+
+    def test_a_gcda_whose_object_is_gone_is_not_judged_naming_the_object(self) -> None:
+        """The command removes `clean.cpp.o` after the tests ran: the line names it whole; the verdict is not judged."""
+        object_file = f"{cpp_project.BUILD}/CMakeFiles/cppsrc.dir/src/clean.cpp.o"
+        command = [
+            "sh",
+            "-c",
+            "cmake --build cppsrc/build && cd cppsrc/build && ctest --output-junit junit.xml"
+            f" && rm {object_file[len(GROUND) + 1 :]}",
+        ]
+
+        run = self.launch(command=command)
+
+        assert section_lines(run, "sanitizers") == [f"not judged: {object_file}: no object beside its .gcda"], (
+            f"sanitizers was:\n{run.output}"
+        )
+        assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
+
+    def test_the_test_command_runs_with_the_sanitizer_runtimes_preloaded_and_the_two_option_variables(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The child of `[cpp] test` holds `LD_PRELOAD` of the compiler's two runtimes, then both option variables.
+
+        Args:
+            monkeypatch: The case's patcher.
+        """
+        self.compiled.stage({})
+        first = shlex.split(str(_entries(self.repo.root / cpp_project.DATABASE)[0]["command"]))[0]
+        runtimes = [
+            Path(
+                subprocess.run(
+                    [first, f"-print-file-name={name}"], capture_output=True, text=True, check=True
+                ).stdout.strip()
+            ).resolve()
+            for name in ("libasan.so", "libubsan.so")
+        ]
+        monkeypatch.chdir(self.repo.root)
+        _testing.set_environ(monkeypatch, self.repo.env)
+        children = _testing.record_children(monkeypatch, run=True)
+
+        check.main()
+
+        environments = [child.env for child in children if child.args == cpp_project.TEST]
+        assert len(environments) == 1, f"the test command was started {len(environments)} times"
+        environment = environments[0]
+        assert [Path(word) for word in re.split(r"[ :]+", environment.get("LD_PRELOAD", ""))] == runtimes, (
+            f"LD_PRELOAD was {environment.get('LD_PRELOAD')!r}"
+        )
+        assert re.fullmatch(
+            r"detect_leaks=0:new_delete_type_mismatch=0:log_path=/.+/asan", environment.get("ASAN_OPTIONS", "")
+        ), f"ASAN_OPTIONS was {environment.get('ASAN_OPTIONS')!r}"
+        assert environment.get("UBSAN_OPTIONS") == "print_stacktrace=1", (
+            f"UBSAN_OPTIONS was {environment.get('UBSAN_OPTIONS')!r}"
+        )
+
+    @pytest.mark.parametrize("part", ["reach", "sanitizers"])
     @pytest.mark.parametrize("second_only", [False, True], ids=["every-entry", "the-second-distinct-compiler-only"])
-    def test_a_compiler_answering_a_bare_name_for_readelf_makes_reach_not_judged_naming_the_cause(
-        self, second_only: bool
+    def test_a_compiler_answering_a_bare_name_for_readelf_makes_reach_and_sanitizers_not_judged_naming_the_cause(
+        self, second_only: bool, part: str
     ) -> None:
         """A mock compiler's `-print-prog-name=readelf` prints `readelf`: `reach` prints B-D60's line, for any compiler.
 
@@ -884,6 +1183,7 @@ class TestOwnLaunches:
 
         Args:
             second_only: Whether only the entries of the database's second distinct compiler name the mock.
+            part: The part that reads the toolchain, `reach` or `sanitizers`.
         """
         mock = compiler.install(self.tmp_path, readelf="readelf", machine="x86_64-conda-linux-gnu", version="15.2.0")
         self.repo.declare_key("cpp", "test", BUILD_AND_TEST)
@@ -901,7 +1201,7 @@ class TestOwnLaunches:
 
         expected = f"not judged: {mock}: readelf: {BARE_CAUSE}"
         assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
-        assert expected in section_lines(run, "reach"), f"reach was:\n{run.output}"
+        assert expected in section_lines(run, part), f"{part} was:\n{run.output}"
 
 
 class TestPostfix:

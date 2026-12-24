@@ -46,6 +46,31 @@ FPRIME_HEADER = f"{DIRECTORY}/fprime/Fw/FwTypes.hpp"
 FLIGHT_HEADER = f"{DIRECTORY}/fprime/Svc/Flight/Flight.hpp"
 FLIGHT_FILES = frozenset({FLIGHT_UNIT, FLIGHT_HEADER, FPRIME_HEADER})
 ENTRY_OBJECT = "seed.o"
+SANITIZED = "-g --coverage -O0 -fsanitize=address,undefined -fno-sanitize-recover=all"
+
+LEAK_TEST = """namespace {
+
+void leak() {
+    int* const lost = new int[4];
+    lost[0] = 1;
+}
+
+}  // namespace
+
+int main() {
+    leak();
+    return 0;
+}
+"""
+MISMATCH_TEST = """#include <cstddef>
+#include <new>
+
+int main() {
+    void* const memory = ::operator new(sizeof(long));
+    ::operator delete(memory, sizeof(char));
+    return 0;
+}
+"""
 
 FILES = {
     f"{DIRECTORY}/.gitignore": "build/\n",
@@ -70,6 +95,10 @@ add_executable(system_test system/system_test.cpp)
 add_executable(foo_test test/foo_test.cpp)
 target_link_libraries(foo_test cppsrc)
 add_test(NAME foo_test COMMAND foo_test)
+add_executable(leak_test test/leak_test.cpp)
+add_test(NAME leak_test COMMAND leak_test)
+add_executable(mismatch_test test/mismatch_test.cpp)
+add_test(NAME mismatch_test COMMAND mismatch_test)
 """,
     f"{DIRECTORY}/CMakePresets.json": json.dumps(
         {
@@ -81,8 +110,8 @@ add_test(NAME foo_test COMMAND foo_test)
                     "cacheVariables": {
                         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
                         "CMAKE_BUILD_TYPE": "Debug",
-                        "CMAKE_C_FLAGS": "--coverage -O0",
-                        "CMAKE_CXX_FLAGS": "--coverage -O0",
+                        "CMAKE_C_FLAGS": SANITIZED,
+                        "CMAKE_CXX_FLAGS": SANITIZED,
                     },
                 }
             ],
@@ -91,7 +120,7 @@ add_test(NAME foo_test COMMAND foo_test)
                 {
                     "name": "default",
                     "configurePreset": "default",
-                    "output": {"outputJUnitFile": "${sourceDir}/build/junit.xml"},
+                    "output": {"outputJUnitFile": "${sourceDir}/build/junit.xml", "outputOnFailure": True},
                 }
             ],
             "workflowPresets": [
@@ -299,6 +328,8 @@ int main() {
     return cppsrc::echo(0);
 }
 """,
+    f"{DIRECTORY}/test/leak_test.cpp": LEAK_TEST,
+    f"{DIRECTORY}/test/mismatch_test.cpp": MISMATCH_TEST,
     f"{SYSTEM_TESTS}/system_test.cpp": """int main() {
     return 0;
 }

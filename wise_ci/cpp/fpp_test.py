@@ -14,7 +14,7 @@ class TestDefinitions:
     """`definitions(text)`: one `Definition` per `locate <kind> <qualified name> at "<path>"` line."""
 
     def test_locate_lines_out_of_name_order_give_their_definitions_in_the_order_given(self) -> None:
-        """Each qualified name is split at its dots and the quoted path is a POSIX path; no line is sorted or dropped."""
+        """Each qualified name is split at its dots, the quoted path is a POSIX path; no line is sorted or dropped."""
         found = fpp.definitions(f'{LOCATE}\nlocate port Gnc.Alpha at "Gnc/Ports/Alpha/Alpha.fpp"')
 
         assert found == (
@@ -75,7 +75,7 @@ def define(kind: str, name: str, path: str) -> fpp.Definition:
 
 
 class TestFailures:
-    """`failures(definitions)`: the lines the F´ style guide's Pascal case and module layout fail, whole and in order."""
+    """`failures(definitions)`: the lines the F´ style guide's Pascal case and module layout fail, in order."""
 
     @pytest.mark.parametrize(
         ("found", "expected"),
