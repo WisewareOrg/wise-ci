@@ -1,5 +1,6 @@
 """Specifies `python`'s toolchain rule (LANG-3): one exact interpreter pin in a root `.python-version`, no other."""
 
+from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
@@ -30,7 +31,7 @@ class TestToolchain:
         self.repo.commit()
         monkeypatch.setattr(_toolchain, "backend", lambda key: BACKENDS.get(key, key))
 
-    def problems(self, files: dict[str, str | bytes | None]) -> list[str]:
+    def problems(self, files: Mapping[str, str | bytes | None]) -> list[str]:
         """Seed the files and read the problems, ordered so a row need not depend on the order.
 
         Args:
@@ -116,5 +117,38 @@ class TestToolchain:
             expected: The problem lines.
         """
         found = self.problems({"mise.toml": tools})
+
+        assert found == expected, f"problems were {found}, expected {expected}"
+
+    @pytest.mark.parametrize(
+        ("first_line", "expected"),
+        [
+            pytest.param(
+                "#!/usr/bin/python3",
+                ["bin/tool: first line is not #!/usr/bin/env followed by a space: #!/usr/bin/python3"],
+                id="row-1-a-path-to-the-interpreter",
+            ),
+            pytest.param(
+                "#!python3",
+                ["bin/tool: first line is not #!/usr/bin/env followed by a space: #!python3"],
+                id="row-2-the-bare-interpreter",
+            ),
+            pytest.param(
+                "#!/usr/bin/env\tpython3",
+                ["bin/tool: first line is not #!/usr/bin/env followed by a space: #!/usr/bin/env\tpython3"],
+                id="row-3-env-and-a-tab",
+            ),
+            pytest.param("#!/usr/bin/env python3", [], id="row-4-env-python3"),
+            pytest.param("#!/usr/bin/env -S uv run --script", [], id="row-5-env-uv-script"),
+        ],
+    )
+    def test_a_python_script_starts_with_env_and_one_space(self, first_line: str, expected: list[str]) -> None:
+        """A tracked Python script whose first line is not `#!/usr/bin/env ` fails, naming the file and the line.
+
+        Args:
+            first_line: The script's first line.
+            expected: The problem lines.
+        """
+        found = self.problems({"bin/tool": f"{first_line}\n"})
 
         assert found == expected, f"problems were {found}, expected {expected}"

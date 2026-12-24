@@ -1,11 +1,14 @@
 """The one valid Python project every Python check's valid repository starts from; never shipped.
 
 It is dependency-free, so a lock over it needs no package. `build` writes the project; `pyproject` is the one
-renderer of its `pyproject.toml`, which a case turns one knob of to write a violation. The ruff tables read the
-floor's constants, never a retyped copy.
+renderer of its `pyproject.toml`. Its ruff tables are the shipped `ruff-floor.toml`, never a retyped copy.
 """
 
+from pathlib import Path
+
 from wise_ci._testing.repo import FixtureRepo
+
+FLOOR_FILE = Path(__file__).resolve().parents[1] / "python" / "ruff-floor.toml"
 
 PYPROJECT = "pyproject.toml"
 GITIGNORE = ".gitignore"
@@ -30,65 +33,29 @@ def add(a: int, b: int) -> int:
 '''
 
 
-def _array(values: list[str]) -> str:
-    """Render strings as a TOML array.
-
-    Args:
-        values: The strings.
+def floor_text() -> str:
+    """Read the floor's `[tool.ruff]` tables as the shipped file holds them.
 
     Returns:
-        The TOML array text.
+        The text of `wise_ci/python/ruff-floor.toml`.
     """
-    return "[" + ", ".join(f'"{v}"' for v in values) + "]"
+    return FLOOR_FILE.read_text(encoding="utf-8")
 
 
-def pyproject(
-    *,
-    requires: str | None = ">=3.12",
-    line_length: int | None = None,
-    select: list[str] | None = None,
-    convention: str | None = None,
-    src: str = '["src"]',
-    ruff_extra: str = "",
-    lint_extra: str = "",
-    pydocstyle_extra: str = "",
-    ruff: bool = True,
-    tail: str = "",
-) -> str:
-    """Render `pyproject.toml`, floor-conformant by default; each argument turns one thing.
+def pyproject(*, requires: str | None = ">=3.12", tail: str = "") -> str:
+    """Render `pyproject.toml`, floor-conformant by default.
 
     Args:
         requires: The `requires-python` value, or None to omit the key.
-        line_length: The ruff `line-length`, or None for the floor's.
-        select: The ruff `lint.select` rules, or None for the floor's.
-        convention: The pydocstyle convention, or None for the floor's.
-        src: The ruff `src` value as TOML text.
-        ruff_extra: Extra lines in `[tool.ruff]`.
-        lint_extra: Extra lines in `[tool.ruff.lint]`.
-        pydocstyle_extra: Extra lines in `[tool.ruff.lint.pydocstyle]`.
-        ruff: False to omit the whole `[tool.ruff]` family.
         tail: Text appended after the ruff tables.
 
     Returns:
         The `pyproject.toml` text.
     """
-    from wise_ci.python_floor import check as floor
-
     project = '[project]\nname = "fixture"\nversion = "0"\n'
     if requires is not None:
         project += f'requires-python = "{requires}"\n'
-    if not ruff:
-        return f"{project}\n{tail}"
-    line_length = floor.LINE_LENGTH if line_length is None else line_length
-    select = floor.SELECT if select is None else select
-    convention = floor.CONVENTION if convention is None else convention
-    return (
-        f"{project}\n"
-        f"[tool.ruff]\nline-length = {line_length}\nsrc = {src}\n{ruff_extra}\n"
-        f"[tool.ruff.lint]\nselect = {_array(select)}\n{lint_extra}\n"
-        f'[tool.ruff.lint.pydocstyle]\nconvention = "{convention}"\n{pydocstyle_extra}\n'
-        f"{tail}"
-    )
+    return f"{project}\n{floor_text()}\n{tail}"
 
 
 def build(repo: FixtureRepo) -> None:
