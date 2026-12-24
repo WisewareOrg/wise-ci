@@ -19,6 +19,7 @@ from wise_ci.python import floor, toolchain
 from wise_ci.python.file_set import SUFFIXES, file_set
 
 NAME = __name__.split(".")[1]
+RECORD_FORMS = (_records.Form.NOQA, _records.Form.TY_IGNORE)
 CODEQL = {"language": "python", "build-mode": "none"}
 VENV = Path(".venv")
 FLOOR_CONFIG = "pyproject.toml"
@@ -71,7 +72,7 @@ def _records_problems(texts: Mapping[str, str]) -> tuple[str, ...]:
     """
     found: list[tuple[str, int, int, str]] = []
     for path, text in texts.items():
-        for place, form in enumerate(_records.Form):
+        for place, form in enumerate(RECORD_FORMS):
             found.extend(
                 (path, line, place, _records.no_reason(path, line, form.value))
                 for line in _records.unexplained(text, form)
