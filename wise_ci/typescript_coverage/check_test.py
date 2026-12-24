@@ -10,6 +10,7 @@ and a tests tree.
 
 import json
 import re
+import shutil
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -806,6 +807,47 @@ class TestStatusTable:
         printed = capfd.readouterr().out.splitlines()
         assert verdict == Verdict.NOT_JUDGED, f"verdict was {verdict!r}; output:\n{printed}"
         assert f"not judged: {SRC}: vitest wrote no JSON report" in printed, f"standard output was {printed}"
+
+    def test_no_node_on_the_path_after_the_install_makes_tests_not_judged_naming_it(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+    ) -> None:
+        """Only the lookup of `node` answers none, after the install ran: `tests` holds the one line, whole.
+
+        Args:
+            tmp_path: The case's temporary directory.
+            monkeypatch: The case's patcher.
+            capfd: Captures what the check prints, at the descriptor, since npm streams its output.
+        """
+        repo = FixtureRepo(tmp_path / "repo")
+        fixtures.build_valid(repo)
+        typescript_project.assert_toolchain()
+        repo.commit()
+        monkeypatch.chdir(repo.root)
+        _testing.set_environ(monkeypatch, repo.env)
+        real = cast("Callable[..., str | None]", shutil.which)
+
+        def lookup(name: str, *args: object, **kwargs: object) -> str | None:
+            """Answer none for `node` and pass every other lookup through.
+
+            Args:
+                name: The program.
+                *args: The lookup's other arguments.
+                **kwargs: The lookup's keyword arguments.
+
+            Returns:
+                The program's path, none for `node`.
+            """
+            return None if name == "node" else real(name, *args, **kwargs)
+
+        monkeypatch.setattr(shutil, "which", lookup)
+
+        verdict = check.main()
+
+        found = _testing.sections(capfd.readouterr().out, CHECK)
+        assert verdict == Verdict.NOT_JUDGED, f"verdict was {verdict!r}; sections were {found!r}"
+        assert found["tests"].strip("\n").splitlines() == ["not judged: node is not on PATH"], (
+            f"tests' section was {found.get('tests')!r}"
+        )
 
 
 class TestWiring(wiring.ConfigWiring, wiring.NothingToJudge, wiring.AbsentLocation, wiring.CoverageKeys):

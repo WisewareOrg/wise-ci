@@ -419,16 +419,24 @@ class TestAudit:
         assert run.verdict == "passed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
 
 
-class TestWiring(wiring.ConfigWiring, wiring.MiseWiring, wiring.AuditRecordWiring, wiring.IncompleteAuditWiring):
+class TestWiring(
+    wiring.ConfigWiring,
+    wiring.NothingToJudge,
+    wiring.MiseWiring,
+    wiring.AuditRecordWiring,
+    wiring.IncompleteAuditWiring,
+):
     """The shapes every audit check carries, instantiated for `typescript_audit`.
 
     Attributes:
         CHECK: The check's name.
+        NOTHING_LINE: The line printed with nothing to judge; the check prints none.
         ECOSYSTEM: The ecosystem as `wise-ci.toml` spells it.
         build_valid: The check's builder of its valid repository.
     """
 
     CHECK = CHECK
+    NOTHING_LINE = None
     ECOSYSTEM = "npm"
     build_valid = staticmethod(fixtures.build_valid)
 
