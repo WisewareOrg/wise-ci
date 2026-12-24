@@ -29,10 +29,16 @@ _SANITIZE = "-fsanitize=address,undefined"
 _WARNINGS = (
     "-Wall -Wextra -Wpedantic -Wconversion -Wfloat-equal -Wduplicated-cond -Wduplicated-branches -Wlogical-op -Wvla"
 )
+# The words that name test code: a separator-delimited word in any case, and a camel-case word.
+_WORD = "(^|[/._-])(mocks?|tests?|testing|fixtures?)([/._-]|$)"
+_CAMEL = "(^|[/._-])(Mocks?|Tests?|Testing|Fixtures?)[A-Z]|[a-z](Mocks?|Tests?|Testing|Fixtures?)([/._A-Z-]|$)"
 # The repository's measured run builds with these flags through the environment and runs under the sanitizer
-# runtimes; gcovr then reads the counts it left, failing under 100 on lines and branches.
+# runtimes; gcovr then reads the counts it left over the tracked files that are not test code, failing under 100 on
+# lines and branches. The tracked files come before the `--`, the test command after it.
 _MEASURED = (
-    'filters=(); while [ "$1" != -- ]; do filters+=(--filter "^${1//./\\\\.}\\$"); shift; done; shift\n'
+    'files=(); while [ "$1" != -- ]; do files+=("$1"); shift; done; shift\n'
+    f"mapfile -t product < <(printf '%s\\n' \"${{files[@]}}\" | grep -vEi '{_WORD}' | grep -vE '{_CAMEL}')\n"
+    'filters=(); for file in "${product[@]}"; do filters+=(--filter "^${file//./\\\\.}\\$"); done\n'
     f'flags="-g --coverage {_SANITIZE} -fno-sanitize-recover=all {_WARNINGS} -Werror"\n'
     f'export CFLAGS="$flags" CXXFLAGS="$flags" LDFLAGS="--coverage {_SANITIZE}"\n'
     "export ASAN_OPTIONS=detect_leaks=0:new_delete_type_mismatch=0 UBSAN_OPTIONS=print_stacktrace=1\n"

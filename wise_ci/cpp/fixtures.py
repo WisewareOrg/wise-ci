@@ -27,7 +27,7 @@ def build_valid(repo: FixtureRepo) -> None:
         "EXIT_FAILURE;\n}\n",
     )
     repo.write("compile_commands.json", _DATABASE)
-    repo.write(".gitignore", "valid_test\n*.gc*\n")
+    repo.write(".git/info/exclude", "valid_test\n*.gc*\n", tracked=False)
     repo.write(
         "wise-ci.toml",
         '[cpp]\ntest = ["bash", "-c", "g++ $CXXFLAGS $LDFLAGS -o valid_test valid.cpp valid_test.cpp && ./valid_test"]\n'
