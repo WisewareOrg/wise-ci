@@ -1,7 +1,7 @@
 # cpp
 
 Runs the org C and C++ standard over every tracked file with a suffix GCC's manual gives for C or C++: `clang-format
---dry-run --Werror` with [`clang-format.yml`](clang-format.yml), `osv-scanner scan source` over the repository
+--dry-run --Werror` with [`clang-format.yml`](clang-format.yml), `osv-scanner scan source --allow-no-lockfiles` over the repository
 (vendored directories and git clones included), then a `git grep` that fails on a `#pragma` or `_Pragma` and on a
 `git grep` error. Each tool's exit status is the verdict. The tools are pinned in
 [`../_tools/mise.toml`](../_tools/mise.toml). A repository tracking no such file has nothing to judge.

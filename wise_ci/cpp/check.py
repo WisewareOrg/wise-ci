@@ -18,6 +18,7 @@ _OSV = (
     "scan",
     "source",
     "-r",
+    "--allow-no-lockfiles",
     "--no-ignore",
     "--include-git-root",
     "--x-no-default-plugins",
