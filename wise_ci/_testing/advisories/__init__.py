@@ -6,11 +6,13 @@ project and reads the advisory's ID and aliases from the snapshot, so a row neve
 """
 
 import json
+import shutil
+import subprocess
 from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
 
-from wise_ci._testing import go_project, go_proxy
+from wise_ci._testing import go_project, go_proxy, osv
 from wise_ci._testing.repo import FixtureRepo
 
 SNAPSHOT = Path(__file__).resolve().parent
@@ -124,3 +126,35 @@ def npm_lock(repo: FixtureRepo, directory: str) -> Vulnerability:
     answer = SNAPSHOT / "registry.npmjs.org" / "-" / "npm" / "v1" / "security" / "advisories" / "bulk"
     first = json.loads(answer.read_text(encoding="utf-8"))[NPM_PACKAGE][0]
     return Vulnerability(NPM_PACKAGE, NPM_VERSION, first["url"].rsplit("/", 1)[1], frozenset())
+
+
+def zlib_at(repo: FixtureRepo, directory: str, *, git: bool) -> tuple[Vulnerability, ...]:
+    """Write zlib v1.2.11, the commit the snapshot holds six advisories for, into a directory.
+
+    The tree is a clone of the tracked bundle at the tag. With `git` it keeps its `.git`, so its commit is a nested
+    clone's and is left untracked, for the caller to ignore. Without, it is the same files with no `.git`, tracked.
+
+    Args:
+        repo: The repository to write into.
+        directory: The directory under the repository's root.
+        git: Whether the directory keeps its `.git`.
+
+    Returns:
+        The advisories zlib's commit carries, read from the snapshot, each naming the directory as its package.
+    """
+    target = repo.root / directory
+    target.parent.mkdir(parents=True, exist_ok=True)
+    for argv in (
+        ["git", "clone", "--quiet", str(osv.BUNDLE), str(target)],
+        ["git", "-C", str(target), "checkout", "--quiet", osv.TAG],
+    ):
+        subprocess.run(argv, env=repo.env, capture_output=True, text=True, check=True)
+    if not git:
+        shutil.rmtree(target / ".git")
+        repo.track(directory)
+    answer = SNAPSHOT / "api.osv.dev" / "v1" / "querybatch" / "commit" / f"{osv.COMMIT}.json"
+    found = []
+    for entry in json.loads(answer.read_text(encoding="utf-8"))["vulns"]:
+        record = json.loads((SNAPSHOT / "api.osv.dev" / "v1" / "vulns" / entry["id"]).read_text(encoding="utf-8"))
+        found.append(Vulnerability(directory, osv.TAG, record["id"], frozenset(record.get("aliases", ()))))
+    return tuple(found)
