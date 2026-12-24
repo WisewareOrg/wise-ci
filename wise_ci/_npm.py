@@ -25,6 +25,24 @@ def _wheel() -> Path:
     return Path(str(importlib.resources.files("nodejs_wheel")))
 
 
+def node() -> Path:
+    """Locate the wheel's Node.
+
+    Returns:
+        The path of the `node` executable every shipped Node tool runs under.
+    """
+    return _wheel() / "bin" / "node"
+
+
+def npm_command() -> list[str]:
+    """Build the command that runs the wheel's npm under the wheel's Node.
+
+    Returns:
+        The Node executable and npm's entry file.
+    """
+    return [str(node()), str(_wheel() / "lib" / "node_modules" / "npm" / "bin" / "npm-cli.js")]
+
+
 def child_env() -> dict[str, str]:
     """Build the one environment `npm` and every Node tool run under.
 
@@ -65,10 +83,8 @@ def install(package_dir: Path) -> Path:
     try:
         for name in _PACKAGE_FILES:
             shutil.copy(package_dir / name, staged / name)
-        wheel = _wheel()
         result = subprocess.run(
-            [str(wheel / "bin" / "node"), str(wheel / "lib" / "node_modules" / "npm" / "bin" / "npm-cli.js")]
-            + ["ci", "--ignore-scripts"],
+            [*npm_command(), "ci", "--ignore-scripts"],
             cwd=staged,
             stdout=sys.stderr,
             env=child_env(),
