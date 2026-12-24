@@ -1,6 +1,6 @@
 """Specifies `python_floor`, the org Python floor, and its output interface.
 
-The README and ADR 0002 rev 2 state them: the exact allowlist for `[tool.ruff]`, the three absent tables, the
+The README states them: the exact allowlist for `[tool.ruff]`, the three absent tables, the
 `requires-python` lower bound, the root pyproject.toml a repository tracking `.py` must have, no tracked side
 configuration (`ruff.toml`, `.ruff.toml`, `ty.toml`, a non-root `[tool.ruff]` or `[tool.ty]`), one standard error
 line per violation in a fixed order and form, the pass line, and nothing to judge when no `.py` is tracked.
@@ -20,8 +20,7 @@ from wise_ci.python_floor import check, fixtures
 
 PASS_LINE = "python_floor: pyproject.toml meets the floor."
 NO_PYTHON_LINE = "python_floor: no Python — no tracked .py files."
-# The floor values below are retyped on purpose, not read from `check`, so a constant that drifts from ADR 0002 rev 2
-# fails.
+# The floor values below are retyped on purpose, not read from `check`, so a constant that drifts from the README fails.
 # Each comment names the constant its literal pins.
 SELECT_EXPECTED = "E, F, W, I, UP, B, SIM, D, D417"  # pins check.SELECT
 SELECT_RULES = SELECT_EXPECTED.split(", ")

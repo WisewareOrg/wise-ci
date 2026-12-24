@@ -4,8 +4,8 @@ Runs the org Python standard against the repository at the working directory: `r
 `ruff format --check`, `interrogate`, `pydoclint` and `ty check`, in that order, every tool every
 run. Each tool's own output follows a `python: <name>` header, unfiltered. The verdict is not judged if any tool was not judged, else
 failed if any tool failed. The tools are `==`-pinned in this package, so CI and a local run use the
-same versions; why it is built this way is
-[ADR 0002 rev 2](../../docs/decisions/0002-org-python-standards-in-wise-ci.md)'s.
+same versions; why they ride the one pin is
+[ADR 0003 rev 2](../../docs/decisions/0003-one-entry-pinned-once.md)'s.
 
 - interrogate runs at `--fail-under 100 -vv --omit-covered-files`, and pydoclint with the Google style, type hints in
   signatures and not in docstrings, return types unchecked, short docstrings checked, `__init__`
