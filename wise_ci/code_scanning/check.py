@@ -94,21 +94,19 @@ def _analysis_key() -> str:
 def _environment_of(analysis: Mapping[str, Any], url: str) -> object:
     """Read an analysis's or instance's environment as the JSON it holds.
 
-    Exits not judged, naming the URL read, when the environment is present and is not JSON.
+    Exits not judged, naming the URL read, when the environment is absent or is not JSON.
 
     Args:
         analysis: The analysis or instance.
         url: The list's URL it was read from.
 
     Returns:
-        The parsed environment, or None when it holds none.
+        The parsed environment.
     """
-    text = analysis.get("environment")
-    if not text:
-        return None
+    text = analysis.get("environment", "")
     try:
         return json.loads(text)
-    except ValueError:
+    except (TypeError, ValueError):
         _not_judged(f"the environment of an entry read from {url} is not JSON: {text!r}")
 
 

@@ -152,15 +152,21 @@ def tracked(root: Path) -> list[str]:
 def _check_file_name_variables(root: Path) -> None:
     """Refuse the read when a tracked file names a variable that moves mise's files.
 
+    The directory of the running `wise_ci` package is left out when it lies inside the root, so wise-ci's own tree,
+    whose code names the variables it searches for, is not refused for it.
+
     Args:
         root: The repository's root.
 
     Raises:
         Unreadable: Naming the first tracked file that names one of the variables.
     """
+    resolved = root.resolve()
+    own = Path(__file__).resolve().parent
+    leave_out = [f":(exclude){own.relative_to(resolved).as_posix()}"] if own.is_relative_to(resolved) else []
     for variable in FILE_NAME_VARIABLES:
         found = subprocess.run(
-            ["git", "grep", "-l", "-F", "-e", variable],
+            ["git", "grep", "-l", "-F", "-e", variable, "--", ".", *leave_out],
             cwd=root,
             check=False,
             stdout=subprocess.PIPE,
@@ -208,7 +214,7 @@ def _toml_pins(root: Path, path: str) -> list[Pin]:
         raise Unreadable(path, _DOES_NOT_PARSE) from error
     tools = document.get("tools", {})
     if not isinstance(tools, dict):
-        return []
+        raise Unreadable(path, _DOES_NOT_PARSE)
     return [Pin(path, key, version) for key, value in tools.items() for version in _versions(value)]
 
 
