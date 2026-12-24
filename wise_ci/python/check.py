@@ -19,15 +19,8 @@ NAME = __name__.split(".")[1]
 CODEQL = {"language": "python", "build-mode": "none"}
 VENV = Path(".venv")
 
-_PYDOCLINT_OPTIONS = [
-    "--style=google",
-    "--arg-type-hints-in-signature=True",
-    "--arg-type-hints-in-docstring=False",
-    "--check-return-types=False",
-    "--skip-checking-short-docstrings=False",
-    "--allow-init-docstring=True",
-    "--skip-checking-raises=True",
-]
+SETTINGS = Path(__file__).with_name("settings.toml")
+TY_SETTINGS = Path(__file__).with_name("ty-settings.toml")
 
 
 def _tool(name: str) -> str:
@@ -48,8 +41,8 @@ def main() -> Verdict:
     A tool's stderr is merged into stdout so its text stays under its own header.
 
     Returns:
-        NOTHING_TO_JUDGE for a repository with no tracked Python, NOT_JUDGED if a tool could not run, FAILED if
-        any tool failed, else PASSED.
+        NOTHING_TO_JUDGE for a repository with no tracked Python, NOT_JUDGED if a tool could not run or exited
+        with a status other than 0 and 1, FAILED if any tool failed, else PASSED.
     """
     tracked = list(file_set(Path.cwd()))
     if not tracked:
@@ -59,9 +52,9 @@ def main() -> Verdict:
     tools = (
         ("ruff check", [_tool("ruff"), "check", *tracked]),
         ("ruff format", [_tool("ruff"), "format", "--check", *tracked]),
-        ("interrogate", [_tool("interrogate"), "--fail-under", "100", "-vv", "--omit-covered-files", *documented]),
-        ("pydoclint", [_tool("pydoclint"), *_PYDOCLINT_OPTIONS, *tracked]),
-        ("ty", [_tool("ty"), "check", "--python", str(VENV), *tracked]),
+        ("interrogate", [_tool("interrogate"), "-c", str(SETTINGS), "-vv", "--omit-covered-files", *documented]),
+        ("pydoclint", [_tool("pydoclint"), "--config", str(SETTINGS), *tracked]),
+        ("ty", [_tool("ty"), "check", "--config-file", str(TY_SETTINGS), "--python", str(VENV), *tracked]),
     )
     failed = False
     not_judged = False
@@ -73,7 +66,12 @@ def main() -> Verdict:
             print(f"not judged — no .venv at ./{VENV}; run uv sync first", flush=True)
             not_judged = True
         else:
-            failed |= subprocess.run(command, stderr=subprocess.STDOUT).returncode != 0
+            status = subprocess.run(command, stderr=subprocess.STDOUT).returncode
+            if status == 1:
+                failed = True
+            elif status != 0:
+                print(f"not judged: {name} exited {status}", flush=True)
+                not_judged = True
     if not_judged:
         return Verdict.NOT_JUDGED
     return Verdict.FAILED if failed else Verdict.PASSED

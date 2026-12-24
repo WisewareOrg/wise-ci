@@ -7,8 +7,9 @@ failed if any tool failed. The tools are `==`-pinned in this package, so CI and 
 same versions; why they ride the one pin is
 [ADR 0003 rev 2](../../docs/decisions/0003-one-entry-pinned-once.md)'s.
 
-- interrogate runs at `--fail-under 100 -vv --omit-covered-files`, and pydoclint with the Google style, type hints in
-  signatures and not in docstrings, return types unchecked, short docstrings checked, `__init__`
+- interrogate reads the shipped `settings.toml` (`-c`): 100% with `ignore-overloaded-functions`, so a
+  repository's `[tool.interrogate]` governs nothing. pydoclint reads the same file (`--config`): the Google style,
+  type hints in signatures and not in docstrings, return types unchecked, short docstrings checked, `__init__`
   docstrings allowed and `Raises` sections not checked.
 - Every tool receives the tracked Python files by path, so a tracked file under a gitignored path is judged.
   The set is `wise_ci/python/file_set.py`'s: each tracked `.py` and `.pyi` file, and each tracked file with no
@@ -16,11 +17,14 @@ same versions; why they ride the one pin is
   directly, or `uv` with `--script`) or by a PEP 723 `# /// script` block. interrogate receives the `.py` and
   `.pyi` members alone, since it refuses any other path, and prints `no .py or .pyi file to read` where
   there is none. ruff reads the repository's own `[tool.ruff]`, which
-  [`../python_floor/README.md`](../python_floor/README.md) holds to the floor. ty runs on
-  its default rules against `./.venv`.
+  [`../python_floor/README.md`](../python_floor/README.md) holds to the floor. ty runs against `./.venv` on the shipped
+  `ty-settings.toml` (`--config-file`), so a repository's `[tool.ty]` and `ty.toml` govern nothing: the default
+  rules with warnings as errors, `# type: ignore` not honoured, and an unused or blanket `# ty: ignore` an error.
 
 **A repository tracking no `.py` file has nothing to judge**: it prints the one line `python: no Python — no
 tracked .py files.` and no tool runs, as `python_floor` does.
+
+A tool's status 1 is a failure; any other nonzero status is `not judged: <tool> exited <status>`.
 
 **Run with no `.venv` at the working directory, and ty prints `not judged — no .venv at ./.venv; run
 uv sync first`**, makes the check not judged, and the other four tools still run. ty is never left to find an

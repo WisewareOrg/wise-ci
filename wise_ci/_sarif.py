@@ -15,6 +15,9 @@ class SarifError(Exception):
         cause: Why it cannot be read.
     """
 
+    path: str
+    cause: str
+
     def __init__(self, path: str, cause: str) -> None:
         """Hold the path and the cause.
 

@@ -1,0 +1,9 @@
+[terminal]
+error-on-warning = true
+
+[analysis]
+respect-type-ignore-comments = false
+
+[rules]
+unused-ignore-comment = "error"
+blanket-ignore-comment = "error"
