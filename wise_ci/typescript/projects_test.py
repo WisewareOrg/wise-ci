@@ -124,7 +124,7 @@ class TestInstall:
 
     @pytest.fixture(autouse=True)
     def setup(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]) -> None:
-        """Make a root holding a project `p`, the working directory, with a home whose npm is offline.
+        """Make a root holding a project `p`, with a home whose npm is offline.
 
         Args:
             tmp_path: The case's temporary directory.
@@ -139,7 +139,6 @@ class TestInstall:
         home.mkdir()
         (home / ".npmrc").write_text("offline=true\n")
         monkeypatch.setenv("HOME", str(home))
-        monkeypatch.chdir(self.root)
         self.monkeypatch = monkeypatch
         self.capfd = capfd
         self.project = Project("p", ())
@@ -159,7 +158,7 @@ class TestInstall:
         """A lock matching its `package.json` installs, and the install says so."""
         self.write()
 
-        installed = projects.install(self.project)
+        installed = projects.install(self.root, self.project)
 
         assert installed is True, f"install was {installed!r}"
 
@@ -168,7 +167,7 @@ class TestInstall:
         self.write()
         self.monkeypatch.setenv("PATH", str(self.root))
 
-        installed = projects.install(self.project)
+        installed = projects.install(self.root, self.project)
 
         assert installed is False, f"install was {installed!r}"
         assert "not judged: npm is not on PATH" in self.capfd.readouterr().out.splitlines()
@@ -177,7 +176,7 @@ class TestInstall:
         """A project with no lock cannot be installed: false, npm's own text, then the exit line last."""
         self.write(lock=None)
 
-        installed = projects.install(self.project)
+        installed = projects.install(self.root, self.project)
 
         printed = [line for line in self.capfd.readouterr().out.splitlines() if line]
         assert installed is False, f"install was {installed!r}"
@@ -190,7 +189,7 @@ class TestInstall:
         scripts = {"postinstall": "node -e \"require('fs').writeFileSync('ran.txt', 'yes')\""}
         self.write(json.dumps({"name": "p", "version": "0.0.0", "private": True, "scripts": scripts}))
 
-        projects.install(self.project)
+        projects.install(self.root, self.project)
 
         assert (self.directory / "ran.txt").exists(), "the postinstall script did not run"
 
@@ -202,7 +201,7 @@ class TestInstall:
         self.write(json.dumps({"name": "p", "version": "0.0.0", "private": True, "scripts": scripts}))
         self.monkeypatch.setenv("GITHUB_TOKEN", "ghp_kept_out")
 
-        projects.install(self.project)
+        projects.install(self.root, self.project)
 
         seen = (self.directory / "token.txt").read_text()
         assert seen == "unset", f"the script saw GITHUB_TOKEN as {seen!r}"

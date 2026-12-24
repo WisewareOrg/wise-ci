@@ -15,7 +15,7 @@ from wise_ci import _npm
 
 TYPESCRIPT = Path(wise_ci.__file__).resolve().parent / "typescript"
 RULE = TYPESCRIPT / "eslint-rules" / "export-list-jsdoc.mjs"
-RULE_ID = "local/export-list-jsdoc"
+RULE_ID = "wise-ci/export-list-jsdoc"
 CONFIG = f"""import tseslint from "typescript-eslint";
 import rule from "{RULE.as_uri()}";
 
@@ -23,7 +23,7 @@ export default [
   {{
     files: ["**/*.ts"],
     languageOptions: {{ parser: tseslint.parser }},
-    plugins: {{ local: {{ rules: {{ "export-list-jsdoc": rule }} }} }},
+    plugins: {{ "wise-ci": {{ rules: {{ "export-list-jsdoc": rule }} }} }},
     rules: {{ "{RULE_ID}": "error" }},
   }},
 ];
