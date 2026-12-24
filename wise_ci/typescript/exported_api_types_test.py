@@ -3,31 +3,12 @@
 ESLint runs with that rule alone over one directory of seeds, one file per shape, once for the class.
 """
 
-import json
-import os
-import subprocess
-from pathlib import Path
-
 import pytest
 
-import wise_ci
-from wise_ci import _npm
+from wise_ci._testing import eslint_rule
 
-TYPESCRIPT = Path(wise_ci.__file__).resolve().parent / "typescript"
-RULE = TYPESCRIPT / "eslint-rules" / "exported-api-types.mjs"
+RULE = eslint_rule.TYPESCRIPT / "eslint-rules" / "exported-api-types.mjs"
 RULE_ID = "wise-ci/exported-api-types"
-CONFIG = f"""import tseslint from "typescript-eslint";
-import rule from "{RULE.as_uri()}";
-
-export default [
-  {{
-    files: ["**/*.ts"],
-    languageOptions: {{ parser: tseslint.parser }},
-    plugins: {{ "wise-ci": {{ rules: {{ "exported-api-types": rule }} }} }},
-    rules: {{ "{RULE_ID}": "error" }},
-  }},
-];
-"""
 REPORTED = {
     "parameter.ts": "interface Options {\n  a: number;\n}\nexport function f(o: Options): void {}\n",
     "return.ts": "interface Result {\n  a: number;\n}\nexport function f(): Result {\n  return { a: 1 };\n}\n",
@@ -41,41 +22,13 @@ NOT_REPORTED = {
 
 
 @pytest.fixture(scope="class")
-def reports(tmp_path_factory: pytest.TempPathFactory) -> dict[str, list[str]]:
+def reports() -> dict[str, list[str]]:
     """Run ESLint with the rule alone over one directory of seeds.
-
-    Args:
-        tmp_path_factory: The session's temporary directory factory.
 
     Returns:
         The rule IDs ESLint reported for each seed file, by file name.
     """
-    install = _npm.install(TYPESCRIPT)
-    directory = tmp_path_factory.mktemp("exported-api-types")
-    (directory / "node_modules").symlink_to(install / "node_modules")
-    (directory / "eslint.config.mjs").write_text(CONFIG)
-    for name, text in {**REPORTED, **NOT_REPORTED}.items():
-        (directory / name).write_text(text)
-    wheel = Path(_npm.child_env()["PATH"].split(os.pathsep)[0])
-    done = subprocess.run(
-        [
-            str(wheel / "node"),
-            str(install / "node_modules" / "eslint" / "bin" / "eslint.js"),
-            "--no-config-lookup",
-            "-c",
-            "eslint.config.mjs",
-            "--format",
-            "json",
-            ".",
-        ],
-        cwd=directory,
-        env=_npm.child_env(),
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    results = json.loads(done.stdout)
-    return {Path(result["filePath"]).name: [message["ruleId"] for message in result["messages"]] for result in results}
+    return eslint_rule.run_rule(RULE, RULE_ID, {**REPORTED, **NOT_REPORTED})
 
 
 class TestExportedApiTypes:
@@ -91,7 +44,7 @@ class TestExportedApiTypes:
             reports: The one launch's findings.
             name: The seed file.
         """
-        assert RULE_ID in reports[name], f"{name} reported {reports[name]}"
+        assert reports[name] == [RULE_ID], f"{name} reported {reports[name]}"
 
     @pytest.mark.parametrize("name", NOT_REPORTED)
     def test_an_exported_or_imported_type_and_a_function_not_exported_are_not_reported(
@@ -103,4 +56,4 @@ class TestExportedApiTypes:
             reports: The one launch's findings.
             name: The seed file.
         """
-        assert RULE_ID not in reports[name], f"{name} reported {reports[name]}"
+        assert reports[name] == [], f"{name} reported {reports[name]}"
