@@ -14,7 +14,8 @@ ANY_CASE_PATHS = ("Tests/helpers.py", "FIXTURES.py")
 # one, and a path with none, are product code; LANG-17 text: "all other code is product code".
 PRODUCT_PATHS = ("latest.py", "wise_ci/attest.py", "wise_ci/python/check.py", "wise_ci/_steps.py")
 
-# standards/README.md LANG-17 table row: "A file the repository states as product code is product code whatever its path".
+# standards/README.md LANG-17 table row: "A file the repository states as product code is product code whatever its
+# path".
 STATED = ("wisebench/fixtures",)
 NONE_STATED: tuple[str, ...] = ()
 
