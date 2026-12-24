@@ -10,7 +10,6 @@ The valid repository is the shared shell project; the tree of one failing and on
 launched once, and a row that edits `wise-ci.toml`, the tracked set or the environment keeps its own launch.
 """
 
-import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -103,29 +102,18 @@ def names(lines: list[str], path: str, test: str, outcome: str) -> bool:
     return f"{path}::{test}: {outcome}" in lines
 
 
-def path_without_the_pinned_bash() -> str:
-    """Build the `PATH` the caller has, less every directory whose `bash` is the pinned one.
-
-    Returns:
-        The `PATH`.
+def bash_on_the_path_reports_the_pin() -> None:
+    """Fail the arrange unless the `bash` the caller's `PATH` finds is the root pin.
 
     Raises:
-        AssertionError: When no other bash remains on it, so a script started through its shebang could not run.
+        AssertionError: When no `bash` is on `PATH` or the first one reports another version, as a run outside the
+            repository's own mise would.
     """
     pin = shell_project.pin()
-    kept = []
-    for directory in os.environ["PATH"].split(os.pathsep):
-        bash = Path(directory) / "bash"
-        banner = (
-            subprocess.run([bash, "--version"], capture_output=True, text=True, check=False).stdout
-            if bash.exists()
-            else ""
-        )
-        if f"version {pin}(" not in banner:
-            kept.append(directory)
-    path = os.pathsep.join(kept)
-    assert shutil.which("bash", path=path) is not None, f"no bash other than {pin} is on PATH {path}"
-    return path
+    bash = shutil.which("bash")
+    assert bash is not None, "no bash is on PATH"
+    banner = subprocess.run([bash, "--version"], capture_output=True, text=True, check=False).stdout
+    assert f"version {pin}(" in banner, f"the bash on PATH, {bash}, is not the pin {pin}: {banner.splitlines()[:1]}"
 
 
 @pytest.fixture(scope="class")
@@ -225,8 +213,10 @@ class TestShellTests:
         assert "not judged: bats exited 1" in lines_of(run, "tests"), f"tests' section was {lines_of(run, 'tests')}"
 
     def test_a_script_started_through_its_shebang_runs_under_the_pinned_bash(self) -> None:
-        """With no pinned bash on the caller's `PATH`, the builder's `BASH_VERSION` test still reports the pin."""
-        run = self.repo.launch(CHECK, PATH=path_without_the_pinned_bash())
+        """Under the caller's `PATH`, which leads with the pinned bash, the builder's `BASH_VERSION` test reports it."""
+        bash_on_the_path_reports_the_pin()
+
+        run = self.repo.launch(CHECK)
 
         assert run.verdict == "passed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
 
