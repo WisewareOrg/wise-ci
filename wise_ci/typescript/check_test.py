@@ -976,14 +976,6 @@ MAIN = [
         "svelte/no-at-html-tags",
         suffix="svelte",
     ),
-    lint(
-        "TS-1",
-        "atdebug",
-        src(COMPONENT, '<script lang="ts">', "  const label = 'x';", "</script>", "", "<p>{@debug label}</p>"),
-        "svelte/no-at-debug-tags",
-        suffix="svelte",
-        also=("svelte",),
-    ),
 ]
 UNDOCUMENTED = [
     lint(
@@ -1872,6 +1864,17 @@ class TestSeedTree:
         assert named == [], f"exports counted a finding in an untracked file: {named!r}"
 
 
+INSPECT_COMPONENT = src(
+    COMPONENT,
+    '<script lang="ts">',
+    "  const label = $state('x');",
+    "  $inspect(label);",
+    "</script>",
+    "",
+    "<p>{label}</p>",
+)
+
+
 class TestOwnLaunches:
     """Rows that change the environment, a repository file or the tracked set: each its own launch."""
 
@@ -1909,6 +1912,17 @@ class TestOwnLaunches:
         assert run.verdict == "passed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
         assert list(_testing.sections(run.output, CHECK)) == list(PARTS), f"parts were {run.output!r}"
         assert named == [], f"a line named the valid project's files: {named!r}"
+
+    def test_a_warning_alone_fails_lint_because_warnings_are_counted(self) -> None:
+        """`--max-warnings 0`: `$inspect`, which `svelte/no-inspect` warns of and nothing else reports, fails the run."""
+        run = self.launch({f"{SRC}/src/atinspect.svelte": INSPECT_COMPONENT})
+
+        printed = [part for part in ("types", "svelte", "line length", "utf-8", "exports") if section_lines(run, part)]
+        expected = "  4:3  warning  Do not use $inspect directive  svelte/no-inspect"
+        assert run.verdict == "failed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
+        assert printed == [], f"parts that printed: {printed!r}"
+        assert [line for line in section_lines(run, "format") if "[warn]" in line] == [], f"format was:\n{run.output}"
+        assert expected in section_lines(run, "lint"), f"lint was:\n{run.output}"
 
     @pytest.mark.parametrize(("path", "text", "line"), TOOLCHAIN_ROWS)
     def test_a_second_node_pin_fails_toolchain_naming_the_file_the_name_and_the_value(
