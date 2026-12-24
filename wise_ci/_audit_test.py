@@ -141,6 +141,15 @@ class TestMatch:
             f"matched was {matched!r}"
         )
 
+    def test_a_record_of_another_ecosystem_neither_records_a_finding_nor_is_at_fault(self) -> None:
+        """A `Go` record beside a `PyPI` finding of the same package and ID, matched for `PyPI`, is ignored."""
+        found = finding()
+        entry = _config.Record(_config.Ecosystem.GO, ADVISORY, PACKAGE, REASON)
+
+        matched = _audit.match([entry], [found], ECOSYSTEM, complete=True)
+
+        assert matched == _audit.Matched(unrecorded=(found,), recorded=(), bad=()), f"matched was {matched!r}"
+
     def test_a_record_matching_no_finding_is_at_fault(self) -> None:
         """A record whose advisory no finding carries is stale, so it is in `bad` with that cause."""
         found, entry = finding(), record(id_="GHSA-xvch-5gv4-984h")

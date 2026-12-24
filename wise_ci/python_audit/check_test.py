@@ -252,6 +252,24 @@ class TestAudit:
         assert run.verdict == "passed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
         assert section_lines(run, "advisories") == [line], f"advisories was {section_lines(run, 'advisories')!r}"
 
+    def test_a_go_record_of_the_same_advisory_does_not_record_the_finding_and_is_not_called_stale(self) -> None:
+        """A record of another ecosystem is this check's neither: the finding stays `not recorded`, nothing else prints."""
+        vulnerability = self.vulnerable_project(".")
+        self.repo.write(
+            CONFIG_FILE,
+            "[[audit.not-exploitable]]\n"
+            'ecosystem = "Go"\n'
+            f'id = "{vulnerability.id}"\n'
+            f'package = "{vulnerability.package}"\n'
+            f'reason = "{REASON}"\n',
+        )
+
+        run = self.launch()
+
+        line = f"uv.lock: {vulnerability.package} {vulnerability.id}: not recorded"
+        assert run.verdict == "failed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
+        assert section_lines(run, "advisories") == [line], f"advisories was {section_lines(run, 'advisories')!r}"
+
     def test_a_pin_in_a_nested_independent_project_fails_naming_the_nested_lock(self) -> None:
         """A lock deep in the tree is audited as the root's is."""
         vulnerability = self.vulnerable_project("services/api")

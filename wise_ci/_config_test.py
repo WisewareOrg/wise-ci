@@ -218,7 +218,7 @@ class TestConfig:
 
     @pytest.mark.parametrize(
         ("value", "member"),
-        [pytest.param("PyPI", "PYPI", id="pypi")],
+        [pytest.param("PyPI", "PYPI", id="pypi"), pytest.param("Go", "GO", id="go")],
     )
     def test_each_ecosystem_value_is_read_as_its_member(self, value: str, member: str) -> None:
         """A record's `ecosystem` is returned as the closed set's member that the value spells.
