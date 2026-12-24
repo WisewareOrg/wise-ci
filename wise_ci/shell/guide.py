@@ -6,7 +6,8 @@ from typing import Any, cast
 
 FUNCTION_NAME = re.compile(r"^[a-z][a-z0-9_]*(::[a-z][a-z0-9_]*)*$")
 CONSTANT_NAME = re.compile(r"^[A-Z][A-Z0-9_]*$")
-TODO = re.compile(r"^\s*TODO\b(?!\([^()\s]+\):)")
+TODO_WORD = re.compile(r"\btodo\b(?P<after>.?)", re.IGNORECASE)
+TODO_FORM = re.compile(r"TODO\([^()\s]+\):")
 INCLUDES = frozenset({"set", "source", ".", "shopt", "unset", "load", "readonly", "export"})
 SEALING = frozenset({"readonly", "export"})
 DECLARING = frozenset({"declare", "typeset"})
@@ -167,6 +168,24 @@ def _comments(tree: Mapping[str, Any]) -> list[Mapping[str, Any]]:
     return [comment for node in _nodes(tree) for key in ("Comments", "Last") for comment in node.get(key, [])]
 
 
+def _bad_todo(text: str) -> bool:
+    """Say whether a comment holds a `TODO` that does not name an identifier.
+
+    Args:
+        text: The comment's text.
+
+    Returns:
+        True when it holds `TODO` not followed by `(<identifier>):`, or `todo` in another case followed by `(` or `:`.
+    """
+    for found in TODO_WORD.finditer(text):
+        if found.group(0)[: len("todo")] == "TODO":
+            if TODO_FORM.match(text, found.start()) is None:
+                return True
+        elif found.group("after") in {"(", ":"}:
+            return True
+    return False
+
+
 def _header_and_todos(problems: list[Problem], tree: Mapping[str, Any]) -> None:
     """Add the missing header and each `TODO` with no identifier.
 
@@ -187,7 +206,7 @@ def _header_and_todos(problems: list[Problem], tree: Mapping[str, Any]) -> None:
     problems.extend(
         (_line(comment), "TODO is not of the form TODO(<identifier>): (Google shell §4.4)")
         for comment in comments
-        if TODO.match(comment["Text"])
+        if _bad_todo(comment["Text"])
     )
 
 
@@ -222,22 +241,22 @@ def _between(problems: list[Problem], statements: list[Mapping[str, Any]], first
     )
 
 
-def _declared(command: Mapping[str, Any]) -> tuple[bool, list[str]] | None:
+def _declared(command: Mapping[str, Any]) -> tuple[bool, bool, list[str]] | None:
     """Read a declaration, which shfmt gives as a `DeclClause` in bash and as a plain call in POSIX.
 
     Args:
-        command: A statement's command.
+        command: An object of the document.
 
     Returns:
-        None when the command is no declaration; else whether it makes constants or exports, and the names it
-        declares, none for `export -f` and `declare -p`.
+        None when the object is no declaration; else whether it makes readonly names, whether it exports them, and
+        the names it declares, none for `export -f` and `declare -p`.
     """
-    if command["Type"] == "DeclClause":
+    if command.get("Type") == "DeclClause":
         variant = command["Variant"]["Value"]
         arguments = command.get("Args", [])
         flags = "".join(_literal(argument["Value"]) or "" for argument in arguments if "Name" not in argument)
         names = [argument["Name"]["Value"] for argument in arguments if "Name" in argument]
-    elif command["Type"] == "CallExpr" and _first_word(command) in SEALING | DECLARING:
+    elif command.get("Type") == "CallExpr" and _first_word(command) in SEALING | DECLARING:
         variant = cast("str", _first_word(command))
         words = [_leading_literal(word) for word in command["Args"][1:]]
         flags = "".join(word for word in words if word.startswith("-"))
@@ -245,9 +264,10 @@ def _declared(command: Mapping[str, Any]) -> tuple[bool, list[str]] | None:
     else:
         return None
     if "f" in flags or "p" in flags:
-        return False, []
-    sealing = variant in SEALING or (variant in DECLARING and ("r" in flags or "x" in flags))
-    return sealing, names
+        return False, False, []
+    readonly = variant == "readonly" or (variant in DECLARING and "r" in flags)
+    exported = variant == "export" or (variant in DECLARING and "x" in flags)
+    return readonly, exported, names
 
 
 def _constants(problems: list[Problem], tree: Mapping[str, Any], first_line: int | None) -> None:
@@ -258,34 +278,38 @@ def _constants(problems: list[Problem], tree: Mapping[str, Any], first_line: int
         tree: The file's document.
         first_line: The line of the first function, or None when the file defines none.
     """
+    outside = list(_outside_functions(tree.get("Stmts", [])))
+    outside_ids = {id(node) for node in outside}
     sealed = set()
-    for node in _nodes(tree):
-        declaration = _declared(node) if "Type" in node else None
-        if declaration is not None and declaration[0]:
-            sealed.update(declaration[1])
-    for statement in _outside_functions(tree.get("Stmts", [])):
-        command = statement.get("Cmd")
-        if command is None:
-            continue
-        declaration = _declared(command)
+    for node in outside:
+        declaration = _declared(node)
         if declaration is not None:
-            sealing, names = declaration
-            for name in names if sealing else []:
-                if not CONSTANT_NAME.match(name):
-                    problems.append(
-                        (_line(statement), f"{name}: constant or exported name is not upper case (Google shell §8.3)")
-                    )
-                if first_line is not None and _line(statement) > first_line:
-                    problems.append(
-                        (_line(statement), f"{name}: constant declared below the first function (Google shell §8.3)")
-                    )
-        elif command["Type"] == "CallExpr" and not command.get("Args"):
-            for assign in command.get("Assigns", []):
-                name = assign["Name"]["Value"]
-                if CONSTANT_NAME.match(name) and name not in sealed:
-                    problems.append(
-                        (_line(statement), f"{name}: global never made readonly or exported (Google shell §8.3)")
-                    )
+            sealed.update(declaration[2] if declaration[0] or declaration[1] else [])
+    for node in _nodes(tree):
+        declaration = _declared(node)
+        if declaration is None:
+            continue
+        readonly, exported, names = declaration
+        here = id(node) in outside_ids
+        for name in names if exported or (readonly and here) else []:
+            if not CONSTANT_NAME.match(name):
+                problems.append(
+                    (_line(node), f"{name}: constant or exported name is not upper case (Google shell §8.3)")
+                )
+            if here and first_line is not None and _line(node) > first_line:
+                problems.append(
+                    (_line(node), f"{name}: constant declared below the first function (Google shell §8.3)")
+                )
+    reported = set()
+    for node in outside:
+        command = node.get("Cmd")
+        if command is None or command["Type"] != "CallExpr" or command.get("Args"):
+            continue
+        for assign in command.get("Assigns", []):
+            name = assign["Name"]["Value"]
+            if CONSTANT_NAME.match(name) and name not in sealed and name not in reported:
+                reported.add(name)
+                problems.append((_line(node), f"{name}: global never made readonly or exported (Google shell §8.3)"))
 
 
 def problems(tree: Mapping[str, object], text: str) -> tuple[Problem, ...]:
