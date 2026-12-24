@@ -446,20 +446,22 @@ class _Warnings:
             self.add((f"not judged: {self.name(entry)}: {problem}",), Verdict.NOT_JUDGED)
         return problem is None
 
-    def line(self, found: Diagnostic) -> str | None:
+    def line(self, found: Diagnostic, label: str) -> str | None:
         """Write the line of a diagnostic that fails, or nothing for one outside the population.
 
         Args:
             found: The diagnostic.
+            label: The entry's label, which a diagnostic with no location takes in place of its path.
 
         Returns:
             The line, or None when it is located in untracked code, or is a flight warning outside flight code.
         """
-        path = self.tree.real.get(Path(found.path).resolve())
+        path = label if found.path is None else self.tree.real.get(Path(found.path).resolve())
         if path is None or (found.option in FLIGHT_ONLY and path not in self.flight):
             return None
         option = f" [{found.option}]" if found.option else ""
-        return f"{path}:{found.line}: {found.message}{option}"
+        where = path if found.line is None else f"{path}:{found.line}"
+        return f"{where}: {found.message}{option}"
 
     def compile(self, entry: Entry, label: str, *, flight: bool, unit: str | None = None) -> Outcome:
         """Recompile an entry under the standard's set and read its SARIF report by the outcome table.
@@ -485,8 +487,10 @@ class _Warnings:
             line = f"not judged: {label}: no readable SARIF report, the compiler exited {done.returncode}"
             return Outcome((line,), Verdict.NOT_JUDGED)
         errors = [diagnostic for diagnostic in found if diagnostic.level == "error"]
-        failing = [line for diagnostic in errors if (line := self.line(diagnostic))]
-        warned = [line for diagnostic in found if diagnostic.level != "error" and (line := self.line(diagnostic))]
+        failing = [line for diagnostic in errors if (line := self.line(diagnostic, label))]
+        warned = [
+            line for diagnostic in found if diagnostic.level != "error" and (line := self.line(diagnostic, label))
+        ]
         if done.returncode == 0:
             return Outcome(tuple(warned), Verdict.FAILED if warned else Verdict.PASSED)
         if failing:

@@ -42,15 +42,15 @@ class Diagnostic(NamedTuple):
     """One result of GCC's SARIF report.
 
     Attributes:
-        path: The primary location's absolute path.
-        line: Its line.
+        path: The primary location's absolute path, or None for a result with no location.
+        line: Its line, or None for a result with no location.
         option: The result's `ruleId` as written, or `""` when it has none.
         level: The result's `level`.
         message: The result's message text.
     """
 
-    path: str
-    line: int
+    path: str | None
+    line: int | None
     option: str
     level: str
     message: str
@@ -193,7 +193,7 @@ def _include(entry: Entry, option: str, directory: str, tracked: Collection[Path
 
 
 def results(sarif: Path) -> tuple[Diagnostic, ...] | None:
-    """Read GCC's SARIF report as one diagnostic per located result.
+    """Read GCC's SARIF report as one diagnostic per result.
 
     Args:
         sarif: The report's path.
@@ -214,18 +214,20 @@ def results(sarif: Path) -> tuple[Diagnostic, ...] | None:
 
 
 def _read(run: dict[str, Any], result: dict[str, Any]) -> tuple[Diagnostic, ...]:
-    """Read one result's primary location.
+    """Read one result and its primary location.
 
     Args:
         run: The run holding the result, for its base URIs.
         result: The result.
 
     Returns:
-        The diagnostic, or nothing when the result names no location.
+        The diagnostic, whose path and line are None when the result names no location.
     """
     locations = result.get("locations")
     if not locations:
-        return ()
+        return (
+            Diagnostic(None, None, result.get("ruleId", ""), result.get("level", "warning"), result["message"]["text"]),
+        )
     physical = locations[0]["physicalLocation"]
     artifact = physical["artifactLocation"]
     base = run.get("originalUriBaseIds", {}).get(artifact.get("uriBaseId"), {}).get("uri", "")
