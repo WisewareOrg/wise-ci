@@ -31,11 +31,10 @@ DATABASE = f"{BUILD}/compile_commands.json"
 JUNIT = f"{BUILD}/junit.xml"
 PREPARE = ["cmake", "-S", DIRECTORY, "--preset", "default"]
 TEST = ["cmake", "-E", "chdir", DIRECTORY, "cmake", "--workflow", "--preset", "ci"]
-LONG_LINE = ("// a comment that runs to exactly one hundred and twenty characters, which every C and C++ tool allows. " + "x" * 120)[:120]
-    "// "
-    + "a comment that runs to exactly one hundred and twenty characters, which every C and C++ tool allows. "
-    + "x" * 9
-)
+LONG_LINE = (
+    "// a comment that runs to exactly one hundred and twenty characters, which every C and C++ tool allows. "
+    + "x" * 120
+)[:120]
 FLIGHT_UNIT = f"{DIRECTORY}/fprime/Svc/Flight/Flight.cpp"
 FPRIME_HEADER = f"{DIRECTORY}/fprime/Fw/FwTypes.hpp"
 
