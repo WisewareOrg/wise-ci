@@ -12,7 +12,6 @@ import pytest
 from wise_ci import _cache, _npm, _testing
 from wise_ci._runner import Verdict
 
-
 TRANSPORT_VARIABLES = (
     "HTTPS_PROXY",
     "HTTP_PROXY",
