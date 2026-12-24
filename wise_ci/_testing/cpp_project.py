@@ -3,7 +3,7 @@
 `build` writes `cppsrc/`, a CMake project whose build tree is ignored, and the root `.clang-format` equal to the shipped
 floor. The project has presets and `CMAKE_EXPORT_COMPILE_COMMANDS`, a `-std=` on every target, one `.c` and one `.cpp`
 source, documented headers each with a file comment and include guards, an inline function a test reaches, tests
-registered by plain `add_test` reaching every line and branch, a `push_back` whose throw branch is untaken and a
+registered by plain `add_test` reaching every line and branch, a `push_back` whose throw branch is untaken (a copy of the vector keeps a cleanup live across the call) and a
 120-character line. It holds an F´-shaped `fprime/` directory with one flight unit built on it at `-std=c++14`, a
 `test/foo_test.cpp` test unit, a binding unit including a mock `Python.h`, a template product code instantiates and one
 only `foo_test.cpp` instantiates, and documentation on every compound, member and enumerator. It uses no test
@@ -76,8 +76,8 @@ add_test(NAME foo_test COMMAND foo_test)
                     "cacheVariables": {
                         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
                         "CMAKE_BUILD_TYPE": "Debug",
-                        "CMAKE_C_FLAGS": "--coverage -O0 -fkeep-inline-functions",
-                        "CMAKE_CXX_FLAGS": "--coverage -O0 -fkeep-inline-functions",
+                        "CMAKE_C_FLAGS": "--coverage -O0",
+                        "CMAKE_CXX_FLAGS": "--coverage -O0",
                     },
                 }
             ],
@@ -174,6 +174,7 @@ T echo(T value) {
 namespace cppsrc {
 
 void Collector::push(int value) {
+    const std::vector<int> previous = m_values;
     m_values.push_back(value);
 }
 
@@ -259,14 +260,24 @@ F64 Flight::scale(F64 reading) const {
     f"{DIRECTORY}/test/clean_test.cpp": """#include <cppsrc/clean.h>
 #include <Svc/Flight/Flight.hpp>
 
+int bindingValue();
+
+namespace cppsrc {
+int sameOfFour();
+}  // namespace cppsrc
+
 int main() {
     cppsrc::Collector collector;
     collector.push(1);
     collector.push(2);
     const Svc::Flight flight(2.0);
+    const Svc::Flight* const heap = new Svc::Flight(1.0);
+    const bool heapReached = heap->scale(2.0) > 1.9;
+    delete heap;
     const bool allReached = clean_add(1, 2) == 3 && cppsrc::Collector::twice(2) == 4 &&
                             collector.total(cppsrc::Kind::ADD) == 3 && collector.total(cppsrc::Kind::COUNT) == 2 &&
-                            cppsrc::same(1) == 1 && flight.scale(1.5) > 2.9;
+                            cppsrc::same(1) == 1 && flight.scale(1.5) > 2.9 && cppsrc::sameOfFour() == 4 &&
+                            bindingValue() == 3 && heapReached;
     return allReached ? 0 : 1;
 }
 """,
@@ -308,7 +319,7 @@ def build(repo: FixtureRepo) -> None:
     repo.declare_key("environment", "prepare", PREPARE)
     repo.declare_key("cpp", "compile-commands", [DATABASE])
     repo.declare_key("cpp", "test", TEST)
-    repo.declare_key("cpp", "junit", [JUNIT])
+    repo.declare_key("cpp", "junit", JUNIT)
     repo.write(".clang-format", FLOOR.read_text(encoding="utf-8"))
     for path, text in FILES.items():
         repo.write(path, text)
