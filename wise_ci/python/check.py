@@ -16,7 +16,8 @@ _AUDIT = (
     " | pip-audit -r /dev/stdin -s pypi --no-deps --disable-pip"
 )
 _COVERAGE = "import sys; from wise_ci.python.product_coverage import main; sys.exit(main(sys.argv[1]))"
-LOCK = (":(glob)**/uv.lock",)
+# mise keeps the lock of a tool it installs from PyPI under `.mise`; it is no project of the repository.
+LOCK = (":(glob)**/uv.lock", ":(exclude,glob)**/.mise/**")
 STEPS = (
     Step("ruff check", ("ruff", "check", "--config", "{pkg}/ruff.toml", "{files}")),
     Step("ruff format", ("ruff", "format", "--check", "--config", "{pkg}/ruff.toml", "{files}")),

@@ -4,6 +4,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tomllib
 from collections.abc import Sequence
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
@@ -20,7 +21,8 @@ class Step(NamedTuple):
     """One tool invocation.
 
     In `argv`, `{files}` becomes the matched files, `{file}` the one file of an `each` run, and `{pkg}` the check's
-    shipped directory. `{wheel}` is the Node wheel's directory; in an npm check, `{npm}` is the install directory
+    shipped directory. `{toml:table.key}` becomes the strings the repository's `wise-ci.toml` states there; a step
+    whose key is absent is not judged. `{wheel}` is the Node wheel's directory; in an npm check, `{npm}` is the install directory
     holding `node_modules`.
 
     Attributes:
@@ -74,6 +76,28 @@ def _environment(tools: Sequence[str], npm: str | None) -> tuple[dict[str, str],
     return {**os.environ, "PATH": os.pathsep.join([*dirs, os.environ["PATH"]])}, installed
 
 
+def _stated(dotted: str) -> list[str]:
+    """Read the strings `wise-ci.toml` states under a dotted key.
+
+    Args:
+        dotted: The table and key, such as `cpp.test`.
+
+    Returns:
+        The strings, one for a string value.
+
+    Raises:
+        KeyError: The file or the key is absent.
+    """
+    path = Path("wise-ci.toml")
+    value = tomllib.loads(path.read_text()) if path.is_file() else {}
+    try:
+        for part in dotted.split("."):
+            value = value[part]
+    except KeyError:
+        raise KeyError(dotted) from None
+    return [value] if isinstance(value, str) else list(value)
+
+
 def _argv(step: Step, selected: list[str], file: str | None, subs: dict[str, str]) -> list[str]:
     """Fill a step's command in.
 
@@ -90,6 +114,9 @@ def _argv(step: Step, selected: list[str], file: str | None, subs: dict[str, str
     for word in step.argv:
         if word == "{files}":
             argv += selected
+            continue
+        if word.startswith("{toml:"):
+            argv += _stated(word[6:-1])
             continue
         word = word.replace("{file}", Path(file or "").name)
         for placeholder, value in subs.items():
@@ -181,7 +208,12 @@ def run(
         selected = files(step.globs) if step.globs else held
         print(f"{name}: {step.label}", flush=True)
         for file in _invocations(step, selected):
-            argv = _argv(step, selected, file, subs)
+            try:
+                argv = _argv(step, selected, file, subs)
+            except KeyError as absent:
+                print(f"{name}: not judged, wise-ci.toml has no {absent.args[0]} for {step.label}")
+                missing = True
+                continue
             cwd = Path(file).parent if file else None
             if (key := (tuple(argv), cwd)) in done:
                 continue

@@ -2,11 +2,34 @@
 
 from wise_ci._testing.repo import FixtureRepo
 
+_DATABASE = (
+    '[{"directory": ".", "command": "g++ -c valid.cpp", "file": "valid.cpp"},'
+    ' {"directory": ".", "command": "g++ -c valid_test.cpp", "file": "valid_test.cpp"}]\n'
+)
+
 
 def build_valid(repo: FixtureRepo) -> None:
-    """Write one source file every tool passes.
+    """Write a documented header, its source and its test, and the keys that build and run them.
 
     Args:
         repo: The repository to write into.
     """
-    repo.write("valid.cpp", "int add(int a, int b) {\n    return a + b;\n}\n")
+    repo.write(
+        "valid.hpp",
+        "/** @file valid.hpp\n *  @brief Integer addition.\n */\n#ifndef VALID_HPP\n#define VALID_HPP\n\n"
+        "/** @brief Adds two integers.\n *  @param a The first addend.\n *  @param b The second addend.\n"
+        " *  @return The sum.\n */\nint add(int a, int b);\n\n#endif\n",
+    )
+    repo.write("valid.cpp", '#include "valid.hpp"\n\nint add(int a, int b) {\n    return a + b;\n}\n')
+    repo.write(
+        "valid_test.cpp",
+        '#include <cstdlib>\n\n#include "valid.hpp"\n\nint main() {\n    return add(1, 2) == 3 ? EXIT_SUCCESS : '
+        "EXIT_FAILURE;\n}\n",
+    )
+    repo.write("compile_commands.json", _DATABASE)
+    repo.write(".gitignore", "valid_test\n*.gc*\n")
+    repo.write(
+        "wise-ci.toml",
+        '[cpp]\ntest = ["bash", "-c", "g++ $CXXFLAGS $LDFLAGS -o valid_test valid.cpp valid_test.cpp && ./valid_test"]\n'
+        'compile-commands = ["compile_commands.json"]\nflight = []\n',
+    )
