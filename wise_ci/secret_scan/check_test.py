@@ -17,6 +17,7 @@ from wise_ci import _testing
 from wise_ci._runner import Verdict
 from wise_ci._testing import wiring
 from wise_ci._testing.github import pull_request_event, write_event
+from wise_ci._testing.gitleaks import MARKER
 from wise_ci._testing.repo import FixtureRepo, Run
 from wise_ci.secret_scan import check, fixtures
 
@@ -26,8 +27,8 @@ SEED_FILE = "keys.txt"
 AWS = "AKIA" + "Z7QXN4PLMW3KDJ5T"
 GITHUB = "ghp_" + "wK3nQ8vL2xRt7YbZ5mC9dF4hJ6sA1eP0uXiB"
 SECRETS = (AWS, GITHUB)
-ALLOW = "  # gitleaks:allow -- the documented example"
-BARE_ALLOW = "  # gitleaks:allow"
+ALLOW = f"  # {MARKER} -- the documented example"
+BARE_ALLOW = f"  # {MARKER}"
 IGNORE_FILE = ".gitleaksignore"
 REASON = "# the documented example key"
 ALLOWLIST_TOML = "[extend]\nuseDefault = true\n\n[[allowlists]]\npaths = ['''keys\\.txt''']\n"
@@ -370,7 +371,7 @@ class TestSecretScan:
 
         shown = lines_of(run, "records")
         assert run.verdict == "failed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
-        assert shown == [f"{SEED_FILE}:1: gitleaks:allow has no reason"], f"records' section was {shown!r}"
+        assert shown == [f"{SEED_FILE}:1: {MARKER} has no reason"], f"records' section was {shown!r}"
 
     def test_a_gitleaksignore_fingerprint_with_no_reason_fails_records_naming_it(self) -> None:
         """A fingerprint with no `#` line above it is reported by `records` at its line."""
@@ -411,7 +412,7 @@ class TestStatusTable:
 
     @pytest.fixture(autouse=True)
     def setup(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Commit a seed recorded by `gitleaks:allow`, then an ignore file with an entry, and make it the cwd.
+        """Commit a seed recorded by the allow comment, then an ignore file with an entry, and make it the cwd.
 
         Args:
             tmp_path: The case's temporary directory.

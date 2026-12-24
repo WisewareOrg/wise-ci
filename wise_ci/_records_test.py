@@ -7,6 +7,7 @@ read comment tokens only, so a record inside a string literal is none, and a tex
 import pytest
 
 from wise_ci._records import Form, Record, Stale, stale, unexplained
+from wise_ci._testing.gitleaks import MARKER
 
 # form -> a file's text holding three records, and the lines of the two without a reason: a reason, bare, and with
 # ` -- ` and nothing after. The YAML and TOML-like texts hold an apostrophe that Python's tokenizer rejects, since
@@ -31,7 +32,7 @@ THREE_RECORDS = {
         (2, 3),
     ),
     Form.GITLEAKS_ALLOW: (
-        "a = it's  # gitleaks:allow -- a reason\nb = it's  # gitleaks:allow\nc = it's  # gitleaks:allow -- \n",
+        f"a = it's  # {MARKER} -- a reason\nb = it's  # {MARKER}\nc = it's  # {MARKER} -- \n",
         (2, 3),
     ),
     Form.GITLEAKSIGNORE: (
