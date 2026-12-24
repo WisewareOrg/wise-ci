@@ -19,7 +19,7 @@ PYPROJECT = "pyproject.toml"
 GITIGNORE = ".gitignore"
 GITIGNORE_TEXT = ".venv/\n"
 PYTHON_VERSION = ".python-version"
-PYTHON_VERSION_TEXT = "3.13.2\n"
+PYTHON_VERSION_TEXT = (Path(__file__).resolve().parents[2] / ".python-version").read_text(encoding="utf-8")
 MODULE = "clean.py"
 MODULE_TEXT = '''"""A module every tool passes."""
 

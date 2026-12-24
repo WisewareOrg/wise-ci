@@ -27,6 +27,32 @@ _IDENTITY = {
 }
 _KEPT_COVERAGE_PREFIX = "COVERAGE_PROCESS_"
 _DROPPED_PREFIXES = ("GIT_", "GITHUB_", "RUNNER_", "COVERAGE_")
+_TRANSPORT_NAMES = frozenset(
+    {
+        "HTTP_PROXY",
+        "http_proxy",
+        "HTTPS_PROXY",
+        "https_proxy",
+        "ALL_PROXY",
+        "all_proxy",
+        "NO_PROXY",
+        "no_proxy",
+        "SSL_CERT_FILE",
+        "REQUESTS_CA_BUNDLE",
+        "NODE_EXTRA_CA_CERTS",
+    }
+)
+_transport: dict[str, str] | None = None
+
+
+def use_transport(variables: dict[str, str] | None) -> None:
+    """Set the proxy variables every environment carries, or clear them.
+
+    Args:
+        variables: The proxy and certificate variables the session's advisory proxy needs, or None when it stops.
+    """
+    global _transport
+    _transport = variables
 
 
 def _is_dropped(name: str) -> bool:
@@ -46,17 +72,23 @@ def env(**overrides: str) -> dict[str, str]:
 
     The machine's git configuration is shut out under a fixed identity, and every `GIT_*`, `GITHUB_*`,
     `RUNNER_*` and `COVERAGE_*` variable the case does not set itself is dropped, `COVERAGE_PROCESS_*`
-    excepted so a measured run still reaches the children. Every other variable of the current
-    `os.environ` is kept, `XDG_CACHE_HOME` among them.
+    excepted so a measured run still reaches the children. Every inherited proxy variable is dropped and the
+    session's advisory proxy is set in their place, so no child reaches a live advisory service by omission. Every
+    other variable of the current `os.environ` is kept, `XDG_CACHE_HOME` among them.
 
     Args:
         **overrides: Variables set over the isolated environment.
 
     Returns:
         The environment.
+
+    Raises:
+        RuntimeError: When the advisory proxy is not running; an environment without it is never returned.
     """
-    kept = {name: value for name, value in os.environ.items() if not _is_dropped(name)}
-    return {**kept, **_ISOLATION, **_IDENTITY, **overrides}
+    if _transport is None:
+        raise RuntimeError("the advisory proxy is not running, so no environment can be built")
+    kept = {name: value for name, value in os.environ.items() if not _is_dropped(name) and name not in _TRANSPORT_NAMES}
+    return {**kept, **_ISOLATION, **_IDENTITY, **_transport, **overrides}
 
 
 def set_environ(monkeypatch: pytest.MonkeyPatch, environment: dict[str, str]) -> None:

@@ -1,0 +1,74 @@
+"""A mitmdump addon that answers each advisory service from the snapshot beside it; never shipped.
+
+A request to an advisory path of an intercepted host is answered from `<host>/<path>` in this directory, or refused
+with a 404 when no file is there; it is never forwarded. Every other request is forwarded untouched. With the
+`capture` option set to a directory, the addon answers nothing: it forwards advisory requests to the live service
+and writes each answer to `<capture>/<host>/<path>`, which is how the snapshot is renewed.
+"""
+
+import re
+from pathlib import Path
+
+from mitmproxy import ctx, http
+from mitmproxy.addonmanager import Loader
+
+SNAPSHOT = Path(__file__).resolve().parent
+ADVISORY_PATHS = {"pypi.org": re.compile(r"/pypi/[^/]+/[^/]+/json")}
+
+
+class Advisories:
+    """Answers advisory paths from the snapshot, or records them from the live service."""
+
+    def load(self, loader: Loader) -> None:
+        """Declare the `capture` option.
+
+        Args:
+            loader: mitmproxy's option loader.
+        """
+        loader.add_option("capture", str, "", "Directory to write live advisory answers into")
+
+    def _advisory(self, flow: http.HTTPFlow) -> Path | None:
+        """Find the snapshot path of an advisory request.
+
+        Args:
+            flow: The request's flow.
+
+        Returns:
+            The path relative to the snapshot, or None when the request is not an advisory request.
+        """
+        pattern = ADVISORY_PATHS.get(flow.request.pretty_host)
+        path = flow.request.path.split("?", 1)[0]
+        if pattern is None or not pattern.fullmatch(path):
+            return None
+        return Path(flow.request.pretty_host) / path.lstrip("/")
+
+    def request(self, flow: http.HTTPFlow) -> None:
+        """Answer an advisory request from the snapshot, unless capturing.
+
+        Args:
+            flow: The request's flow.
+        """
+        relative = self._advisory(flow)
+        if relative is None or ctx.options.capture:
+            return
+        file = SNAPSHOT / relative
+        if file.is_file():
+            flow.response = http.Response.make(200, file.read_bytes(), {"Content-Type": "application/json"})
+        else:
+            flow.response = http.Response.make(404, b"not in the advisory snapshot", {"Content-Type": "text/plain"})
+
+    def response(self, flow: http.HTTPFlow) -> None:
+        """Write a live advisory answer into the capture directory, when capturing.
+
+        Args:
+            flow: The completed flow.
+        """
+        relative = self._advisory(flow)
+        if relative is None or not ctx.options.capture or flow.response is None:
+            return
+        target = Path(ctx.options.capture) / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(flow.response.content or b"")
+
+
+addons = [Advisories()]

@@ -180,3 +180,37 @@ class NothingToJudge:
 
         assert run.verdict == "nothing to judge", f"verdict was {run.verdict!r}; output:\n{run.output}"
         assert _testing.sections(run.output, self.CHECK) == {}, f"a part ran; output:\n{run.output}"
+
+
+class AuditRecordWiring:
+    """A record of the check's ecosystem in a repository with no lock of it is stale, so the check fails naming it."""
+
+    CHECK: str
+    ECOSYSTEM: str
+
+    @pytest.fixture(autouse=True)
+    def records_setup(self, tmp_path: Path) -> None:
+        """Build and commit a repository holding a README and one `[[audit.not-exploitable]]` record.
+
+        Args:
+            tmp_path: The case's temporary directory.
+        """
+        self.records = FixtureRepo(tmp_path / "records" / "repo")
+        self.records.write("README.md", "# A repository with no lock of the ecosystem\n")
+        self.records.write(
+            CONFIG_FILE,
+            "[[audit.not-exploitable]]\n"
+            f'ecosystem = "{self.ECOSYSTEM}"\n'
+            'id = "GHSA-xvch-5gv4-984h"\n'
+            'package = "example"\n'
+            'reason = "The vulnerable parser is reached only with trusted input from the build."\n',
+        )
+        self.records.commit()
+
+    def test_a_record_with_no_lock_of_its_ecosystem_fails_naming_the_record_as_stale(self) -> None:
+        """The check fails, and prints the record's stale line whole on standard output."""
+        run = self.records.launch(self.CHECK)
+
+        line = f"wise-ci.toml: {self.ECOSYSTEM} example GHSA-xvch-5gv4-984h: matches no finding; remove the entry"
+        assert run.verdict == "failed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
+        assert line in run.output.splitlines(), f"output was:\n{run.output}"

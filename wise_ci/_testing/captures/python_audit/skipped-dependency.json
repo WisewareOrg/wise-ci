@@ -1,0 +1,14 @@
+{
+ "dependencies": [
+  {
+   "name": "idna",
+   "version": "2.7",
+   "vulns": []
+  },
+  {
+   "name": "notapackage-zzz",
+   "skip_reason": "Dependency not found on PyPI and could not be audited: notapackage-zzz (1.0)"
+  }
+ ],
+ "fixes": []
+}

@@ -6,8 +6,27 @@ from pathlib import Path
 import pytest
 
 from wise_ci import _testing
+from wise_ci._testing import proxy
 
 pytest_plugins = ["pytester"]
+
+
+@pytest.fixture(autouse=True, scope="session")
+def advisory_proxy(tmp_path_factory: pytest.TempPathFactory) -> Iterator[dict[str, str]]:
+    """Run the proxy that answers every advisory service from the snapshot, for the whole session.
+
+    Args:
+        tmp_path_factory: The session's temporary directory factory.
+
+    Yields:
+        dict[str, str]: The transport variables every case and child inherits through `_testing.env()`.
+    """
+    with proxy.running(tmp_path_factory.getbasetemp() / "advisory-proxy") as variables:
+        _testing.use_transport(variables)
+        try:
+            yield variables
+        finally:
+            _testing.use_transport(None)
 
 
 @pytest.fixture(autouse=True)

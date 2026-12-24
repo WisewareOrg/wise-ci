@@ -1,5 +1,6 @@
 """Specifies the reader of `wise-ci.toml`: what it returns and what it refuses."""
 
+import json
 import re
 from pathlib import Path
 
@@ -8,6 +9,29 @@ import pytest
 from wise_ci import _config
 from wise_ci._runner import Verdict
 from wise_ci._testing.repo import FixtureRepo, Untracked
+
+RECORD_ID = "GHSA-xvch-5gv4-984h"
+RECORD_REASON = "The vulnerable parser is reached only with trusted input from the build."
+
+
+def record_text(**fields: str | int | None) -> str:
+    """Write one `[[audit.not-exploitable]]` entry, valid unless a field is overridden or given as None.
+
+    Args:
+        **fields: Fields that replace the valid ones; a field whose value is None is left out.
+
+    Returns:
+        The entry's TOML text.
+    """
+    valid: dict[str, str | int | None] = {
+        "ecosystem": "PyPI",
+        "id": RECORD_ID,
+        "package": "example",
+        "reason": RECORD_REASON,
+    }
+    merged = {**valid, **fields}
+    lines = [f"{key} = {json.dumps(value)}\n" for key, value in merged.items() if value is not None]
+    return "[[audit.not-exploitable]]\n" + "".join(lines)
 
 
 class TestConfig:
@@ -53,13 +77,28 @@ class TestConfig:
         [
             pytest.param(
                 '[environment]\nprepare = ["just", "build"]\n',
-                {"prepare": ("just", "build"), "system": None, "product_code": ()},
+                {"prepare": ("just", "build"), "system": None, "product_code": (), "not_exploitable": ()},
                 id="environment",
             ),
             pytest.param(
                 '[tests]\nsystem = ["tests/system"]\nproduct-code = ["wisebench/fixtures"]\n',
-                {"prepare": None, "system": ("tests/system",), "product_code": ("wisebench/fixtures",)},
+                {
+                    "prepare": None,
+                    "system": ("tests/system",),
+                    "product_code": ("wisebench/fixtures",),
+                    "not_exploitable": (),
+                },
                 id="tests",
+            ),
+            pytest.param(
+                record_text(),
+                {
+                    "prepare": None,
+                    "system": None,
+                    "product_code": (),
+                    "not_exploitable": (("PyPI", RECORD_ID, "example", RECORD_REASON),),
+                },
+                id="audit-record",
             ),
         ],
     )
@@ -75,7 +114,12 @@ class TestConfig:
         config = self.read(text)
 
         assert config is not None, "a tracked valid file was read as no file"
-        found = {"prepare": config.prepare, "system": config.system, "product_code": config.product_code}
+        found = {
+            "prepare": config.prepare,
+            "system": config.system,
+            "product_code": config.product_code,
+            "not_exploitable": config.not_exploitable,
+        }
         assert found == expected, f"the fields were {found!r}, expected {expected!r}"
 
     @pytest.mark.parametrize(
@@ -116,10 +160,11 @@ class TestConfig:
             pytest.param("bogus = 1\n", "bogus", id="top-level"),
             pytest.param('[environment]\nprepare = ["just"]\nbogus = 1\n', "bogus", id="environment"),
             pytest.param('[tests]\nsystem = ["a"]\nbogus = 1\n', "bogus", id="tests"),
+            pytest.param(record_text(bogus=1), "bogus", id="record"),
         ],
     )
     def test_an_unknown_key_is_refused_naming_it(self, text: str, key: str) -> None:
-        """An unknown key at the top level, in `[environment]` or in `[tests]` raises `ConfigError` naming the key.
+        """An unknown key at the top level, in `[environment]`, `[tests]` or a record raises `ConfigError` naming it.
 
         Args:
             text: The file's content.
@@ -127,7 +172,9 @@ class TestConfig:
         """
         message = self.refusal(text)
 
-        assert key in message, f"the message did not name {key}: {message!r}"
+        assert re.search(rf"(?<![\w-]){re.escape(key)}(?![\w-])", message), (
+            f"the message did not name {key}: {message!r}"
+        )
 
     @pytest.mark.parametrize(
         ("text", "key"),
@@ -139,6 +186,8 @@ class TestConfig:
             pytest.param("[tests]\nproduct-code = [1]\n", "product-code", id="product-code-a-list-of-numbers"),
             pytest.param("environment = 1\n", "environment", id="environment-an-integer"),
             pytest.param("tests = 1\n", "tests", id="tests-an-integer"),
+            pytest.param(record_text(id=5), "id", id="record-id-an-integer"),
+            pytest.param("audit = 1\n", "audit", id="audit-an-integer"),
         ],
     )
     def test_a_value_of_the_wrong_type_is_refused_naming_the_key(self, text: str, key: str) -> None:
@@ -150,7 +199,50 @@ class TestConfig:
         """
         message = self.refusal(text)
 
-        assert key in message, f"the message did not name {key}: {message!r}"
+        assert re.search(rf"(?<![\w-]){re.escape(key)}(?![\w-])", message), (
+            f"the message did not name {key}: {message!r}"
+        )
+
+    @pytest.mark.parametrize("field", ["ecosystem", "id", "package", "reason"])
+    def test_a_record_missing_a_field_is_refused_naming_the_field(self, field: str) -> None:
+        """A `[[audit.not-exploitable]]` entry without one of its four fields raises `ConfigError` naming it.
+
+        Args:
+            field: The field the entry lacks.
+        """
+        message = self.refusal(record_text(**{field: None}))
+
+        assert re.search(rf"(?<![\w-]){field}(?![\w-])", message), f"the message did not name {field}: {message!r}"
+
+    @pytest.mark.parametrize(
+        ("value", "member"),
+        [pytest.param("PyPI", "PYPI", id="pypi")],
+    )
+    def test_each_ecosystem_value_is_read_as_its_member(self, value: str, member: str) -> None:
+        """A record's `ecosystem` is returned as the closed set's member that the value spells.
+
+        Args:
+            value: The value as written in the file.
+            member: The name of the member it must read as.
+        """
+        config = self.read(record_text(ecosystem=value))
+
+        assert config is not None, "a tracked valid file was read as no file"
+        found = [record.ecosystem for record in config.not_exploitable]
+        expected = _config.Ecosystem[member]
+        assert found == [expected], f"the ecosystem was read as {found!r}, expected {expected!r}"
+        assert all(isinstance(ecosystem, _config.Ecosystem) for ecosystem in found), f"not members: {found!r}"
+
+    @pytest.mark.parametrize("value", ["crates.io", "pypi"])
+    def test_an_ecosystem_outside_the_closed_set_is_refused_naming_the_value(self, value: str) -> None:
+        """A value that is not exactly a member's, however close, raises `ConfigError` naming the value.
+
+        Args:
+            value: The value written as the record's `ecosystem`.
+        """
+        message = self.refusal(record_text(ecosystem=value))
+
+        assert value in message, f"the message did not name {value}: {message!r}"
 
     def test_an_empty_prepare_is_refused_naming_the_key(self) -> None:
         """An empty `prepare` list raises `ConfigError` naming `prepare`."""
