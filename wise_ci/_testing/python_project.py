@@ -18,6 +18,17 @@ PYTHON_VERSION_TEXT = "3.13.2\n"
 MODULE = "clean.py"
 MODULE_TEXT = '''"""A module every tool passes."""
 
+import subprocess
+
+
+def status() -> None:
+    """Run git status by its bare name, the call the shared project holds valid.
+
+    Raises:
+        subprocess.CalledProcessError: The command exited non-zero.
+    """
+    subprocess.run(["git", "status"], check=True)
+
 
 def add(a: int, b: int) -> int:
     """Add two numbers.

@@ -164,3 +164,55 @@ class TestProblems:
         found = floor.problems(self.repo.root)
 
         assert found == expected, f"problems were {found}, expected {expected}"
+
+    def test_a_missing_root_pyproject_is_the_only_problem(self) -> None:
+        """With no root `pyproject.toml` the one line says so and nothing else is judged."""
+        self.repo.seed({"pyproject.toml": None, "ruff.toml": ""})
+
+        found = floor.problems(self.repo.root)
+
+        assert found == ("pyproject.toml: missing at the repository root",), f"problems were {found}"
+
+    @pytest.mark.parametrize("path", ["pyproject.toml", "pkg/pyproject.toml"])
+    def test_a_pyproject_that_is_not_toml_is_a_problem_naming_it(self, path: str) -> None:
+        """A root or nested `pyproject.toml` that does not parse gives one `not valid TOML` line naming it.
+
+        Args:
+            path: The file that is not TOML.
+        """
+        self.repo.seed({path: "[project\n"})
+
+        found = floor.problems(self.repo.root)
+
+        assert len(found) == 1, f"problems were {found}, expected one line"
+        assert found[0].startswith(f"{path}: not valid TOML: "), f"the line was {found[0]!r}"
+
+    @pytest.mark.parametrize(
+        ("tail", "keys"),
+        [
+            pytest.param("", ["line-length"], id="one-key"),
+            pytest.param(
+                '[tool.ruff.lint.isort]\nknown-first-party = ["x"]\n', ["line-length", "lint.isort"], id="two-keys"
+            ),
+        ],
+    )
+    def test_each_differing_key_is_a_line_and_the_paste_line_follows_once(self, tail: str, keys: list[str]) -> None:
+        """A table differing in one or two keys gives each key's line, in key order, then the paste line.
+
+        Args:
+            tail: Text appended to the repository's `pyproject.toml`.
+            keys: The keys that differ.
+        """
+        shipped = SHIPPED["line-length"]
+        text = python_project.pyproject(tail=tail)
+        edited = text.replace(f"line-length = {shipped}", "line-length = 100")
+        assert edited != text, f"the shipped text holds no 'line-length = {shipped}'"
+        self.repo.seed({"pyproject.toml": edited})
+
+        found = floor.problems(self.repo.root)
+
+        expected = (
+            *(f"pyproject.toml: [tool.ruff] {key}: differs from the floor" for key in keys),
+            "pyproject.toml: [tool.ruff] must equal wise-ci's python/ruff-floor.toml; paste that file's table",
+        )
+        assert found == expected, f"problems were {found}, expected {expected}"

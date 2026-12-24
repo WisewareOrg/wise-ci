@@ -323,26 +323,6 @@ TREE = (
 
 # case id -> (file, text). Each is a shape the floor allows, so the seed tree holds no finding in its file.
 VALID_VARIANTS = {
-    "a propagated error": (
-        "valid_propagated.py",
-        module(
-            '"""A function that lets a callee\'s error propagate."""',
-            "",
-            "import subprocess",
-            "",
-            "",
-            "def run(command: list[str]) -> None:",
-            '    """Run a command.',
-            "",
-            "    Args:",
-            "        command: The command and its arguments.",
-            "",
-            "    Raises:",
-            "        subprocess.CalledProcessError: The command exited non-zero.",
-            '    """',
-            "    subprocess.run(command, check=True)",
-        ),
-    ),
     "an own error and a propagated one": (
         "valid_own_and_propagated.py",
         module(
@@ -387,19 +367,6 @@ VALID_VARIANTS = {
             "    if n <= 0:",
             "        raise ValueError(n)",
             "    return n",
-        ),
-    ),
-    "a list-form call of a partial path": (
-        "valid_partial_path.py",
-        module(
-            '"""A call of a program by its bare name."""',
-            "",
-            "import subprocess",
-            "",
-            "",
-            "def status() -> None:",
-            '    """Run git status."""',
-            '    subprocess.run(["git", "status"], check=True)',
         ),
     ),
     "a documented script": ("bin/documented", SCRIPT),
