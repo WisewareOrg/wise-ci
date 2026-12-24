@@ -12,7 +12,7 @@ these, so the check reports it not judged.
 | govulncheck | `govulncheck -scan symbol ./...` | GO-5, the called symbols |
 | govulncheck package | `govulncheck -scan package ./...` | GO-5, a vulnerability in an imported package |
 | govulncheck module | `govulncheck -scan module` | GO-5, a vulnerability in a required module |
-| go test, coverage | `go test -race -covermode=atomic -coverpkg=./... -coverprofile=<file> ./...`, then `go-test-coverage --config go-test-coverage.yml` | GO-6, GO-8, LANG-5 |
+| go test, coverage | [`cover.sh`](cover.sh): `go test -race -covermode=atomic -coverpkg=./... -coverprofile=<file> ./...`, then `go-test-coverage --config go-test-coverage.yml` | GO-6, GO-8, LANG-5 |
 | go mod tidy | `go mod tidy -diff` | GO-7 |
 
 `go-test-coverage` fails a file, a package or the total under 100% of statements. Its configuration leaves out a file whose
