@@ -1203,57 +1203,22 @@ class TestOwnLaunches:
             f"reach was:\n{run.output}"
         )
 
-    def test_the_test_command_runs_with_the_sanitizer_runtimes_preloaded_and_the_two_option_variables(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """The child of `[cpp] test` holds `LD_PRELOAD` of the compiler's two runtimes, then both option variables.
-
-        Args:
-            monkeypatch: The case's patcher.
-        """
-        self.compiled.stage({})
-        first = shlex.split(str(_entries(self.repo.root / cpp_project.DATABASE)[0]["command"]))[0]
-        runtimes = [
-            Path(
-                subprocess.run(
-                    [first, f"-print-file-name={name}"], capture_output=True, text=True, check=True
-                ).stdout.strip()
-            ).resolve()
-            for name in ("libasan.so", "libubsan.so")
-        ]
-        monkeypatch.chdir(self.repo.root)
-        _testing.set_environ(monkeypatch, self.repo.env)
-        children = _testing.record_children(monkeypatch, run=True)
-
-        check.main()
-
-        environments = [child.env for child in children if child.args == cpp_project.TEST]
-        assert len(environments) == 1, f"the test command was started {len(environments)} times"
-        environment = environments[0]
-        assert [Path(word) for word in re.split(r"[ :]+", environment.get("LD_PRELOAD", ""))] == runtimes, (
-            f"LD_PRELOAD was {environment.get('LD_PRELOAD')!r}"
-        )
-        assert re.fullmatch(
-            r"detect_leaks=0:new_delete_type_mismatch=0:log_path=/.+/asan", environment.get("ASAN_OPTIONS", "")
-        ), f"ASAN_OPTIONS was {environment.get('ASAN_OPTIONS')!r}"
-        assert environment.get("UBSAN_OPTIONS") == "print_stacktrace=1", (
-            f"UBSAN_OPTIONS was {environment.get('UBSAN_OPTIONS')!r}"
-        )
-
     @pytest.mark.parametrize(
-        "absolute", [(), ("libasan.so",)], ids=["both-answered-bare", "one-answered-absolute-the-other-bare"]
+        "bare",
+        [(), ("libasan.so", "libubsan.so"), ("libubsan.so",)],
+        ids=["both-answered-as-the-pinned-compiler-does", "both-answered-bare", "one-answered-bare"],
     )
-    def test_the_test_command_preloads_only_the_runtimes_the_compiler_answers_with_a_path(
-        self, monkeypatch: pytest.MonkeyPatch, absolute: tuple[str, ...]
+    def test_the_test_command_preloads_the_runtimes_the_compiler_answers_with_a_path_and_sets_the_two_option_variables(
+        self, monkeypatch: pytest.MonkeyPatch, bare: tuple[str, ...]
     ) -> None:
-        """A mock compiler prints an unfound runtime's name unchanged, as GCC does: that name is not preloaded.
+        """The child of `[cpp] test` holds `LD_PRELOAD` of each runtime answered with a path, then both option variables.
 
-        The mock first in the database answers every other query as the pinned compiler does, so only the two
-        `-print-file-name` answers differ.
+        A mock compiler first in the database prints a runtime named in `bare` unchanged, as GCC does for a file it
+        does not find, and answers every other query as the pinned compiler does.
 
         Args:
             monkeypatch: The case's patcher.
-            absolute: The runtimes the mock answers with the pinned compiler's path; the others it answers bare.
+            bare: The runtimes the mock answers with the name it was asked for.
         """
         self.compiled.stage({})
         entries = _entries(self.repo.root / cpp_project.DATABASE)
@@ -1262,13 +1227,12 @@ class TestOwnLaunches:
         def ask(query: str) -> str:
             return subprocess.run([words[0], query], capture_output=True, text=True, check=True).stdout.strip()
 
-        runtimes = ("libasan.so", "libubsan.so")
         mock = compiler.install(
             self.tmp_path,
             readelf=ask("-print-prog-name=readelf"),
             machine=ask("-dumpmachine"),
             version=ask("-dumpfullversion"),
-            file_names={name: ask(f"-print-file-name={name}") if name in absolute else name for name in runtimes},
+            file_names={name: name for name in bare},
         )
         entries[0]["command"] = shlex.join([str(mock), *words[1:]])
         _write_entries(self.repo.root / cpp_project.DATABASE, entries)
@@ -1280,9 +1244,20 @@ class TestOwnLaunches:
 
         environments = [child.env for child in children if child.args == cpp_project.TEST]
         assert len(environments) == 1, f"the test command was started {len(environments)} times"
-        expected = [str(Path(ask(f"-print-file-name={name}")).resolve()) for name in absolute]
-        preload = environments[0].get("LD_PRELOAD")
+        environment = environments[0]
+        expected = [
+            str(Path(ask(f"-print-file-name={name}")).resolve())
+            for name in ("libasan.so", "libubsan.so")
+            if name not in bare
+        ]
+        preload = environment.get("LD_PRELOAD")
         assert (preload.split(":") if preload else []) == expected, f"LD_PRELOAD was {preload!r}"
+        assert re.fullmatch(
+            r"detect_leaks=0:new_delete_type_mismatch=0:log_path=/.+/asan", environment.get("ASAN_OPTIONS", "")
+        ), f"ASAN_OPTIONS was {environment.get('ASAN_OPTIONS')!r}"
+        assert environment.get("UBSAN_OPTIONS") == "print_stacktrace=1", (
+            f"UBSAN_OPTIONS was {environment.get('UBSAN_OPTIONS')!r}"
+        )
 
     @pytest.mark.parametrize("part", ["reach", "sanitizers"])
     @pytest.mark.parametrize("second_only", [False, True], ids=["every-entry", "the-second-distinct-compiler-only"])
