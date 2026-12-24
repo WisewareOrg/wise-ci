@@ -72,15 +72,14 @@ def main(rcfile: str) -> int:
 
     Returns:
         0 when the tests pass and the report meets its threshold, else 1.
+
+    Raises:
+        ValueError: `wise-ci.toml` states product code that is malformed or matches no tracked `.py` file.
     """
     listing = subprocess.run(["git", "ls-files", "-z", "--", "*.py"], capture_output=True, text=True, check=True)
     tracked = [name for name in listing.stdout.split("\0") if name]
     config = Path("wise-ci.toml")
-    try:
-        stated = stated_product_code(tomllib.loads(config.read_text()) if config.is_file() else {}, tracked)
-    except ValueError as error:
-        print(error)
-        return 1
+    stated = stated_product_code(tomllib.loads(config.read_text()) if config.is_file() else {}, tracked)
     product = [name for name in tracked if not is_test_code(name, stated)]
     coverage = ["uv", "run", "--locked", "coverage"]
     with tempfile.TemporaryDirectory() as data:
