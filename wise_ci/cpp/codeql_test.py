@@ -22,7 +22,7 @@ from wise_ci._sarif import NotAnalysed, Review, SarifError, Scope
 from wise_ci._testing import codeql as contract
 from wise_ci._testing import cpp_project
 from wise_ci._testing.repo import FixtureRepo
-from wise_ci.cpp import codeql, fixtures
+from wise_ci.cpp import check, fixtures
 
 CAPTURE = Path(__file__).resolve().parents[1] / "_testing" / "captures" / "cpp" / "seeds.sarif"
 EXTRACTED = "cpp/diagnostics/successfully-extracted-files"
@@ -105,7 +105,7 @@ def not_extracted(path: str) -> NotAnalysed:
 
 
 class TestSarifReview:
-    """`cpp.codeql.sarif_review(root, sarif)`: the files CodeQL did not extract, and the flight scope."""
+    """`cpp.check.sarif_review(root, sarif)`: the files CodeQL did not extract, and the flight scope."""
 
     @pytest.fixture(autouse=True)
     def setup(self, tmp_path: Path) -> None:
@@ -136,13 +136,13 @@ class TestSarifReview:
         """
         self.repo.write(path, "")
 
-        review = codeql.sarif_review(self.repo.root, seeds())
+        review = check.sarif_review(self.repo.root, seeds())
 
         assert review.not_analysed == (not_extracted(path),), f"the review was {review!r}"
 
     def test_a_file_the_extracted_list_lacks_that_is_not_in_the_file_set_is_no_entry(self) -> None:
         """The expected list names `flight/Unextracted.cpp`, which the repository does not track: no entry."""
-        review = codeql.sarif_review(self.repo.root, seeds())
+        review = check.sarif_review(self.repo.root, seeds())
 
         assert review.not_analysed == (), f"the review was {review!r}"
 
@@ -151,7 +151,7 @@ class TestSarifReview:
         document = without_notifications(seeds(), EXTRACTED)
 
         with pytest.raises(SarifError) as raised:
-            codeql.sarif_review(self.repo.root, document)
+            check.sarif_review(self.repo.root, document)
 
         assert (raised.value.path, raised.value.cause) == (None, NO_DIAGNOSTICS), f"raised {raised.value!r}"
 
@@ -159,7 +159,7 @@ class TestSarifReview:
         """The review does not read the baseline's expected list."""
         document = without_notifications(seeds(), EXPECTED)
 
-        review = codeql.sarif_review(self.repo.root, document)
+        review = check.sarif_review(self.repo.root, document)
 
         assert isinstance(review, Review), f"the review was {review!r}"
 
@@ -176,10 +176,10 @@ class TestSarifReview:
 
         if fprime_result:
             with pytest.raises(SarifError) as raised:
-                codeql.sarif_review(self.repo.root, document)
+                check.sarif_review(self.repo.root, document)
             assert (raised.value.path, raised.value.cause) == (None, NO_COMPILE_COMMANDS), f"raised {raised.value!r}"
         else:
-            review = codeql.sarif_review(self.repo.root, document)
+            review = check.sarif_review(self.repo.root, document)
             assert review.scope is None, f"the review was {review!r}"
 
     def test_over_the_prepared_builder_the_scope_is_the_fprime_prefix_and_the_builders_flight_files(
@@ -199,7 +199,7 @@ class TestSarifReview:
         monkeypatch.chdir(repo.root)
         _testing.set_environ(monkeypatch, repo.env)
 
-        review = codeql.sarif_review(repo.root, seeds())
+        review = check.sarif_review(repo.root, seeds())
 
         assert review.scope == Scope(FPRIME, cpp_project.FLIGHT_FILES), f"the review was {review!r}"
 
