@@ -1,4 +1,4 @@
-"""Specifies the GitHub client: `request`, `next_page` and the event reader `pull_request`."""
+"""Specifies the GitHub client: `request`, `next_page` and the event readers `event` and `pull_request`."""
 
 import io
 import urllib.error
@@ -305,10 +305,33 @@ class TestGithub:
 
         assert _github.pull_request() is None, "a push payload gave a pull request"
 
+    def test_an_unset_event_path_gives_no_event(self) -> None:
+        """A local run has no event file, so `event()` gives None."""
+        self.monkeypatch.delenv("GITHUB_EVENT_PATH", raising=False)
+
+        assert _github.event() is None, "event() was not None with GITHUB_EVENT_PATH unset"
+
+    def test_an_unset_event_path_exits_a_pull_request_not_judged(self) -> None:
+        """`pull_request()` needs an event, so with none it exits not judged as before."""
+        self.monkeypatch.delenv("GITHUB_EVENT_PATH", raising=False)
+
+        with pytest.raises(SystemExit) as stop:
+            _github.pull_request()
+
+        assert stop.value.code == Verdict.NOT_JUDGED, f"exit code was {stop.value.code}"
+
+    def test_an_event_payload_file_gives_its_mapping(self) -> None:
+        """The JSON object at `GITHUB_EVENT_PATH` is returned whole."""
+        payload = pull_request_event()
+        write_event(self.tmp_path, self.monkeypatch, payload)
+
+        found = _github.event()
+
+        assert found == payload, f"event() was {found}, expected the payload {payload}"
+
     @pytest.mark.parametrize(
         "arrange",
         [
-            pytest.param(lambda _directory, _patcher: None, id="unset"),
             pytest.param(
                 lambda directory, patcher: patcher.setenv("GITHUB_EVENT_PATH", str(directory / "no-such-event.json")),
                 id="missing-file",
@@ -317,7 +340,7 @@ class TestGithub:
         ],
     )
     def test_an_unreadable_event_exits_not_judged(self, arrange: Callable[[Path, pytest.MonkeyPatch], object]) -> None:
-        """An event that is unset, missing or not JSON exits not judged.
+        """An event file that is missing or not JSON exits not judged.
 
         Args:
             arrange: Makes the event unreadable the case's way.
@@ -325,6 +348,6 @@ class TestGithub:
         arrange(self.tmp_path, self.monkeypatch)
 
         with pytest.raises(SystemExit) as stop:
-            _github.pull_request()
+            _github.event()
 
         assert stop.value.code == Verdict.NOT_JUDGED, f"exit code was {stop.value.code}"

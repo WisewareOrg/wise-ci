@@ -112,7 +112,12 @@ def reply(body: object, status: int = 200, headers: Mapping[str, str] | None = N
 
 
 def pull_request_event(
-    *, number: int = 7, head_ref: str = "task_7-a_branch", head_sha: str = "abc123", default_branch: str = "main"
+    *,
+    number: int = 7,
+    head_ref: str = "task_7-a_branch",
+    head_sha: str = "abc123",
+    base_sha: str = "def456",
+    default_branch: str = "main",
 ) -> dict[str, object]:
     """Build a `pull_request` event payload.
 
@@ -120,19 +125,59 @@ def pull_request_event(
         number: The pull request's number.
         head_ref: The pull request's head branch.
         head_sha: The pull request's head commit.
+        base_sha: The pull request's base commit.
         default_branch: The repository's default branch.
 
     Returns:
         The payload.
     """
     return {
-        "pull_request": {"number": number, "head": {"ref": head_ref, "sha": head_sha}},
+        "pull_request": {
+            "number": number,
+            "head": {"ref": head_ref, "sha": head_sha},
+            "base": {"sha": base_sha},
+        },
         "repository": {"default_branch": default_branch},
     }
 
 
-def push_event(default_branch: str = "main") -> dict[str, object]:
+def push_event(default_branch: str = "main", *, before: str = "def456", after: str = "abc123") -> dict[str, object]:
     """Build a `push` event payload, which carries no pull request.
+
+    Args:
+        default_branch: The repository's default branch.
+        before: The commit the ref pointed at before the push; forty zeros for a new ref.
+        after: The commit the ref points at after the push.
+
+    Returns:
+        The payload.
+    """
+    return {
+        "ref": f"refs/heads/{default_branch}",
+        "before": before,
+        "after": after,
+        "repository": {"default_branch": default_branch},
+    }
+
+
+def merge_group_event(
+    head_ref: str = "gh-readonly-queue/main/pr-7", *, base_sha: str = "def456", head_sha: str = "abc123"
+) -> dict[str, object]:
+    """Build a `merge_group` event payload, which carries no pull request.
+
+    Args:
+        head_ref: The merge group's head ref.
+        base_sha: The merge group's base commit.
+        head_sha: The merge group's head commit.
+
+    Returns:
+        The payload.
+    """
+    return {"merge_group": {"head_ref": head_ref, "base_sha": base_sha, "head_sha": head_sha}}
+
+
+def schedule_event(default_branch: str = "main") -> dict[str, object]:
+    """Build a `schedule` event payload, which carries the cron expression that fired.
 
     Args:
         default_branch: The repository's default branch.
@@ -140,19 +185,19 @@ def push_event(default_branch: str = "main") -> dict[str, object]:
     Returns:
         The payload.
     """
-    return {"ref": f"refs/heads/{default_branch}", "repository": {"default_branch": default_branch}}
+    return {"schedule": "0 4 * * 1", "repository": {"default_branch": default_branch}}
 
 
-def merge_group_event(head_ref: str = "gh-readonly-queue/main/pr-7") -> dict[str, object]:
-    """Build a `merge_group` event payload, which carries no pull request.
+def other_event(default_branch: str = "main") -> dict[str, object]:
+    """Build the payload of an event no check reads a range from, such as `workflow_dispatch`.
 
     Args:
-        head_ref: The merge group's head ref.
+        default_branch: The repository's default branch.
 
     Returns:
         The payload.
     """
-    return {"merge_group": {"head_ref": head_ref}}
+    return {"inputs": None, "ref": f"refs/heads/{default_branch}", "repository": {"default_branch": default_branch}}
 
 
 def write_event(directory: Path, monkeypatch: pytest.MonkeyPatch, event: Mapping[str, object] | str) -> Path:
