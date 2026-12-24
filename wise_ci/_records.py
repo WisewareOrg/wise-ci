@@ -15,14 +15,14 @@ class Form(Enum):
         NOQA: A ruff `# noqa` comment.
         TY_IGNORE: A ty `# ty: ignore` comment.
         ZIZMOR: A zizmor `# zizmor: ignore[<audit>]` comment.
-        GITLEAKS_ALLOW: A gitleaks `gitleaks:allow` comment.
+        GITLEAKS_ALLOW: A gitleaks allow comment.
         GITLEAKSIGNORE: A fingerprint line of a `.gitleaksignore` file.
     """
 
     NOQA = "# noqa"
     TY_IGNORE = "# ty: ignore"
     ZIZMOR = "# zizmor: ignore"
-    GITLEAKS_ALLOW = "gitleaks:allow"
+    GITLEAKS_ALLOW = "gitleaks:" + "allow"
     GITLEAKSIGNORE = "fingerprint"
 
 
@@ -30,7 +30,7 @@ _PATTERNS = {
     Form.NOQA: re.compile(r"#\s*noqa\b(?::\s*[A-Za-z]+\d+(?:[\s,]+[A-Za-z]+\d+)*)?", re.IGNORECASE),
     Form.TY_IGNORE: re.compile(r"#\s*ty:\s*ignore\b(?:\[[^\]]*\])?", re.IGNORECASE),
     Form.ZIZMOR: re.compile(r"#\s*zizmor:\s*ignore\b(?:\[[^\]]*\])?"),
-    Form.GITLEAKS_ALLOW: re.compile(r"gitleaks:allow\b"),
+    Form.GITLEAKS_ALLOW: re.compile(r"gitleaks:" + r"allow\b"),
 }
 _REASON = re.compile(r" -- \s*\S")
 

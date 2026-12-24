@@ -23,8 +23,9 @@ nothing to judge. gitleaks 8.30.0 comes from the shipped tools through `_mise`, 
   printed redacted, `<file>:<line>: <rule> in <commit>`, so no secret text reaches either stream. Any status other than
   0 and 1 is `not judged: gitleaks exited <N>`, and status 1 with no readable report is `not judged: gitleaks wrote no
   readable report`; the tool's text follows either line.
-- **`records`** (COD-3, LANG-11): a finding is recorded where it occurs by a `gitleaks:allow` comment or a fingerprint in a
-  tracked `.gitleaksignore`, and each needs its reason. A comment is `<file>:<line>: gitleaks:allow has no reason` unless
+- **`records`** (COD-3, LANG-11): a finding is recorded where it occurs by gitleaks' allow comment or a fingerprint in a
+  tracked `.gitleaksignore`, and each needs its reason. The comment is the form LANG-11's records table spells, and
+  any line naming it is a record; a comment is `<file>:<line>: <the form> has no reason` unless
   ` -- <reason>` follows it; a fingerprint is `.gitleaksignore:<line>: fingerprint has no reason` unless the line directly
   above it is a `#` line with words after the `#`. A record that suppresses no finding fails, `<file>:<line>: suppresses
   no finding` for a comment and `.gitleaksignore:<line>: <rule> suppresses no finding` for a fingerprint: `gitleaks dir

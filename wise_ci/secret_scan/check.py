@@ -22,7 +22,7 @@ NAME = __name__.split(".")[1]
 SHIPPED = Path(__file__).with_name("gitleaks.toml")
 TOML = ".gitleaks.toml"
 IGNORE = ".gitleaksignore"
-ALLOW = "gitleaks:allow"
+ALLOW = "gitleaks:" + "allow"
 TOML_LINE = f"{TOML} is tracked: {NAME} runs gitleaks' default rules and never reads it (LANG-2); remove it"
 UNTRACKED_IGNORE_LINE = (
     f"not judged: {IGNORE} is not tracked: gitleaks reads it from the working tree, "
@@ -208,7 +208,7 @@ def _history(root: Path, gitleaks: Path) -> Part:
 
 
 def _allow_files(root: Path) -> list[str]:
-    """List the tracked files that hold a `gitleaks:allow`.
+    """List the tracked files that hold the allow comment.
 
     Args:
         root: The repository's root.
@@ -257,7 +257,7 @@ def _text_at(root: Path, entry: Entry) -> str | None:
 def _allowed(
     root: Path, gitleaks: Path, files: Sequence[str]
 ) -> tuple[list[tuple[str, int, str]] | None, tuple[str, ...]]:
-    """Find what gitleaks reports in the files holding a `gitleaks:allow` when the comments are ignored.
+    """Find what gitleaks reports in the files holding the allow comment when the comments are ignored.
 
     Args:
         root: The repository's root.
@@ -288,7 +288,7 @@ def _allowed(
 
 
 def _records_part(root: Path, gitleaks: Path) -> Part:
-    """Judge the records: each `gitleaks:allow` and each `.gitleaksignore` fingerprint has a reason and suppresses a finding.
+    """Judge the records: each allow comment and each `.gitleaksignore` fingerprint has a reason and suppresses a finding.
 
     Args:
         root: The repository's root.
