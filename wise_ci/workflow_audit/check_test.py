@@ -197,7 +197,7 @@ def shell_seed(name: str, text: str, finding: str) -> Seed:
 TREE = (
     Seed("SEC-1", seed_path("undocumented.yml"), UNDOCUMENTED, "zizmor", "undocumented-permissions"),
     Seed("SEC-1", seed_path("excessive.yml"), EXCESSIVE, "zizmor", "excessive-permissions"),
-    Seed("workflow audit", seed_path("tagged.yml"), TAGGED, "zizmor", "unpinned-uses"),
+    Seed("workflow audit", seed_path("tagged.yml"), TAGGED, "zizmor", "[unpinned-uses]"),
     Seed("workflow audit", seed_path("undefined.yml"), UNDEFINED, "actionlint", 'undefined variable "nothere"'),
     Seed("SH-6", seed_path("unquoted.yml"), UNQUOTED, "actionlint", "SC2086"),
     shell_seed("undeclared.yml", SHELL_FREE, "no shell is declared"),
@@ -440,11 +440,7 @@ class TestStatusTable:
                 The completed process.
             """
             words = [str(word) for word in args]
-            if (
-                not seen["answered"]
-                and any(Path(word).name == tool for word in words[:3])
-                and (("--no-ignores" in words) == rerun)
-            ):
+            if not seen["answered"] and Path(words[0]).name == tool and (("--no-ignores" in words) == rerun):
                 seen["answered"] = True
                 return subprocess.CompletedProcess(args, status, stdout="", stderr="")
             return real(args, **cast(dict[str, Any], kwargs))
