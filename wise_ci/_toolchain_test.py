@@ -1104,10 +1104,15 @@ class TestManagers:
                 Unreadable("environment.yml", DOES_NOT_PARSE),
                 id="an-environment-file-that-does-not-parse",
             ),
+            pytest.param(
+                {"justfile": "build:\n    echo a\n    fi\n"},
+                Unreadable("justfile:2", DOES_NOT_PARSE),
+                id="a-recipe-shfmt-cannot-parse-names-its-first-line",
+            ),
         ],
     )
     def test_a_file_that_does_not_parse_is_unreadable(self, files: dict[str, str], expected: Unreadable) -> None:
-        """A `Pipfile` and an `environment.yml` that do not parse raise `Unreadable`, naming the file.
+        """A `Pipfile`, an `environment.yml` and a recipe that do not parse raise `Unreadable`, naming the file.
 
         Args:
             files: The files to seed.
@@ -1116,7 +1121,11 @@ class TestManagers:
         with pytest.raises(Unreadable) as raised:
             self.managers("python", files)
 
-        assert (raised.value.path, raised.value.why) == (expected.path, expected.why), f"raised {raised.value!r}"
+        assert (raised.value.path, raised.value.why, str(raised.value)) == (
+            expected.path,
+            expected.why,
+            str(expected),
+        ), f"raised {raised.value!r}"
 
     @pytest.mark.parametrize(
         ("files", "expected"),
