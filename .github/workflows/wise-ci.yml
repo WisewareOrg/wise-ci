@@ -63,8 +63,12 @@ jobs:
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: 2026.12.15
+          install_args: --locked uv
           add_shims_to_path: false
           cache: false
+        env:
+          # The repository's [env] and hooks must not run in the job whose output steers the analysis.
+          MISE_SAFE: 1
 
       - name: Write the languages to analyze to the step's outputs
         id: matrix
@@ -91,10 +95,29 @@ jobs:
         with:
           persist-credentials: false
 
+      # mise comes before init, which looks go up on PATH to install its tracing wrapper.
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: 2026.12.15
+          add_shims_to_path: false
+          cache: false
+        if: ${{ matrix.language == 'go' }}
+
+      # The leg analyses the tree as the repository's prepare leaves it.
+      - name: Prepare the repository
+        if: ${{ matrix.language == 'go' }}
+        run: uv run --locked wise-ci --prepare
+
       - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
+
+      # The build does not decide the leg: a repository whose Go builds only after its prepare is judged by its own checks.
+      - name: Build each Go module for the analysis
+        if: ${{ matrix.language == 'go' }}
+        continue-on-error: true
+        run: uv run --locked wise-ci --codeql-go-build
 
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
@@ -102,6 +125,10 @@ jobs:
           upload: never
           upload-database: false
           output: ${{ runner.temp }}/codeql-sarif
+
+      - name: Drop the results in untracked files
+        if: ${{ matrix.language == 'go' }}
+        run: uv run --locked wise-ci --codeql-sarif
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
