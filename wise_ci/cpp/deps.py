@@ -9,8 +9,6 @@ from pathlib import Path
 from wise_ci.cpp.warnings import Entry
 
 _PATH = re.compile(r"(?:\\ |\S)+")
-_DROPPED_FLAGS = frozenset({"-c", "-MD"})
-_DROPPED_WITH_VALUE = frozenset({"-o", "-MF"})
 
 
 def parse(text: str) -> tuple[Path, ...]:
@@ -95,20 +93,20 @@ def header(header: Path, entry: Entry) -> tuple[Path, ...] | None:
 
 
 def _kept(entry: Entry) -> list[str]:
-    """Drop from an entry's arguments what the header's unit must not carry.
+    """Drop from an entry's arguments what the header's unit replaces.
 
     Args:
         entry: The entry.
 
     Returns:
-        The arguments without `-c`, `-MD`, `-o` and `-MF` with its value, and the entry's own source.
+        The arguments without `-o` and its value and the entry's own source, which standard input replaces.
     """
     kept: list[str] = []
     arguments = iter(entry.arguments)
     for argument in arguments:
-        if argument in _DROPPED_WITH_VALUE:
+        if argument == "-o":
             next(arguments, None)
-        elif argument not in _DROPPED_FLAGS and entry.directory / argument != entry.file:
+        elif entry.directory / argument != entry.file:
             kept.append(argument)
     return kept
 

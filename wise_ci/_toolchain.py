@@ -1,5 +1,6 @@
 """The pin readers LANG-3's parts share: mise's files, `.tool-versions` and mise's own names."""
 
+import configparser
 import json
 import os
 import re
@@ -70,6 +71,19 @@ _ENVIRONMENT: dict[Language, dict[str, Callable[[str], bool]]] = {
     "bash": {},
     "cpp": {"CC": _any, "CXX": _any, "CMAKE_[A-Z]+_COMPILER": _any},
 }
+_CONDA_COMPILERS = frozenset(
+    f"{name}{suffix}" for name in ("gcc", "gxx", "clang", "clangxx") for suffix in ("", "_linux-64")
+)
+_PRESET_FILES = frozenset({"CMakePresets.json", "CMakeUserPresets.json"})
+_CMAKE_COMPILER = re.compile(r"CMAKE_[A-Z]+_COMPILER")
+_CMAKE_SET = re.compile(r"^[ \t]*set[ \t]*\([ \t]*(CMAKE_[A-Za-z]+_COMPILER)\b([^)\n]*)", re.IGNORECASE | re.MULTILINE)
+_MAKE_COMPILER = re.compile(
+    r"^[ \t]*(?:override[ \t]+|export[ \t]+)?(CC|CXX)[ \t]*(?:::?=|:::=|\?=|\+=|!=|=)[ \t]*(.*?)[ \t]*$", re.MULTILINE
+)
+_MAKEFILES = frozenset({"Makefile", "makefile", "GNUmakefile"})
+_BAZEL_COMPILER = re.compile(r"--\w+=(CC|CXX)=(\S*)")
+_CMAKE_FLAG = re.compile(r"(CMAKE_[A-Z]+_COMPILER|CMAKE_TOOLCHAIN_FILE)(:[A-Z]+)?=")
+_INI_HEADERS = r"^[[:space:]]*\[(binaries|settings)\][[:space:]]*$"
 _NOT_IN_REGISTRY = "not found in mise tool registry"
 _DOES_NOT_PARSE = "does not parse"
 _CONFIG_DIRECTORY = ".config/"
@@ -614,6 +628,36 @@ def _command_pins(language: Language, command: _commands.Command) -> list[Pin]:
             wrapper = next((word for word in words[2:] if word and word.startswith("golang.org/dl/")), None)
             if wrapper is not None:
                 pins.append(Pin(command.path, wrapper, ""))
+    elif language == "cpp":
+        pins.extend(_cmake_flag_pins(command))
+    return pins
+
+
+def _cmake_flag_pins(command: _commands.Command) -> list[Pin]:
+    """Read the CMake compiler and toolchain flags one command holds.
+
+    Args:
+        command: The command.
+
+    Returns:
+        A pin per `-DCMAKE_<LANG>_COMPILER=`, `-DCMAKE_TOOLCHAIN_FILE=`, `-D` followed by such a word, `--toolchain` and
+        `--toolchain=` word, named by the flag word to its `=` and valued by the text after it, or by the next word of a
+        detached `--toolchain`.
+    """
+    pins: list[Pin] = []
+    words = command.words
+    for index, word in enumerate(words):
+        following = words[index + 1] if index + 1 < len(words) else None
+        if word == "--toolchain":
+            pins.append(Pin(command.path, word, following or ""))
+        elif word is not None and word.startswith("--toolchain="):
+            pins.append(Pin(command.path, "--toolchain", word.partition("=")[2]))
+        elif word is not None and word.startswith("-D"):
+            text = following if word == "-D" else word
+            flag = _CMAKE_FLAG.match(text.removeprefix("-D")) if text is not None else None
+            if text is not None and flag is not None:
+                offset = len(text) - len(text.removeprefix("-D"))
+                pins.append(Pin(command.path, text[: offset + flag.end() - 1], text[offset + flag.end() :]))
     return pins
 
 
@@ -718,6 +762,143 @@ def _node_file_pins(root: Path, path: str) -> list[Pin]:
     ]
 
 
+def _text(root: Path, path: str) -> str:
+    """Read one tracked file as UTF-8 text.
+
+    Args:
+        root: The repository's root.
+        path: The file's repository-relative path.
+
+    Returns:
+        The text.
+
+    Raises:
+        Unreadable: When the file does not decode.
+    """
+    try:
+        return (root / path).read_bytes().decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise Unreadable(path, _DOES_NOT_PARSE) from error
+
+
+def _preset_pins(root: Path, path: str) -> list[Pin]:
+    """Read the compiler and toolchain settings of one CMake presets file's configure presets.
+
+    Args:
+        root: The repository's root.
+        path: The file's repository-relative path.
+
+    Returns:
+        A pin per `cacheVariables` key naming `CMAKE_<LANG>_COMPILER`, valued by its string or its `value`, and per
+        `toolchainFile`.
+
+    Raises:
+        Unreadable: When the file does not parse.
+    """
+    try:
+        document = json.loads(_text(root, path))
+    except ValueError as error:
+        raise Unreadable(path, _DOES_NOT_PARSE) from error
+    presets = document.get("configurePresets") if isinstance(document, dict) else None
+    pins: list[Pin] = []
+    for preset in presets if isinstance(presets, list) else []:
+        variables = preset.get("cacheVariables") if isinstance(preset, dict) else None
+        for key, value in variables.items() if isinstance(variables, dict) else []:
+            if _CMAKE_COMPILER.fullmatch(key):
+                pins.append(Pin(path, key, str(value.get("value", "")) if isinstance(value, dict) else str(value)))
+        if isinstance(preset, dict) and "toolchainFile" in preset:
+            pins.append(Pin(path, "toolchainFile", str(preset["toolchainFile"])))
+    return pins
+
+
+def _cpp_file_pins(root: Path, path: str) -> list[Pin]:
+    """Read the C and C++ compiler pins one tracked file holds as another manager's file.
+
+    Args:
+        root: The repository's root.
+        path: The file's repository-relative path.
+
+    Returns:
+        The pins of a conda environment, a CMake presets, `CMakeLists.txt` or `*.cmake` file, a Makefile or `*.mk`
+        file and a `.bazelrc`; none for any other file.
+
+    Raises:
+        Unreadable: When a file that holds such a pin does not parse.
+    """
+    name = PurePosixPath(path).name
+    if name in {"environment.yml", "environment.yaml"}:
+        return _dependency_pins(root, path, _CONDA_COMPILERS)
+    if name in _PRESET_FILES:
+        return _preset_pins(root, path)
+    if name == "CMakeLists.txt" or name.endswith(".cmake"):
+        return [Pin(path, match[1], (match[2].split() or [""])[0]) for match in _CMAKE_SET.finditer(_text(root, path))]
+    if name in _MAKEFILES or name.endswith(".mk"):
+        return [Pin(path, match[1], match[2]) for match in _MAKE_COMPILER.finditer(_text(root, path))]
+    if name.endswith(".bazelrc"):
+        return [Pin(path, match[1], match[2]) for match in _BAZEL_COMPILER.finditer(_text(root, path))]
+    return []
+
+
+def _ini_pins(root: Path) -> list[Pin]:
+    """Read the compiler keys of every tracked file holding a Meson `[binaries]` or a Conan `[settings]` section.
+
+    Args:
+        root: The repository's root.
+
+    Returns:
+        A pin per `c` or `cpp` key of a `[binaries]` section and per `compiler` or `compiler.` key of a `[settings]`
+        section, valued as `configparser` reads it with no interpolation.
+
+    Raises:
+        Unreadable: When `git grep` fails or such a file does not parse.
+    """
+    listing = subprocess.run(["git", "grep", "-lzIE", _INI_HEADERS], cwd=root, check=False, stdout=subprocess.PIPE)
+    if listing.returncode not in {0, 1}:
+        raise Unreadable(None, f"git grep exited {listing.returncode}")
+    pins: list[Pin] = []
+    for path in sorted(os.fsdecode(name) for name in listing.stdout.split(b"\0") if name):
+        parser = configparser.ConfigParser(interpolation=None, strict=False)
+        parser.optionxform = str  # ty: ignore[invalid-assignment] -- configparser's documented way to keep a key's case
+        try:
+            parser.read_string(_text(root, path))
+        except configparser.Error as error:
+            raise Unreadable(path, _DOES_NOT_PARSE) from error
+        if parser.has_section("binaries"):
+            pins.extend(Pin(path, key, value) for key, value in parser.items("binaries") if key in {"c", "cpp"})
+        if parser.has_section("settings"):
+            pins.extend(
+                Pin(path, key, value)
+                for key, value in parser.items("settings")
+                if key == "compiler" or key.startswith("compiler.")
+            )
+    return pins
+
+
+def _dockerfile_environment(root: Path, path: str) -> list[Pin]:
+    """Read the `ENV` instructions of one Dockerfile for the C and C++ compiler variables.
+
+    Args:
+        root: The repository's root.
+        path: The file's repository-relative path.
+
+    Returns:
+        A pin per `NAME=value` pair and per legacy `NAME value` instruction naming a variable the language reads.
+
+    Raises:
+        Unreadable: When the file does not decode.
+    """
+    pins: list[Pin] = []
+    for words in _instructions(_text(root, path)):
+        if words[0].upper() != "ENV" or len(words) < 2:
+            continue
+        if "=" in words[1]:
+            pairs = [word.partition("=") for word in words[1:] if "=" in word]
+            pins.extend(pin for name, _, value in pairs for pin in _variable_pin("cpp", path, name, value))
+        else:
+            pins.extend(_variable_pin("cpp", path, words[1], " ".join(words[2:])))
+    return pins
+
+
 def _file_pins(root: Path, path: str, language: Language) -> list[Pin]:
     """Read the pins one tracked file holds as another manager's file.
 
@@ -738,6 +919,8 @@ def _file_pins(root: Path, path: str, language: Language) -> list[Pin]:
         return _feature_pins(root, path, feature)
     if language == "node":
         return _node_file_pins(root, path)
+    if language == "cpp":
+        return _cpp_file_pins(root, path)
     if language != "python":
         return []
     if name == "Pipfile":
@@ -787,6 +970,10 @@ def managers(root: Path, language: Language) -> tuple[Pin, ...]:
         if path in step_files:
             pins.extend(_actions_environment(root, path, language))
         pins.extend(_file_pins(root, path, language))
+        if language == "cpp" and _commands.is_dockerfile(path):
+            pins.extend(_dockerfile_environment(root, path))
+    if language == "cpp":
+        pins.extend(_ini_pins(root))
     for command in _commands.commands(root):
         if command.kind != "script":
             pins.extend(_command_pins(language, command))
