@@ -98,6 +98,29 @@ class MiseWiring(Wiring):
         assert lines[:1] == [f"{self.CHECK}: mise is not on PATH"], f"standard error was {run.stderr!r}"
 
 
+class ToolchainWiring(Wiring):
+    """A root `mise.toml` that is not TOML makes the toolchain part not judged, and every other part still prints.
+
+    Attributes:
+        PARTS: The check's parts, in the order its output prints them.
+    """
+
+    PARTS: tuple[str, ...]
+
+    def test_a_mise_file_that_cannot_be_read_makes_the_toolchain_part_not_judged_and_the_others_still_run(self) -> None:
+        """A tracked mise file that is not TOML leaves the toolchain section one not-judged line, every part printed."""
+        self.repo.write("mise.toml", "[tools\n")
+
+        run = self.repo.launch(self.CHECK)
+
+        found = _testing.sections(run.output, self.CHECK)
+        assert run.verdict == "not judged", f"verdict was {run.verdict!r}, expected 'not judged'; output:\n{run.output}"
+        assert found["toolchain"].strip() == "not judged: mise.toml: does not parse", (
+            f"toolchain: {found['toolchain']!r}"
+        )
+        assert list(found) == list(self.PARTS), f"sections were {list(found)!r}, expected {list(self.PARTS)!r}"
+
+
 class JunitWiring(Wiring):
     """A report that does not parse makes the part reading it not judged.
 

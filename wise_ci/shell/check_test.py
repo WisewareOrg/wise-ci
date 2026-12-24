@@ -764,15 +764,17 @@ class TestStatusTable:
         assert line in found["lint"].splitlines(), f"lint's section was {found['lint']!r}"
 
 
-class TestWiring(wiring.MiseWiring, wiring.NothingToJudge):
+class TestWiring(wiring.MiseWiring, wiring.NothingToJudge, wiring.ToolchainWiring):
     """The shapes every static check carries, instantiated for `shell`.
 
     Attributes:
         CHECK: The check's name.
+        PARTS: The check's parts, in the order its output prints them.
         NOTHING_LINE: The line printed with nothing to judge.
         build_valid: The check's builder of its valid repository.
     """
 
     CHECK = CHECK
+    PARTS = PARTS
     NOTHING_LINE = NOTHING_LINE
     build_valid = staticmethod(fixtures.build_valid)

@@ -22,7 +22,7 @@ import pytest
 
 from wise_ci import _testing
 from wise_ci._runner import Verdict
-from wise_ci._testing import python_project
+from wise_ci._testing import python_project, wiring
 from wise_ci._testing.gitleaks import MARKER
 from wise_ci._testing.repo import FixtureRepo, Run
 from wise_ci.python import check, fixtures
@@ -622,19 +622,6 @@ class TestPython:
         )
         assert LINE_LENGTH_DIFFERS in found["floor"].splitlines(), f"floor's section was {found['floor']!r}"
 
-    def test_a_mise_file_that_cannot_be_read_makes_the_toolchain_part_not_judged_and_the_others_still_run(self) -> None:
-        """A tracked mise file that is not TOML leaves the toolchain section one not-judged line, every part printed."""
-        self.repo.write("mise.toml", "[tools\n")
-
-        run = self.repo.launch("python")
-
-        found = _testing.sections(run.output, "python")
-        assert run.verdict == "not judged", f"verdict was {run.verdict!r}, expected 'not judged'; output:\n{run.output}"
-        assert found["toolchain"].strip() == "not judged: mise.toml: does not parse", (
-            f"toolchain: {found['toolchain']!r}"
-        )
-        assert list(found) == list(PARTS), f"sections were {list(found)!r}, expected every part in order"
-
     def test_without_a_venv_ty_is_not_judged_and_the_other_parts_still_run(self) -> None:
         """Without a `.venv`, ty is not judged, the verdict is not judged, and the other parts still run."""
         shutil.rmtree(self.repo.root / VENV)
@@ -771,3 +758,17 @@ class TestStatusTable:
         printed = capsys.readouterr().out.splitlines()
         assert verdict == Verdict.NOT_JUDGED, f"verdict was {verdict!r}, expected NOT_JUDGED"
         assert f"not judged: {tool} exited 2" in printed, f"standard output was {printed}"
+
+
+class TestWiring(wiring.ToolchainWiring):
+    """The shapes every language check carries, instantiated for `python`.
+
+    Attributes:
+        CHECK: The check's name.
+        PARTS: The check's parts, in the order its output prints them.
+        build_valid: The check's builder of its valid repository.
+    """
+
+    CHECK = "python"
+    PARTS = PARTS
+    build_valid = staticmethod(fixtures.build_valid)

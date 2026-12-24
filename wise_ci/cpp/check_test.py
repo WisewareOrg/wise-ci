@@ -2061,15 +2061,17 @@ class TestSarifReview:
             assert isinstance(review, Review), f"the review was {review!r}"
 
 
-class TestWiring(wiring.ConfigWiring, wiring.MiseWiring, wiring.NothingToJudge):
+class TestWiring(wiring.ConfigWiring, wiring.MiseWiring, wiring.NothingToJudge, wiring.ToolchainWiring):
     """The shapes every language check carries, instantiated for `cpp`.
 
     Attributes:
         CHECK: The check's name.
+        PARTS: The check's parts, in the order its output prints them.
         NOTHING_LINE: The line printed with nothing to judge, none for this check.
         build_valid: The check's builder of its valid repository.
     """
 
     CHECK = CHECK
+    PARTS = PARTS
     NOTHING_LINE = None
     build_valid = staticmethod(fixtures.build_valid)
