@@ -14,16 +14,19 @@ from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
-from wise_ci import _audit, _config, _toolchain
+from wise_ci import _audit, _commands, _config, _toolchain
 from wise_ci._config import Ecosystem
 from wise_ci._runner import Verdict
-from wise_ci.python_audit import report
+from wise_ci.python_audit import commands, report, spawns
 
 NAME = __name__.split(".")[1]
 PYPROJECT = "pyproject.toml"
 LOCK = "uv.lock"
 _ENVIRONMENT_PREFIX = "PIP_AUDIT_"
 _EXPORT = ("--frozen", "--all-packages", "--all-groups", "--all-extras", "--no-emit-workspace")
+_BYPASS = "installs the project with pip, bypassing its lock (PY-6)"
+_CHANGES = "changes the lock (PY-6)"
+_DEV = "installs development dependencies (PY-10)"
 
 
 class Audit(NamedTuple):
@@ -98,8 +101,60 @@ def _lock_of(directory: str) -> str:
     return LOCK if directory == "." else f"{directory}/{LOCK}"
 
 
+def _project(root: Path, path: str) -> commands.Project:
+    """Name a uv project by its directory and its `[project] name`.
+
+    Args:
+        root: The repository's root.
+        path: The project's tracked `pyproject.toml`.
+
+    Returns:
+        The project, its name empty when the file is not valid TOML or names none.
+    """
+    try:
+        document = tomllib.loads((root / path).read_bytes().decode("utf-8"))
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError):
+        document = {}
+    name = document.get("project", {}).get("name", "")
+    return commands.Project(PurePosixPath(path).parent.as_posix(), name if isinstance(name, str) else "")
+
+
+def _command_lines(root: Path, projects: list[commands.Project]) -> tuple[list[str], bool]:
+    """Find the tracked commands that change the lock, install development dependencies or install a project.
+
+    Args:
+        root: The repository's root.
+        projects: The uv projects.
+
+    Returns:
+        One line for each cause each command meets, sorted by path then line, a command's causes in the order lock,
+        development dependencies, project; and False when a body could not be read, whose line is then the only one.
+    """
+    try:
+        found = (*_commands.commands(root), *spawns.commands(root))
+    except _commands.Unparsed as unparsed:
+        return [str(unparsed)], False
+    lines: list[tuple[str, int, str]] = []
+    for command in found:
+        text = " ".join("<not literal>" if word is None else word for word in command.words)
+        causes = (
+            (commands.changes_lock(command), _CHANGES),
+            (commands.installs_dev(command), _DEV),
+            (commands.installs_project(command, projects), _BYPASS),
+        )
+        lines += [
+            (command.path, command.line, f"{command.path}:{command.line}: {text}: {cause}")
+            for hit, cause in causes
+            if hit
+        ]
+    return [line for _, _, line in sorted(lines, key=lambda each: each[:2])], True
+
+
 def _committed(root: Path, projects: list[str], locks: set[str]) -> tuple[list[str], Verdict, list[str]]:
-    """Judge that each uv project's workspace root has a tracked lock, and that every tracked lock has a project.
+    """Judge the tracked locks, and the tracked commands that change a lock or install a project.
+
+    Each uv project's workspace root has a tracked lock, every tracked lock has a project, and no tracked command
+    changes a lock, installs development dependencies or installs a project.
 
     Args:
         root: The repository's root.
@@ -126,6 +181,9 @@ def _committed(root: Path, projects: list[str], locks: set[str]) -> tuple[list[s
     if judged:
         owned = {_lock_of(workspace) for workspace in roots}
         lines += [f"{lock}: belongs to no uv project" for lock in sorted(locks - owned)]
+    offending, read = _command_lines(root, [_project(root, path) for path in projects])
+    lines += offending
+    judged = judged and read
     verdict = Verdict.NOT_JUDGED if not judged else Verdict.FAILED if lines else Verdict.PASSED
     return lines, verdict, [workspace for workspace in roots if _lock_of(workspace) in locks]
 
