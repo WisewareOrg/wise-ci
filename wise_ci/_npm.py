@@ -9,9 +9,11 @@ import tempfile
 from pathlib import Path
 
 from wise_ci._cache import cache_base, cache_key
+from wise_ci._mise import TRANSPORT
 from wise_ci._runner import Verdict
 
 _PACKAGE_FILES = ("package.json", "package-lock.json")
+_TRANSPORT = (*TRANSPORT, "NODE_EXTRA_CA_CERTS")
 
 
 def _wheel() -> Path:
@@ -29,13 +31,15 @@ def child_env() -> dict[str, str]:
     No secret from the runner's own environment, `GITHUB_TOKEN` included, reaches a child this way.
 
     Returns:
-        `PATH`, led by the wheel's bin directory, and `HOME` when set.
+        `PATH`, led by the wheel's bin directory, `HOME` when set, and each proxy and certificate variable the caller
+        set.
     """
     wheel_bin = str(_wheel() / "bin")
     caller_path = os.environ.get("PATH")
     env = {"PATH": f"{wheel_bin}{os.pathsep}{caller_path}" if caller_path else wheel_bin}
     if "HOME" in os.environ:
         env["HOME"] = os.environ["HOME"]
+    env.update({name: os.environ[name] for name in _TRANSPORT if name in os.environ})
     return env
 
 
