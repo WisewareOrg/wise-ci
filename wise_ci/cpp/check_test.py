@@ -20,6 +20,7 @@ import pytest
 
 from wise_ci import _runner, _testing, _text
 from wise_ci._runner import Verdict
+from wise_ci._sarif import Review, SarifError, Scope
 from wise_ci._testing import cpp_project, wiring
 from wise_ci._testing.package_copy import package_copy
 from wise_ci._testing.repo import FixtureRepo, Run, render_toml
@@ -1966,6 +1967,111 @@ class TestStatusTable:
         assert start is not None, f"{part} printed {printed}, not {consecutive}"
         assert not closes or following is None or following.startswith(f"{CHECK}: "), f"{part} printed {printed}"
         assert not any("passed" in text for text in printed), f"a pass was printed: {printed}"
+
+
+class TestSarifReview:
+    """`sarif_review(root, sarif)`: the hook the runner gives the analysis's SARIF, over the captured seed run."""
+
+    @pytest.fixture(autouse=True)
+    def setup(self, tmp_path: Path) -> None:
+        """Make the repository of the extracted files, which a case adds to.
+
+        Args:
+            tmp_path: The case's temporary directory.
+        """
+        self.tmp_path = tmp_path
+        self.repo = FixtureRepo(tmp_path / "repo")
+        for path in fixtures.listed(fixtures.seeds(), fixtures.EXTRACTED):
+            self.repo.write(path, "")
+
+    def prepared(self, monkeypatch: pytest.MonkeyPatch, files: dict[str, str] | None = None) -> Path:
+        """Build the C and C++ project, add the files, run its prepare and work from its root.
+
+        Args:
+            monkeypatch: The case's patcher.
+            files: The tracked files to add to the project, by path.
+
+        Returns:
+            The repository's root.
+        """
+        repo = FixtureRepo(self.tmp_path / "prepared")
+        fixtures.build_valid(repo)
+        cpp_project.assert_toolchain()
+        repo.commit()
+        cpp_project.Compiled(repo).stage(files or {})
+        monkeypatch.chdir(repo.root)
+        _testing.set_environ(monkeypatch, repo.env)
+        return repo.root
+
+    def test_no_extracted_list_is_refused_with_no_path(self) -> None:
+        """Without the `successfully-extracted-files` diagnostics every file would read as not analysed."""
+        document = fixtures.without_notifications(fixtures.seeds(), fixtures.EXTRACTED)
+
+        with pytest.raises(SarifError) as raised:
+            check.sarif_review(self.repo.root, document)
+
+        assert (raised.value.path, raised.value.cause) == (None, fixtures.NO_DIAGNOSTICS), f"raised {raised.value!r}"
+
+    @pytest.mark.parametrize("fprime_result", [True, False], ids=["a-result-of-an-fprime-rule", "no-such-result"])
+    def test_a_repository_naming_no_compile_commands_refuses_a_result_of_an_fprime_rule_and_otherwise_has_no_scope(
+        self, fprime_result: bool
+    ) -> None:
+        """Flight code cannot be told without `[cpp] compile-commands`: an F´ result refuses, none leaves no scope.
+
+        Args:
+            fprime_result: Whether the SARIF holds a result of a `wise-ci/fprime/` rule.
+        """
+        self.repo.write(fixtures.LACKING, "")
+        document = fixtures.seeds() if fprime_result else fixtures.without_fprime_results(fixtures.seeds())
+
+        if fprime_result:
+            with pytest.raises(SarifError) as raised:
+                check.sarif_review(self.repo.root, document)
+            assert (raised.value.path, raised.value.cause) == (None, fixtures.NO_COMPILE_COMMANDS), (
+                f"raised {raised.value!r}"
+            )
+        else:
+            review = check.sarif_review(self.repo.root, document)
+            assert review == Review(None, (fixtures.not_extracted(fixtures.LACKING),)), f"the review was {review!r}"
+
+    def test_over_the_prepared_builder_the_scope_is_the_fprime_prefix_and_the_builders_flight_files(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The flight files are `deps.flight`'s over the project's compile database, which `FLIGHT_FILES` names once.
+
+        Args:
+            monkeypatch: The case's patcher.
+        """
+        root = self.prepared(monkeypatch)
+
+        review = check.sarif_review(root, fixtures.seeds())
+
+        assert review.scope == Scope(fixtures.FPRIME, cpp_project.FLIGHT_FILES), f"the review was {review!r}"
+
+    @pytest.mark.parametrize("fprime_result", [True, False], ids=["a-result-of-an-fprime-rule", "no-such-result"])
+    def test_a_header_that_does_not_preprocess_alone_refuses_a_result_of_an_fprime_rule_and_otherwise_raises_nothing(
+        self, monkeypatch: pytest.MonkeyPatch, fprime_result: bool
+    ) -> None:
+        """Flight code cannot be told while a header fails to preprocess: an F´ result is refused, the rest is read.
+
+        Args:
+            monkeypatch: The case's patcher.
+            fprime_result: Whether the SARIF holds a result of a `wise-ci/fprime/` rule.
+        """
+        path = f"{FLIGHT}/Dependent.hpp"
+        root = self.prepared(monkeypatch, {path: header("SEEDS_DEPENDENT_HPP", '#include "absent.hpp"')})
+        document = fixtures.seeds() if fprime_result else fixtures.without_fprime_results(fixtures.seeds())
+
+        if fprime_result:
+            with pytest.raises(SarifError) as raised:
+                check.sarif_review(root, document)
+            assert (raised.value.path, raised.value.cause) == (
+                None,
+                f"results of F´ rules cannot be scoped to flight code: {path}: does not preprocess alone",
+            ), f"raised {raised.value!r}"
+        else:
+            review = check.sarif_review(root, document)
+            assert isinstance(review, Review), f"the review was {review!r}"
 
 
 class TestWiring(wiring.ConfigWiring, wiring.MiseWiring, wiring.NothingToJudge):
