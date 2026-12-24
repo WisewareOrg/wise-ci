@@ -1,4 +1,4 @@
-"""Specifies the commands a tracked Python file spawns: the literal `subprocess` and `os.system` calls it holds."""
+"""Specifies the commands a tracked Python file spawns: the `subprocess`, `os` and `asyncio` spawning calls it holds."""
 
 from pathlib import Path
 
@@ -65,6 +65,48 @@ class TestSpawns:
                 id="a-name-bound-by-from-subprocess-import",
             ),
             pytest.param(
+                'import subprocess as sp\n\nsp.run(["pip", "install", "."])\n',
+                [(SCRIPT, 3, "script", ("pip", "install", "."))],
+                id="a-module-imported-under-an-alias",
+            ),
+            pytest.param(
+                'from os import system\n\nsystem("pip install .")\n',
+                [(SCRIPT, 3, "script", ("pip", "install", "."))],
+                id="os-system-bound-by-from-os-import",
+            ),
+            pytest.param(
+                'import subprocess\n\nsubprocess.run(("pip", "install", "."))\n',
+                [(SCRIPT, 3, "script", ("pip", "install", "."))],
+                id="a-tuple-of-words",
+            ),
+            pytest.param(
+                'import subprocess\n\nsubprocess.run(args=["pip", "install", "."])\n',
+                [(SCRIPT, 3, "script", ("pip", "install", "."))],
+                id="the-args-keyword",
+            ),
+            pytest.param(
+                'import os\n\nos.posix_spawn("/usr/bin/pip", ["pip", "install", "."], os.environ)\n',
+                [(SCRIPT, 3, "script", ("pip", "install", "."))],
+                id="a-posix-spawn-argument-list",
+            ),
+            pytest.param(
+                'import os\n\nos.posix_spawnp("pip", ("pip", "install", "."), {})\n',
+                [(SCRIPT, 3, "script", ("pip", "install", "."))],
+                id="a-posix-spawnp-argument-tuple",
+            ),
+            pytest.param(
+                "import asyncio\n\n\nasync def go():\n"
+                '    await asyncio.create_subprocess_shell("cd x && pip install .")\n',
+                [(SCRIPT, 5, "script", ("cd", "x")), (SCRIPT, 5, "script", ("pip", "install", "."))],
+                id="an-asyncio-shell-string-yields-each-of-its-commands",
+            ),
+            pytest.param(
+                "import asyncio\nimport sys\n\n\nasync def go():\n"
+                '    await asyncio.create_subprocess_exec(sys.executable, "-m", "pip", "install", ".")\n',
+                [(SCRIPT, 6, "script", ("python", "-m", "pip", "install", "."))],
+                id="an-asyncio-exec-with-the-words-as-arguments",
+            ),
+            pytest.param(
                 'import subprocess\n\nsubprocess.run(["uv", "lock", "--check"])\n',
                 [(SCRIPT, 3, "script", ("uv", "lock", "--check"))],
                 id="a-uv-lock-check",
@@ -72,7 +114,7 @@ class TestSpawns:
         ],
     )
     def test_a_literal_call_is_a_command_of_kind_script_on_its_line(self, text: str, expected: Read) -> None:
-        """A call whose first argument is a list of string constants or one string constant is read whole.
+        """A spawning call whose command is a list or tuple of string constants or one string constant is read whole.
 
         Args:
             text: The file's text.
@@ -93,6 +135,9 @@ class TestSpawns:
         [
             pytest.param("import subprocess\n\ncmd = []\nsubprocess.run(cmd)\n", id="a-first-argument-that-is-a-name"),
             pytest.param('print("pip install .")\n', id="a-call-that-is-not-a-spawn"),
+            pytest.param(
+                'from invoke import run\n\nrun(["pip", "install", "."])\n', id="a-name-bound-by-another-modules-import"
+            ),
         ],
     )
     def test_a_call_whose_command_cannot_be_read_gives_no_command(self, text: str) -> None:
