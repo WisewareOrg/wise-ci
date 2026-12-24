@@ -111,6 +111,46 @@ def _kept(entry: Entry) -> list[str]:
     return kept
 
 
+def lists(entries: Sequence[Entry]) -> dict[Path, tuple[Path, ...]]:
+    """Preprocess each entry for its dependency list, so its compile can carry the flags its list decides.
+
+    Each entry runs its own arguments less `-o` and its argument, then `-M -MF <temporary file>`, in its `directory`:
+    the trailing `-MF` wins over an entry's own.
+
+    Args:
+        entries: The entries, in database order.
+
+    Returns:
+        Each entry's source and its dependency list as the compiler wrote it. A source an earlier entry already listed
+        is not preprocessed again, and an entry whose preprocess cannot run or exits non-zero is left out.
+    """
+    found: dict[Path, tuple[Path, ...]] = {}
+    for entry in entries:
+        if entry.file in found:
+            continue
+        with tempfile.TemporaryDirectory() as scratch:
+            listing = Path(scratch) / "entry.d"
+            arguments = iter(entry.arguments)
+            command: list[str] = []
+            for argument in arguments:
+                if argument == "-o":
+                    next(arguments, None)
+                else:
+                    command.append(argument)
+            try:
+                done = subprocess.run(
+                    [*command, "-M", "-MF", str(listing)],
+                    cwd=entry.directory,
+                    capture_output=True,
+                    check=False,
+                )
+            except OSError:
+                continue
+            if done.returncode == 0:
+                found[entry.file] = parse(listing.read_text(encoding="utf-8"))
+    return found
+
+
 def flight(
     root: Path,
     entries: Sequence[Entry],
