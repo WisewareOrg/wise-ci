@@ -503,7 +503,7 @@ def commands_tree(tmp_path_factory: pytest.TempPathFactory) -> Run:
     repo.seed(
         {
             "justfile": "build:\n    @uv lock\n",
-            "Dockerfile": "FROM scratch\nRUN pip install .\n",
+            "Dockerfile": "FROM scratch\nRUN pip install .\nRUN uv sync --locked\nRUN pip install $T\nRUN uv sync --upgrade\n",
             "bin/setup": Executable("#!/usr/bin/env bash\npip install .\n"),
             "tools/setup.py": 'import subprocess\n\nsubprocess.run(["pip", "install", "."])\n',
         }
@@ -516,17 +516,33 @@ class TestCommandsTree:
     """One tree holding a command that changes the lock or installs the project in each place a command is written."""
 
     BYPASS = "installs the project with pip, bypassing its lock (PY-6)"
+    LOCK = "changes the lock (PY-6)"
+    DEV = "installs development dependencies (PY-10)"
+    LINES = (
+        f"Dockerfile:2: pip install .: {BYPASS}",
+        f"Dockerfile:3: uv sync --locked: {DEV}",
+        f"Dockerfile:4: pip install <not literal>: {BYPASS}",
+        f"Dockerfile:5: uv sync --upgrade: {LOCK}",
+        f"Dockerfile:5: uv sync --upgrade: {DEV}",
+        f"bin/setup:2: pip install .: {BYPASS}",
+        f"justfile:2: uv lock: {LOCK}",
+        f"tools/setup.py:3: pip install .: {BYPASS}",
+    )
 
     @pytest.mark.parametrize(
         "line",
         [
-            pytest.param("justfile:2: uv lock: changes the lock (PY-6)", id="a-prefixed-recipe-line"),
-            pytest.param(f"Dockerfile:2: pip install .: {BYPASS}", id="a-run-line"),
-            pytest.param(f"bin/setup:2: pip install .: {BYPASS}", id="a-suffixless-script-found-by-its-shebang"),
-            pytest.param(f"tools/setup.py:3: pip install .: {BYPASS}", id="a-python-script-through-spawns"),
+            pytest.param(LINES[6], id="a-prefixed-recipe-line"),
+            pytest.param(LINES[0], id="a-run-line-installing-the-project"),
+            pytest.param(LINES[1], id="a-run-line-syncing-the-development-group"),
+            pytest.param(LINES[2], id="a-run-line-whose-target-is-not-a-literal"),
+            pytest.param(LINES[3], id="a-run-line-changing-the-lock-and-installing-the-development-group-first-line"),
+            pytest.param(LINES[4], id="a-run-line-changing-the-lock-and-installing-the-development-group-second-line"),
+            pytest.param(LINES[5], id="a-suffixless-script-found-by-its-shebang"),
+            pytest.param(LINES[7], id="a-python-script-through-spawns"),
         ],
     )
-    def test_each_offending_command_fails_committed_naming_its_file_line_and_command(
+    def test_each_offending_command_fails_committed_naming_its_file_line_command_and_cause(
         self, commands_tree: Run, line: str
     ) -> None:
         """The command's line is printed whole under `committed`, and the run fails.
@@ -541,6 +557,16 @@ class TestCommandsTree:
             f"verdict was {commands_tree.verdict!r}; output:\n{commands_tree.output}"
         )
         assert line in found, f"committed's section was {found}"
+
+    def test_committed_prints_exactly_those_lines_in_path_then_line_order(self, commands_tree: Run) -> None:
+        """No other line is printed, and the lines are sorted by path then line, a command's causes lock first.
+
+        Args:
+            commands_tree: The one launch.
+        """
+        found = section_lines(commands_tree, "committed")
+
+        assert found == list(self.LINES), f"committed's section was {found}"
 
 
 class TestWiring(wiring.ConfigWiring, wiring.NothingToJudge, wiring.AuditRecordWiring, wiring.IncompleteAuditWiring):
