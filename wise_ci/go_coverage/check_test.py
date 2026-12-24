@@ -56,7 +56,7 @@ def go_file(package: str, body: str = "") -> str:
     return f"// Package {package} is a seed.\npackage {package}\n{body}"
 
 
-def test_file(package: str, body: str) -> str:
+def go_test_file(package: str, body: str) -> str:
     """Write a Go test file of one package.
 
     Args:
@@ -118,7 +118,7 @@ UNREACHED = go_file(
     "unreached",
     "\n// Used is called by the test.\nfunc Used() int {\n\treturn 1\n}\n\n// Unused is called by none.\nfunc Unused() int {\n\treturn 2\n}\n",
 )
-UNREACHED_TEST = test_file(
+UNREACHED_TEST = go_test_file(
     "unreached", 'func TestUsed(t *testing.T) {\n\tif Used() != 1 {\n\t\tt.Fatal("Used")\n\t}\n}\n'
 )
 ZERO_PACKAGE = go_file(
@@ -149,7 +149,7 @@ NESTED = go_file(
     "nested",
     "\n// Used is called by the test.\nfunc Used() int {\n\treturn 7\n}\n\n// Unused is called by none.\nfunc Unused() int {\n\treturn 8\n}\n",
 )
-NESTED_TEST = test_file("nested", 'func TestUsed(t *testing.T) {\n\tif Used() != 7 {\n\t\tt.Fatal("Used")\n\t}\n}\n')
+NESTED_TEST = go_test_file("nested", 'func TestUsed(t *testing.T) {\n\tif Used() != 7 {\n\t\tt.Fatal("Used")\n\t}\n}\n')
 MOCKS = go_file("mocks", "\n// Idle is called by no test.\nfunc Idle() int {\n\treturn 9\n}\n")
 MOCK_CLIENT = go_file("client", "\n// Idle is called by no test.\nfunc Idle() int {\n\treturn 10\n}\n")
 CANARY = go_file(
@@ -181,8 +181,8 @@ REACH_FILES = {
     f"{GOSRC}/canaryuser/canaryuser.go": CANARY_USER,
     f"{GOSRC}/canaryuser/canaryuser_test.go": CANARY_USER_TEST,
 }
-FAILING_TEST = test_file("failing", 'func TestFails(t *testing.T) {\n\tt.Fatal("this test fails")\n}\n')
-SUBTEST_FAILING = test_file(
+FAILING_TEST = go_test_file("failing", 'func TestFails(t *testing.T) {\n\tt.Fatal("this test fails")\n}\n')
+SUBTEST_FAILING = go_test_file(
     "subfail",
     'func TestParent(t *testing.T) {\n\tt.Run("child", func(t *testing.T) {\n\t\tt.Fatal("the child fails")\n\t})\n}\n',
 )
@@ -190,12 +190,12 @@ TESTMAIN_EXIT = (
     'package mainexit\n\nimport (\n\t"os"\n\t"testing"\n)\n\nfunc TestMain(m *testing.M) {\n\tm.Run()\n\tos.Exit(1)\n}\n\n'
     "func TestFine(t *testing.T) {}\n"
 )
-RACY = test_file(
+RACY = go_test_file(
     "racy",
     "func TestRace(t *testing.T) {\n\tvar n int\n\tdone := make(chan struct{})\n\tgo func() {\n\t\tn++\n\t\tclose(done)\n\t}()\n"
     "\tn++\n\t<-done\n}\n",
 )
-SKIPPING = test_file(
+SKIPPING = go_test_file(
     "skipper",
     'func TestSkipTop(t *testing.T) {\n\tt.Skip("skipped at the top")\n}\n\nfunc TestSkips(t *testing.T) {\n'
     '\tt.Run("kid", func(t *testing.T) {\n\t\tt.Skip("skipped inside")\n\t})\n}\n',
@@ -243,17 +243,17 @@ class TestReachTree:
     @pytest.mark.parametrize(
         ("path", "text", "needle"),
         [
-            pytest.param(f"{GOSRC}/unreached/unreached.go", UNREACHED, "func Unused", id="an-unreached-statement"),
-            pytest.param(f"{GOSRC}/zeropkg/zeropkg.go", ZERO_PACKAGE, "func Idle", id="a-package-no-test-imports"),
-            pytest.param(f"{GOSRC}/sysreach/sysreach.go", SYSTEM_REACH, "func Hit", id="reached-only-by-a-system-test"),
-            pytest.param(f"{GOSRC}/nested/nested.go", NESTED, "func Unused", id="in-a-nested-module"),
-            pytest.param(f"{GOSRC}/canarytest/canarytest.go", CANARY, "func Idle", id="a-package-only-tests-import"),
+            pytest.param(f"{GOSRC}/unreached/unreached.go", UNREACHED, "return 2", id="an-unreached-statement"),
+            pytest.param(f"{GOSRC}/zeropkg/zeropkg.go", ZERO_PACKAGE, "return 3", id="a-package-no-test-imports"),
+            pytest.param(f"{GOSRC}/sysreach/sysreach.go", SYSTEM_REACH, "return 6", id="reached-only-by-a-system-test"),
+            pytest.param(f"{GOSRC}/nested/nested.go", NESTED, "return 8", id="in-a-nested-module"),
+            pytest.param(f"{GOSRC}/canarytest/canarytest.go", CANARY, "return 11", id="a-package-only-tests-import"),
         ],
     )
     def test_a_block_no_measured_test_reaches_fails_reach_naming_the_file_and_the_line(
         self, run: Run, path: str, text: str, needle: str
     ) -> None:
-        """The block's start line is the function's line: `describe`'s line, whole, in the `reach` section.
+        """The block's start line is the line of its first statement: `describe`'s line, whole, in the `reach` section.
 
         Args:
             run: The run.
@@ -466,7 +466,7 @@ class TestOwnLaunches:
             {
                 f"{GOSRC}/tagged/tagged.go": go_file("tagged"),
                 f"{GOSRC}/tagged/tagged_test.go": "//go:build x\n\n"
-                + test_file("tagged", 'func TestBehindTheTag(t *testing.T) {\n\tt.Fatal("built with the tag")\n}\n'),
+                + go_test_file("tagged", 'func TestBehindTheTag(t *testing.T) {\n\tt.Fatal("built with the tag")\n}\n'),
             },
             GOFLAGS="-tags=x",
         )
@@ -481,7 +481,7 @@ class TestOwnLaunches:
 
         run = self.repo.launch(CHECK)
 
-        expected = f"{GOSRC}/mocks/mocks.go:{at(MOCKS, 'func Idle')}: line not reached"
+        expected = f"{GOSRC}/mocks/mocks.go:{at(MOCKS, 'return 9')}: line not reached"
         assert run.verdict == "failed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
         assert expected in section_lines(run, "reach"), f"reach was:\n{run.output}"
 
@@ -495,7 +495,7 @@ class TestOwnLaunches:
                 "broken/main.go": go_file("broken"),
                 "skipmod/go.mod": f"module example.com/skipmod\n\ngo {go_project.pin(go_project.GO_PIN)}\n",
                 "skipmod/skipmod.go": go_file("skipmod"),
-                "skipmod/skipmod_test.go": test_file(
+                "skipmod/skipmod_test.go": go_test_file(
                     "skipmod", 'func TestSkipped(t *testing.T) {\n\tt.Skip("skipped")\n}\n'
                 ),
             }
