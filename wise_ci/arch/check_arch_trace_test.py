@@ -569,7 +569,7 @@ class TestReadTree:
             path.write_text(text)
 
     @pytest.mark.parametrize(("files", "expected"), TREE_READS)
-    def test_the_tree_reads_the_items_in_order(self, files: dict[str, str], expected: tuple[trace.Item, ...]):
+    def test_the_tree_reads_the_items_in_order(self, files: dict[str, str], expected: tuple[trace.Item, ...]) -> None:
         """The tree reads the items in order.
 
         Args:
@@ -583,7 +583,7 @@ class TestReadTree:
         assert read.items == expected, f"read {read.items!r}, expected {expected!r}"
 
     @pytest.mark.parametrize(("relative", "text", "message"), TREE_REJECTS)
-    def test_an_unreadable_file_exits_naming_the_file(self, relative: str, text: str, message: str):
+    def test_an_unreadable_file_exits_naming_the_file(self, relative: str, text: str, message: str) -> None:
         """An unreadable file exits with the `FAILED` verdict and names the file on standard error.
 
         Args:
@@ -632,7 +632,7 @@ class TestResolveLinks:
     @pytest.mark.parametrize(("targets", "links", "expected"), LINK_RESOLUTIONS)
     def test_each_link_resolves_or_reports_one_problem(
         self, targets: dict[str, object], links: list[trace.Link], expected: list[str]
-    ):
+    ) -> None:
         """Each link resolves or reports one problem.
 
         Args:
@@ -646,7 +646,7 @@ class TestResolveLinks:
 
         assert problems == expected, f"problems {problems!r}, expected {expected!r}"
 
-    def test_a_file_url_inside_the_repository_resolves(self):
+    def test_a_file_url_inside_the_repository_resolves(self) -> None:
         """P16: the target name carries a space, so `url2pathname` must decode it."""
         self.arrange({"src/dir with space": DIRECTORY})
         link = trace.Link(
@@ -659,7 +659,7 @@ class TestResolveLinks:
 
         assert problems == [], f"problems {problems!r}, expected none"
 
-    def test_a_symlink_leaving_the_repository_is_reported_with_its_realpath(self):
+    def test_a_symlink_leaving_the_repository_is_reported_with_its_realpath(self) -> None:
         """P18: a symlink leaving the repository is reported with its realpath."""
         self.outside.mkdir()
         (self.model_dir / "escape").symlink_to(self.outside)
@@ -675,7 +675,7 @@ class TestJudge:
     """The verdict over built models and trees."""
 
     @pytest.fixture(autouse=True)
-    def setup(self, capsys: pytest.CaptureFixture[str]):
+    def setup(self, capsys: pytest.CaptureFixture[str]) -> None:
         """Bind the capture fixture to the test.
 
         Args:
@@ -706,7 +706,7 @@ class TestJudge:
         link_problems: tuple[str, ...],
         expected_code: int,
         expected_err: str,
-    ):
+    ) -> None:
         """Each guard, tag arm, tree arm and report prints exactly its stderr, and a failing run prints no stdout.
 
         Args:
@@ -726,7 +726,7 @@ class TestJudge:
     @pytest.mark.parametrize(("model", "tree", "expected_out"), SUCCESS_LINES)
     def test_a_passing_run_prints_the_three_success_lines(
         self, model: trace.Model, tree: trace.Tree, expected_out: str
-    ):
+    ) -> None:
         """A passing run prints the three success lines.
 
         Args:
@@ -819,7 +819,7 @@ class TestAgainstTheRealLikeC4:
     @pytest.mark.parametrize(("prepare", "line"), TRACE_STAGE_FAILURES)
     def test_a_model_the_export_cannot_judge_fails_with_its_line_and_no_verdict(
         self, prepare: Callable[[FixtureRepo], None], line: str
-    ):
+    ) -> None:
         """A model the export cannot judge fails with its line and no verdict.
 
         Args:

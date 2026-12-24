@@ -15,7 +15,7 @@ from wise_ci._runner import Verdict
 from wise_ci._testing.github import pull_request_event, push_event, write_event
 
 URL = "https://api.github.com/repos/x/y"
-TOKEN = "tok-secret-123"
+SENTINEL = "tok-secret-123"
 
 
 class Reply:
@@ -208,7 +208,7 @@ class TestGithub:
     @pytest.mark.parametrize(
         ("token", "authorization"),
         [
-            pytest.param(TOKEN, f"Bearer {TOKEN}", id="a-token-is-sent-as-a-bearer"),
+            pytest.param(SENTINEL, f"Bearer {SENTINEL}", id="a-token-is-sent-as-a-bearer"),
             pytest.param("", None, id="an-empty-token-sends-no-header"),
         ],
     )
@@ -237,15 +237,15 @@ class TestGithub:
             answer: What `urlopen` does for the request.
             _message: The line the client prints, unused here.
         """
-        self.monkeypatch.setenv("GITHUB_TOKEN", TOKEN)
+        self.monkeypatch.setenv("GITHUB_TOKEN", SENTINEL)
         self.answer = answer
 
         with pytest.raises(SystemExit):
             _github.request(URL)
 
         printed = self.capsys.readouterr()
-        assert TOKEN not in printed.out, "the token reached standard output"
-        assert TOKEN not in printed.err, "the token reached standard error"
+        assert SENTINEL not in printed.out, "the token reached standard output"
+        assert SENTINEL not in printed.err, "the token reached standard error"
 
     def test_a_payload_is_sent_as_the_request_body(self) -> None:
         """A `payload` is sent as the body of a `POST` request."""

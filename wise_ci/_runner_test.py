@@ -18,7 +18,7 @@ from wise_ci._testing.repo import FixtureRepo, Link, compose
 from wise_ci._testing.sarif import document
 from wise_ci._testing.sarif import result as sarif_result
 
-PASS = "return Verdict.PASSED"
+PASSING_BODY = "return Verdict.PASSED"
 FAIL = "return Verdict.FAILED"
 NOT_JUDGED = "return Verdict.NOT_JUDGED"
 NOTHING_TO_JUDGE = "return Verdict.NOTHING_TO_JUDGE"
@@ -42,7 +42,7 @@ MARKER_FILE = "prepared"
 PRINT_MARKER = 'print("prepare-marker")'
 PRINT_ARGUMENTS = 'import json, sys\nprint("arguments=" + json.dumps(sys.argv[1:]))'
 PRINT_WORKING_DIRECTORY = 'import os\nprint("cwd=" + os.getcwd())'
-PRINT_TOKEN = 'import os\nprint("token=" + str(os.environ.get("GITHUB_TOKEN")))'
+LEAKING_BODY = 'import os\nprint("token=" + str(os.environ.get("GITHUB_TOKEN")))'
 WRITE_PREPARED_MARKER = f'from pathlib import Path\nPath("{MARKER_FILE}").write_text("ran")'
 REWRITE_TWO_FILES = (
     'from pathlib import Path\nPath("z.txt").write_text("changed\\n")\nPath("a/b.txt").write_text("changed\\n")'
@@ -211,7 +211,7 @@ class TestRunner:
     VERDICT_ROWS = [
         pytest.param(
             Row(
-                [("pass_a", PASS, False, True), ("pass_b", NOTHING_TO_JUDGE, False, True)],
+                [("pass_a", PASSING_BODY, False, True), ("pass_b", NOTHING_TO_JUDGE, False, True)],
                 [],
                 False,
                 {"pass_a": "passed", "pass_b": "nothing to judge"},
@@ -225,7 +225,7 @@ class TestRunner:
         ),
         pytest.param(
             Row(
-                [("pass_a", PASS, False, True), ("raises", RAISE, False, True)],
+                [("pass_a", PASSING_BODY, False, True), ("raises", RAISE, False, True)],
                 [],
                 False,
                 {"pass_a": "passed", "raises": "not judged (exit 1)"},
@@ -247,7 +247,7 @@ class TestRunner:
         ),
         pytest.param(
             Row(
-                [("api", PASS, True, True), ("pass_a", PASS, False, True)],
+                [("api", PASSING_BODY, True, True), ("pass_a", PASSING_BODY, False, True)],
                 [],
                 False,
                 {"api": "not run (CI only)", "pass_a": "passed"},
@@ -256,12 +256,12 @@ class TestRunner:
             id="row-8-api-check-outside-ci",
         ),
         pytest.param(
-            Row([("api", PASS, True, True)], [], True, {"api": "passed"}, 0),
+            Row([("api", PASSING_BODY, True, True)], [], True, {"api": "passed"}, 0),
             id="row-9-api-check-in-ci",
         ),
         pytest.param(
             Row(
-                [("pass_a", PASS, False, True), ("pass_b", PASS, False, True)],
+                [("pass_a", PASSING_BODY, False, True), ("pass_b", PASSING_BODY, False, True)],
                 ["pass_a"],
                 False,
                 {"pass_a": "passed"},
@@ -270,16 +270,16 @@ class TestRunner:
             id="row-10-named-check-only",
         ),
         pytest.param(
-            Row([("pass_a", PASS, False, True)], ["pass_a", "pass_a"], False, {"pass_a": "passed"}, 0),
+            Row([("pass_a", PASSING_BODY, False, True)], ["pass_a", "pass_a"], False, {"pass_a": "passed"}, 0),
             id="row-11-name-repeated-runs-once",
         ),
         pytest.param(
-            Row([("api", PASS, True, True)], ["api"], False, {"api": "not judged (CI only)"}, 1),
+            Row([("api", PASSING_BODY, True, True)], ["api"], False, {"api": "not judged (CI only)"}, 1),
             id="row-14-api-check-named-outside-ci",
         ),
         pytest.param(
             Row(
-                [("pass_a", PASS, False, True), ("broken", PASS, False, False)],
+                [("pass_a", PASSING_BODY, False, True), ("broken", PASSING_BODY, False, False)],
                 [],
                 False,
                 {"broken": "not judged (no README.md)", "pass_a": "passed"},
@@ -289,7 +289,7 @@ class TestRunner:
         ),
         pytest.param(
             Row(
-                [("pass_a", PASS, False, True), ("broken", PASS, False, False)],
+                [("pass_a", PASSING_BODY, False, True), ("broken", PASSING_BODY, False, False)],
                 ["broken"],
                 False,
                 {"broken": "not judged (no README.md)"},
@@ -316,7 +316,7 @@ class TestRunner:
 
     def test_each_verdict_shown_as_itself_in_name_order(self) -> None:
         """Each verdict is shown as itself in name order, under its header, and the checks after a failure run."""
-        self.add_check("alpha_pass", PASS)
+        self.add_check("alpha_pass", PASSING_BODY)
         self.add_check("b_fail", FAIL)
         self.add_check("c_notjudged", NOT_JUDGED)
         self.add_check("d_nothing", NOTHING_TO_JUDGE)
@@ -364,7 +364,7 @@ class TestRunner:
             tree: Any extra files written into the package.
             last_line: The line standard error ends with.
         """
-        self.add_check("pass_a", PASS)
+        self.add_check("pass_a", PASSING_BODY)
         self.add_check("fail_a", WRITE_MARKER_AND_FAIL)
         self.write_tree(tree)
 
@@ -403,10 +403,10 @@ class TestRunner:
         """Track `x.a` and `x.c`; add `a_lang` and `c_lang` (each with a file), `b_lang` (none) and `plain`."""
         self.repo.write("x.a", "")
         self.repo.write("x.c", "")
-        self.add_check("a_lang", PASS, codeql={"language": "a", "build-mode": "none"}, file_set=["x.a"])
-        self.add_check("b_lang", PASS, codeql={"language": "b", "build-mode": "none"}, file_set=["x.b"])
-        self.add_check("c_lang", PASS, codeql={"language": "c", "build-mode": "none"}, file_set=["x.c"])
-        self.add_check("plain", PASS)
+        self.add_check("a_lang", PASSING_BODY, codeql={"language": "a", "build-mode": "none"}, file_set=["x.a"])
+        self.add_check("b_lang", PASSING_BODY, codeql={"language": "b", "build-mode": "none"}, file_set=["x.b"])
+        self.add_check("c_lang", PASSING_BODY, codeql={"language": "c", "build-mode": "none"}, file_set=["x.c"])
+        self.add_check("plain", PASSING_BODY)
 
     def test_the_codeql_matrix_option_runs_no_check(self) -> None:
         """`--codeql-matrix` runs no check and prints no verdict."""
@@ -528,7 +528,7 @@ class TestRunner:
 
     def test_outside_ci_there_are_no_groups_and_no_summary(self) -> None:
         """Outside CI there are no group markers and no step summary."""
-        self.add_check("a_pass", PASS)
+        self.add_check("a_pass", PASSING_BODY)
 
         result = self.run(env={"GITHUB_STEP_SUMMARY": str(self.summary_path)})
 
@@ -556,14 +556,14 @@ class TestRunner:
         self.repo.declare_key("environment", "prepare", argv)
         self.repo.commit()
 
-    def add_a_and_z_checks(self, a_body: str = PASS) -> None:
+    def add_a_and_z_checks(self, a_body: str = PASSING_BODY) -> None:
         """Add the two mock checks the file row's cases run beside, named so neither's place is its name's.
 
         Args:
             a_body: The line `a_check`'s `main` runs.
         """
         self.add_check("a_check", a_body)
-        self.add_check("z_check", PASS)
+        self.add_check("z_check", PASSING_BODY)
 
     def test_without_a_tracked_file_there_is_no_file_row(self) -> None:
         """A repository tracking no `wise-ci.toml` gets no row for it, and both checks run."""
@@ -685,7 +685,7 @@ class TestRunner:
 
     def test_the_prepare_does_not_see_the_token(self) -> None:
         """`GITHUB_TOKEN` in the runner's environment does not reach the prepare."""
-        self.use_prepare(PRINT_TOKEN)
+        self.use_prepare(LEAKING_BODY)
         self.add_a_and_z_checks()
 
         result = self.run(env={"GITHUB_TOKEN": "tok-123", **self.ci})
@@ -928,7 +928,7 @@ class TestRunner:
             accepted: Whether a mock check declares the analysis.
         """
         for name, language in (("cpp_lang", "c-cpp"), ("ts_lang", "javascript-typescript"), ("go_lang", "go")):
-            self.add_check(name, PASS, codeql={"language": language, "build-mode": "none"}, file_set=[])
+            self.add_check(name, PASSING_BODY, codeql={"language": language, "build-mode": "none"}, file_set=[])
         text = json.dumps(document([]))
         path = self.write_sarif(text, stem)
 
@@ -943,7 +943,7 @@ class TestRunner:
     def test_every_sarif_file_that_is_not_json_is_named(self) -> None:
         """Two files that are not JSON are each named with their cause, and the run exits 1."""
         for name, language in (("a_lang", "a"), ("b_lang", "b")):
-            self.add_check(name, PASS, codeql={"language": language, "build-mode": "none"}, file_set=[])
+            self.add_check(name, PASSING_BODY, codeql={"language": language, "build-mode": "none"}, file_set=[])
         paths = [self.write_sarif("{not json", stem) for stem in ("a", "b")]
 
         result = self.run_codeql_sarif()
