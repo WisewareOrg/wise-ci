@@ -360,7 +360,7 @@ def _discarded(path: str, code: int) -> bool:
 
 
 def _kept_diagnostics(lines: Sequence[str]) -> tuple[list[str], bool]:
-    """Drop the discarded diagnostics of the compiler's output, with the lines that continue them.
+    """Drop the discarded diagnostics of the compiler's output, with every line up to the next diagnostic.
 
     Args:
         lines: The compiler's output.
@@ -376,8 +376,6 @@ def _kept_diagnostics(lines: Sequence[str]) -> tuple[list[str], bool]:
         if found:
             dropping = _discarded(found.group("path"), int(found.group("code")))
             remaining = remaining or not dropping
-        elif not line.startswith((" ", "\t")):
-            dropping = False
         if not dropping:
             kept.append(line)
     return kept, remaining
