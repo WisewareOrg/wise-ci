@@ -206,6 +206,14 @@ ENVIRONMENT_TEST = (
     'func TestNoToken(t *testing.T) {\n\tif os.Getenv("GITHUB_TOKEN") != "" {\n\t\tt.Fatal("the token reached the test")\n\t}\n}\n'
 )
 
+UNREADABLE_PROFILE_TEST = (
+    'package corrupt\n\nimport (\n\t"flag"\n\t"os"\n\t"testing"\n)\n\n'
+    "func TestMain(m *testing.M) {\n\tcode := m.Run()\n"
+    '\t_ = os.WriteFile(flag.Lookup("test.coverprofile").Value.String(), []byte("not a profile\\n"), 0o600)\n'
+    "\tos.Exit(code)\n}\n\n"
+    'func TestRuns(t *testing.T) {\n\tif Count() != 4 {\n\t\tt.Fatal("Count")\n\t}\n}\n'
+)
+
 
 class TestReachTree:
     """One launch over the valid module and every reach seed: each row reads its own file's lines."""
@@ -453,6 +461,26 @@ class TestOwnLaunches:
         assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
         assert lines[0] == f"not judged: {go_project.GO_MOD}: go test exited 2", f"tests was {lines!r}"
         assert len(lines) >= 2, f"go's own text did not follow the line: {lines!r}"
+
+    def test_a_go_test_that_exits_cleanly_and_leaves_an_unreadable_profile_is_not_judged_for_the_system_tier(
+        self,
+    ) -> None:
+        """`go test` exits 0 yet its profile does not parse: `system tier` is not judged, the other parts still run."""
+        run = self.launch(
+            {
+                f"{GOSRC}/corrupt/corrupt.go": go_file(
+                    "corrupt", "\n// Count counts.\nfunc Count() int {\n\treturn 4\n}\n"
+                ),
+                f"{GOSRC}/corrupt/corrupt_test.go": UNREADABLE_PROFILE_TEST,
+            }
+        )
+
+        found = _testing.sections(run.output, CHECK)
+        expected = f"not judged: {go_project.GO_MOD}: go test wrote no readable coverage profile"
+        assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
+        assert section_lines(run, "system tier") == [expected], f"system tier was {section_lines(run, 'system tier')!r}"
+        assert {"tests", "skips"} <= set(found), f"parts printed were {list(found)!r}"
+        assert f"{GOSRC}/corrupt/" not in found.get("reach", ""), f"reach named the module's files:\n{run.output}"
 
     def test_github_token_is_absent_from_a_test_while_the_runner_holds_one(self) -> None:
         """The runner's `GITHUB_TOKEN` is dropped from every child, so a test that fails on it passes."""
