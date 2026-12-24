@@ -7,7 +7,7 @@ import pytest
 
 import wise_ci
 from wise_ci import _mise, _testing, _toolchain
-from wise_ci._testing.repo import FixtureRepo
+from wise_ci._testing.repo import FixtureRepo, Untracked
 from wise_ci._toolchain import Pin, Unreadable
 
 VERSION = "3.13.2"
@@ -351,3 +351,270 @@ class TestBackend:
         assert [child.env for child in children] == [_mise.environment()], f"children were {children}"
         assert children[0].cwd is not None, "the call named no working directory"
         assert not children[0].cwd.resolve().is_relative_to(self.tmp_path.resolve()), f"cwd was {children[0].cwd}"
+
+
+GO = frozenset({"core:go", "go"})
+EXACT = "1.26.12"
+NO_PIN = "no pin of core:go, go in a root mise file"
+
+
+class TestOnePin:
+    """`one_pin` over constructed pins: one exact pin in a root mise file, every other pin a second pin."""
+
+    @pytest.mark.parametrize(
+        ("pins", "others", "expected"),
+        [
+            pytest.param([Pin("mise.toml", "go", EXACT)], [], [], id="one-root-exact-pin"),
+            pytest.param([], [], [NO_PIN], id="no-pins"),
+            pytest.param([Pin("mise.toml", "go", "1.26")], [], ["mise.toml: go 1.26: not an exact X.Y.Z"], id="1.26"),
+            pytest.param(
+                [Pin("mise.toml", "go", "v1.26.12")], [], ["mise.toml: go v1.26.12: not an exact X.Y.Z"], id="v-prefix"
+            ),
+            pytest.param(
+                [Pin("mise.toml", "go", "1.26.12.1")],
+                [],
+                ["mise.toml: go 1.26.12.1: not an exact X.Y.Z"],
+                id="four-parts",
+            ),
+            pytest.param(
+                [Pin("mise.toml", "go", "latest")], [], ["mise.toml: go latest: not an exact X.Y.Z"], id="latest"
+            ),
+            pytest.param(
+                [Pin("mise.toml", "go", EXACT), Pin("app/mise.toml", "go", EXACT)],
+                [],
+                [f"app/mise.toml: go {EXACT}: a second pin"],
+                id="a-nested-mise-pin",
+            ),
+            pytest.param(
+                [Pin("mise.toml", "go", EXACT), Pin(".mise.toml", "go", EXACT)],
+                [],
+                [f"mise.toml: go {EXACT}: a second pin"],
+                id="two-root-files-the-first-in-path-order-is-the-pin",
+            ),
+            pytest.param(
+                [Pin("mise.toml", "go", EXACT), Pin(".tool-versions", "go", EXACT)],
+                [],
+                [f".tool-versions: go {EXACT}: a second pin"],
+                id="a-tool-versions-pin",
+            ),
+            pytest.param(
+                [Pin("app/mise.toml", "go", EXACT)],
+                [],
+                [NO_PIN, f"app/mise.toml: go {EXACT}: a second pin"],
+                id="only-a-nested-pin",
+            ),
+            pytest.param(
+                [Pin("mise.toml", "go", EXACT)],
+                [Pin("Dockerfile", "golang", "1.26")],
+                ["Dockerfile: golang 1.26: a second pin"],
+                id="an-image-pin",
+            ),
+            pytest.param(
+                [Pin("mise.toml", "go", EXACT), Pin("mise.toml", "go", "1.25.9")],
+                [],
+                ["mise.toml: go 1.25.9: a second pin"],
+                id="two-versions-of-one-entry",
+            ),
+        ],
+    )
+    def test_each_failure_is_one_whole_line(self, pins: list[Pin], others: list[Pin], expected: list[str]) -> None:
+        """The lines are the failures of the pins, whatever their order.
+
+        Args:
+            pins: What `mise_pins` returned.
+            others: Every other reader's pins.
+            expected: The lines `one_pin` returns.
+        """
+        found = _toolchain.one_pin(pins, others, GO)
+
+        assert sorted(found) == sorted(expected), f"one_pin was {found}, expected {expected}"
+
+    def test_two_spellings_of_one_tool_in_one_root_file_are_a_second_pin(self, tmp_path: Path) -> None:
+        """`node` and `nodejs` in one root file, through `mise_pins`: the key as written names the second.
+
+        Args:
+            tmp_path: The case's temporary directory.
+        """
+        repo = FixtureRepo(tmp_path / "repo")
+        repo.commit()
+        repo.seed({"mise.toml": '[tools]\nnode = "24.22.3"\nnodejs = "24.22.3"\n'})
+        names = frozenset({"core:node"})
+
+        found = _toolchain.one_pin(_toolchain.mise_pins(repo.root, names), [], names)
+
+        assert found == ("mise.toml: nodejs 24.22.3: a second pin",), f"one_pin was {found}"
+
+    def test_an_environment_pin_beside_a_tools_pin_is_a_second_pin(self, tmp_path: Path) -> None:
+        """A root `mise.toml` pinning `go` and naming `GOTOOLCHAIN` in `[env]`: only the `[env]` entry fails.
+
+        Args:
+            tmp_path: The case's temporary directory.
+        """
+        repo = FixtureRepo(tmp_path / "repo")
+        repo.commit()
+        repo.seed({"mise.toml": f'[tools]\ngo = "{EXACT}"\n[env]\nGOTOOLCHAIN = "go1.26.0"\n'})
+
+        found = _toolchain.one_pin(_toolchain.mise_pins(repo.root, GO), _toolchain.managers(repo.root, "go"), GO)
+
+        assert found == ("mise.toml: GOTOOLCHAIN go1.26.0: a second pin",), f"one_pin was {found}"
+
+
+def setup_step(action: str, **inputs: object) -> str:
+    """Write a workflow with one step using an action.
+
+    Args:
+        action: The step's `uses`.
+        **inputs: The step's `with` mapping.
+
+    Returns:
+        The workflow's YAML text.
+    """
+    lines = ["on: push", "jobs:", "  a:", "    steps:", f"      - uses: {action}"]
+    if inputs:
+        lines.append("        with:")
+        lines.extend(f"          {key}: {value}" for key, value in inputs.items())
+    return "\n".join(lines) + "\n"
+
+
+class TestSetupPins:
+    """`setup_pins` over the files `_workflows.step_files` lists."""
+
+    @pytest.fixture(autouse=True)
+    def setup(self, tmp_path: Path) -> None:
+        """Create the fixture repository.
+
+        Args:
+            tmp_path: The case's temporary directory.
+        """
+        self.repo = FixtureRepo(tmp_path / "repo")
+        self.repo.commit()
+
+    @pytest.mark.parametrize(
+        ("path", "text", "expected"),
+        [
+            pytest.param(
+                ".github/workflows/a.yml",
+                setup_step("actions/setup-go@v5", **{"go-version": "1.26.12"}),
+                Pin(".github/workflows/a.yml", "go-version", "1.26.12"),
+                id="a-literal",
+            ),
+            pytest.param(
+                ".github/workflows/a.yml",
+                setup_step("actions/setup-go@v5", **{"go-version": 1.26}),
+                Pin(".github/workflows/a.yml", "go-version", "1.26"),
+                id="a-yaml-number",
+            ),
+            pytest.param(
+                ".github/workflows/a.yml",
+                setup_step("actions/setup-go@v5", **{"go-version-file": "go.mod"}),
+                Pin(".github/workflows/a.yml", "go-version-file", "go.mod"),
+                id="a-version-file",
+            ),
+            pytest.param(
+                ".github/workflows/a.yml",
+                setup_step("actions/setup-go@v5", **{"go-version": "${{ matrix.go }}"}),
+                Pin(".github/workflows/a.yml", "go-version", "${{ matrix.go }}"),
+                id="an-expression",
+            ),
+            pytest.param(
+                "action.yml",
+                "runs:\n  using: composite\n  steps:\n    - uses: actions/setup-go@v5\n      with:\n"
+                "        go-version: 1.26.12\n",
+                Pin("action.yml", "go-version", "1.26.12"),
+                id="a-composite-action",
+            ),
+            pytest.param(
+                "workflow-templates/x.yml",
+                setup_step("actions/setup-go@v5", **{"go-version": "1.26.12"}),
+                Pin("workflow-templates/x.yml", "go-version", "1.26.12"),
+                id="a-workflow-template",
+            ),
+            pytest.param(
+                "a/action.yaml",
+                "runs:\n  using: composite\n  steps:\n    - uses: actions/setup-go@v5\n      with:\n"
+                "        go-version: 1.26.12\n",
+                Pin("a/action.yaml", "go-version", "1.26.12"),
+                id="a-nested-action",
+            ),
+        ],
+    )
+    def test_a_step_using_the_action_with_a_key_is_a_pin(self, path: str, text: str, expected: Pin) -> None:
+        """Each file kind the step files list yields the step's input as a pin, whatever its value.
+
+        Args:
+            path: The file's path.
+            text: The file's text.
+            expected: The one pin.
+        """
+        self.repo.seed({path: text})
+
+        found = _toolchain.setup_pins(self.repo.root, "actions/setup-go", {"go-version", "go-version-file"})
+
+        assert found == (expected,), f"setup_pins was {found}"
+
+    @pytest.mark.parametrize(
+        ("path", "text", "tracked"),
+        [
+            pytest.param(".github/workflows/a.yml", setup_step("actions/setup-go@v5"), True, id="neither-key"),
+            pytest.param(
+                ".github/workflows/a.yml",
+                setup_step("actions/setup-golang@v1", **{"go-version": "1.26.12"}),
+                True,
+                id="another-action",
+            ),
+            pytest.param(
+                ".github/workflows/a.yml",
+                setup_step("actions/setup-go@v5", **{"go-version": "1.26.12"}),
+                False,
+                id="untracked",
+            ),
+        ],
+    )
+    def test_a_step_that_is_not_the_action_with_a_key_is_no_pin(self, path: str, text: str, tracked: bool) -> None:
+        """A setup step with neither key, another action and an untracked workflow yield none.
+
+        Args:
+            path: The file's path.
+            text: The file's text.
+            tracked: Whether the file is tracked.
+        """
+        self.repo.seed({path: text if tracked else Untracked(text)})
+
+        found = _toolchain.setup_pins(self.repo.root, "actions/setup-go", {"go-version", "go-version-file"})
+
+        assert found == (), f"setup_pins was {found}"
+
+    def test_a_step_file_that_does_not_load_is_unreadable_naming_it(self) -> None:
+        """A tracked workflow that is not YAML makes the read raise `Unreadable` for it."""
+        self.repo.seed({".github/workflows/a.yml": "a: [unclosed\n"})
+
+        with pytest.raises(Unreadable) as raised:
+            _toolchain.setup_pins(self.repo.root, "actions/setup-go", {"go-version"})
+
+        assert (raised.value.path, raised.value.why) == (".github/workflows/a.yml", DOES_NOT_PARSE), (
+            f"raised {raised.value!r}"
+        )
+
+
+class TestJsonc:
+    """`jsonc`: JSON with comments and trailing commas, as the devcontainer specification reads it."""
+
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            pytest.param('{"a": 1} // trailing\n', {"a": 1}, id="a-line-comment"),
+            pytest.param('{/* inline */ "a": 1}', {"a": 1}, id="a-block-comment"),
+            pytest.param('{"a": [1, 2,],}', {"a": [1, 2]}, id="trailing-commas"),
+            pytest.param('{"a": "http://x/*y*/"}', {"a": "http://x/*y*/"}, id="comment-markers-inside-a-string"),
+        ],
+    )
+    def test_comments_and_trailing_commas_are_removed_outside_strings(self, text: str, expected: object) -> None:
+        """What is read is the JSON the text means; a marker inside a string stays.
+
+        Args:
+            text: The JSON-with-comments text.
+            expected: The parsed value.
+        """
+        found = _toolchain.jsonc(text)
+
+        assert found == expected, f"jsonc was {found}, expected {expected}"
