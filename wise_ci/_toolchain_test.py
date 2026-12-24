@@ -760,7 +760,7 @@ class TestImagePins:
         with pytest.raises(Unreadable) as raised:
             self.pins("go", {"Dockerfile": b"FROM golang:1.26\n\xff\xfe"})
 
-        assert raised.value.path == "Dockerfile", f"raised {raised.value!r}"
+        assert (raised.value.path, raised.value.why) == ("Dockerfile", DOES_NOT_PARSE), f"raised {raised.value!r}"
 
     @pytest.mark.parametrize(
         ("language", "image", "places"),
