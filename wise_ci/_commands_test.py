@@ -75,6 +75,11 @@ class TestCommands(Reading):
                 [("justfile", 2, "recipe", ("echo", "a")), ("justfile", 4, "recipe", ("uv", "lock"))],
                 id="a-blank-body-line-is-counted",
             ),
+            pytest.param(
+                "empty:\nbuild:\n    uv lock\n",
+                [("justfile", 3, "recipe", ("uv", "lock"))],
+                id="a-recipe-with-no-body-gives-no-command",
+            ),
         ],
     )
     def test_a_recipe_line_is_a_command_on_its_own_file_line(
@@ -125,11 +130,42 @@ class TestCommands(Reading):
 
         assert found == expected, f"commands was {found}"
 
-    def test_a_shell_form_run_is_a_command_of_kind_run(self) -> None:
-        """A Dockerfile's `RUN npm install` is one command, on the `RUN` line."""
-        found = self.read({"Dockerfile": "FROM node:24\nRUN npm install\n"})
+    @pytest.mark.parametrize(
+        ("dockerfile", "line", "words"),
+        [
+            pytest.param("FROM node:24\nRUN npm install\n", 2, ("npm", "install"), id="a-run"),
+            pytest.param(
+                "FROM node:24\n\n# install\nRUN npm install\n", 4, ("npm", "install"), id="after-a-blank-and-a-comment"
+            ),
+            pytest.param(
+                "FROM node:24\nRUN --mount=type=cache,target=/x npm install\n",
+                2,
+                ("npm", "install"),
+                id="a-flag-before-the-command",
+            ),
+        ],
+    )
+    def test_a_shell_form_run_is_a_command_of_kind_run(
+        self, dockerfile: str, line: int, words: tuple[str, ...]
+    ) -> None:
+        """A Dockerfile's `RUN` is one command, on the `RUN` line, its flags not among the words.
 
-        assert found == [("Dockerfile", 2, "run", ("npm", "install"))], f"commands was {found}"
+        Args:
+            dockerfile: The Dockerfile's text.
+            line: The `RUN` line.
+            words: The command's words.
+        """
+        found = self.read({"Dockerfile": dockerfile})
+
+        assert found == [("Dockerfile", line, "run", words)], f"commands was {found}"
+
+    def test_a_composite_actions_run_step_is_a_command_of_kind_step_on_its_line(self) -> None:
+        """A tracked `action.yml` whose `runs.steps` holds `run: uv lock` gives one `step` command at that line."""
+        text = "runs:\n  using: composite\n  steps:\n    - run: uv lock\n      shell: bash\n"
+
+        found = self.read({"action.yml": text})
+
+        assert found == [("action.yml", 4, "step", ("uv", "lock"))], f"commands was {found}"
 
     def test_a_run_continued_with_a_backslash_puts_the_next_command_on_the_next_physical_line(self) -> None:
         """With a backslash continuation after `a and`, `a` is on the `RUN` line and `b` on the line after."""
@@ -290,6 +326,7 @@ class TestAssignments(Reading):
             pytest.param("export X=1", ("export",), (("X", "1"),), id="export"),
             pytest.param("declare X=1", ("declare",), (("X", "1"),), id="declare"),
             pytest.param("UV_PYTHON=$V uv run x", ("uv", "run", "x"), (("UV_PYTHON", None),), id="a-non-literal-value"),
+            pytest.param("X=(a b)", (), (("X", None),), id="an-array-value"),
         ],
     )
     def test_an_assignment_is_read_with_its_value_or_none(
@@ -318,6 +355,8 @@ class TestUnparsed(Reading):
             pytest.param("justfile", "build:\n    echo a\n    fi\n", 2, id="a-recipe"),
             pytest.param(WORKFLOW, workflow("      - run: |\n          echo a\n          fi\n"), 6, id="a-steps-run"),
             pytest.param("Dockerfile", "FROM node:24\nRUN echo a; fi\n", 2, id="a-dockerfile-run"),
+            pytest.param("justfile", "build:\n    echo a\nbuild:\n    echo b\n", 1, id="a-justfile-just-refuses"),
+            pytest.param(WORKFLOW, "jobs: [\n", 1, id="a-workflow-that-does-not-load"),
         ],
     )
     def test_a_body_shfmt_cannot_parse_raises_naming_its_path_and_first_text_line(
