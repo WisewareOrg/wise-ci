@@ -2,9 +2,9 @@
 
 The parts are `locations`, `tests`, `skips`, each under a `shell_tests: <part>` header. Bats runs once from the root
 over the tracked `.bats` files outside `[tests] system`, in an environment of the check's own that keeps the caller's
-`PATH`, which the mise step leads with the pinned bash. `tests` names each failed or errored case as `<case>: <outcome>`; `skips` names each skipped case. A case's
-name is the file's repository-relative path and the test's name joined by `::`.
-Nothing is measured: no coverage, no reach.
+`PATH`, which the mise step leads with the pinned bash. `tests` names each failed or errored case as `<case>: <outcome>`;
+`skips` names each skipped case. A case's name is the file's repository-relative path and the test's name joined by
+`::`. Nothing is measured: no coverage, no reach.
 
 The valid repository is the shared shell project; the tree of one failing and one skipped test is built once and
 launched once, and a row that edits `wise-ci.toml`, the tracked set or the environment keeps its own launch.
