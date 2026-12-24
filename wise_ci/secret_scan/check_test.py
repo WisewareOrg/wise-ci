@@ -485,8 +485,11 @@ class TestStatusTable:
 
         verdict = check.main()
 
-        capfd.readouterr()
+        found = _testing.sections(capfd.readouterr().out, CHECK)
         assert verdict == Verdict.NOT_JUDGED, f"verdict was {verdict!r}, expected NOT_JUDGED"
+        assert "not judged: gitleaks wrote no readable report" in found["history"].splitlines(), (
+            f"history's section was {found['history']!r}"
+        )
 
     @pytest.mark.parametrize(
         ("subcommand", "line"),
