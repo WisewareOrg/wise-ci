@@ -1,8 +1,8 @@
 """Specifies `shell_tests`: the repository's `.bats` tests run under the pinned bash, a failed or skipped one failing.
 
 The parts are `locations`, `tests`, `skips`, each under a `shell_tests: <part>` header. Bats runs once from the root
-over the tracked `.bats` files outside `[tests] system`, in an environment of the check's own with the pinned bash first
-on `PATH`. `tests` names each failed or errored case as `<case>: <outcome>`; `skips` names each skipped case. A case's
+over the tracked `.bats` files outside `[tests] system`, in an environment of the check's own that keeps the caller's
+`PATH`, which the mise step leads with the pinned bash. `tests` names each failed or errored case as `<case>: <outcome>`; `skips` names each skipped case. A case's
 name is the file's repository-relative path and the test's name joined by `::`.
 Nothing is measured: no coverage, no reach.
 

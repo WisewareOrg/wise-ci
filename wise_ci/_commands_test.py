@@ -322,6 +322,28 @@ class TestUnparsed(Reading):
         assert (raised.value.path, raised.value.line) == ("justfile", 1), f"Unparsed was {raised.value!r}"
 
 
+class TestUnparsedPrinting:
+    """`str(Unparsed)` is the one printed form every consumer prints."""
+
+    @pytest.mark.parametrize(
+        ("path", "line", "expected"),
+        [pytest.param("justfile", 3, "not judged: justfile:3: does not parse", id="a-recipe-body")],
+    )
+    def test_an_unparsed_body_prints_as_a_not_judged_line_naming_its_file_and_line(
+        self, path: str, line: int, expected: str
+    ) -> None:
+        """The text names the file and the line, whole.
+
+        Args:
+            path: The tracked file.
+            line: The line the body starts on.
+            expected: The printed form.
+        """
+        printed = str(_commands.Unparsed(path, line))
+
+        assert printed == expected, f"printed {printed!r}, expected {expected!r}"
+
+
 class TestBodies(Reading):
     """`bodies` over a recipe, a step and a shebang recipe."""
 
