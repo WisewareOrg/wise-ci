@@ -5,9 +5,12 @@ requires-python = ">=3.12"
 # Runtime dependencies are `==`-pinned and Renovate-managed: the pins bound what a consuming
 # repository's resolver may pick, and this lock fixes only this repository's own runs.
 dependencies = [
+  "clang-tidy==23.1.8",
   "coverage==7.18.0",
   "doorstop==3.2",
   "editorconfig==0.17.1",
+  "fprime-fpp==3.4.0",
+  "gcovr==8.9",
   "interrogate==1.7.0",
   "nodejs-wheel-binaries==24.19.0",
   "pip-audit==2.10.1",
