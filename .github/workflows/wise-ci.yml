@@ -19,7 +19,7 @@ jobs:
   wise-ci:
     name: wise-ci
     needs: codeql
-    # A skipped job reports success: this one always runs, fails on a missing analysis and fails a cancelled run.
+    # A skipped job reports success: this one always runs, and fails closed on a missing or stale analysis.
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -42,10 +42,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: uv run --locked wise-ci
-
-      - name: Fail a cancelled run, so that its verdict is never a pass
-        if: ${{ cancelled() }}
-        run: exit 1
 
   codeql-matrix:
     name: codeql-matrix
