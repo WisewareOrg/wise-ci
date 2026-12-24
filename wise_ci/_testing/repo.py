@@ -84,6 +84,7 @@ class FixtureRepo:
         self._builder: str | None = None
         self._keys: dict[str, dict[str, str | list[str]]] = {}
         self._system: list[str] = []
+        self._pins: dict[str, str] = {}
         root.mkdir(parents=True)
         self.run("git", "init", "-q", "-b", "main")
 
@@ -207,8 +208,25 @@ class FixtureRepo:
         """
         self._system.extend(location for location in locations if location not in self._system)
 
+    def declare_pin(self, tool: str, version: str) -> None:
+        """Declare a toolchain pin, which `commit()` writes as an entry of the root `mise.toml`'s `[tools]` table.
+
+        A tool declared twice keeps the last version; no builder declares a pin another builder declares differently.
+
+        Args:
+            tool: The tool's key as `mise.toml` spells it, such as `go` or `conda:gxx`.
+            version: The pinned version.
+        """
+        self._pins[tool] = version
+
     def _write_declarations(self) -> None:
-        """Write and stage `wise-ci.toml` from the declared keys and system locations, when there are any."""
+        """Write and stage `wise-ci.toml` and the root `mise.toml` from what is declared, when anything is."""
+        if self._pins:
+            self.write(
+                "mise.toml",
+                "[tools]\n"
+                + "".join(f"{json.dumps(tool)} = {json.dumps(version)}\n" for tool, version in self._pins.items()),
+            )
         declared = {table: dict(keys) for table, keys in self._keys.items()}
         if self._system:
             declared.setdefault("tests", {})["system"] = list(self._system)
@@ -217,7 +235,7 @@ class FixtureRepo:
         self.write("wise-ci.toml", render_toml(declared))
 
     def commit(self) -> None:
-        """Write the declared `wise-ci.toml`, commit everything indexed and push it to `origin`.
+        """Write the declared `wise-ci.toml` and `mise.toml`, commit everything indexed and push it to `origin`.
 
         `origin` is created on the first call.
         """
@@ -270,6 +288,7 @@ class FixtureRepo:
         copied._builder = None
         copied._keys = {table: dict(keys) for table, keys in self._keys.items()}
         copied._system = list(self._system)
+        copied._pins = dict(self._pins)
         shutil.copytree(self.root, copied.root, symlinks=True)
         if self._origin.exists():
             shutil.copytree(self._origin, copied._origin, symlinks=True)
