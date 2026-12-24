@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from wise_ci import _coverage
+from wise_ci._coverage import FileReach, Unreached
 from wise_ci._testing.repo import FixtureRepo, Untracked
 
 PYTHON_NAMES = ("*_test.py", "conftest.py")
@@ -242,3 +243,91 @@ class TestLocations:
         assert len(found.not_judged) == 1 and entry in found.not_judged[0], (
             f"not_judged was {found.not_judged!r}, expected {entry!r}"
         )
+
+
+class TestUnreached:
+    """`unreached` over hand-built reports: which files, lines and branches of the population are not reached."""
+
+    @pytest.mark.parametrize(
+        ("report", "population", "system", "expected"),
+        [
+            pytest.param({"a.go": FileReach({1: 1, 2: 4}, {"1->2": 1})}, ["a.go"], [], (), id="all-above-zero"),
+            pytest.param({}, ["a.go"], [], (Unreached("a.go", "absent", ""),), id="file-absent-from-the-report"),
+            pytest.param(
+                {"a.go": FileReach({1: 1, 7: 0}, {})},
+                ["a.go"],
+                [],
+                (Unreached("a.go", "line", "7"),),
+                id="line-at-zero",
+            ),
+            pytest.param(
+                {"a.go": FileReach({}, {"3->5": 0, "3->6": 2})},
+                ["a.go"],
+                [],
+                (Unreached("a.go", "branch", "3->5"),),
+                id="branch-at-zero",
+            ),
+            pytest.param(
+                {"a.go": FileReach({3: 1, 4: 0}, {"4->5": 1})},
+                ["a.go"],
+                [],
+                (Unreached("a.go", "line", "4"),),
+                id="one-above-beside-a-zero",
+            ),
+            pytest.param(
+                {"a.go": FileReach({1: 1}, {})},
+                [],
+                ["a.go"],
+                (Unreached("a.go", "system", ""),),
+                id="system-file-above-zero",
+            ),
+            pytest.param({"a.go": FileReach({1: 0}, {"1->2": 0})}, [], ["a.go"], (), id="system-file-at-zero"),
+            pytest.param(
+                {"a.go": FileReach({1: 0}, {})},
+                ["b.go"],
+                [],
+                (Unreached("b.go", "absent", ""),),
+                id="report-file-in-neither-set",
+            ),
+            pytest.param(
+                {},
+                ["b.go", "a.go"],
+                [],
+                (Unreached("a.go", "absent", ""), Unreached("b.go", "absent", "")),
+                id="empty-report",
+            ),
+            pytest.param(
+                {"b.go": FileReach({1: 0}, {}), "a.go": FileReach({2: 0}, {})},
+                ["a.go", "b.go"],
+                [],
+                (Unreached("a.go", "line", "2"), Unreached("b.go", "line", "1")),
+                id="files-out-of-order-in-the-report",
+            ),
+        ],
+    )
+    def test_the_population_is_judged_against_the_report(
+        self,
+        report: dict[str, FileReach],
+        population: list[str],
+        system: list[str],
+        expected: tuple[Unreached, ...],
+    ) -> None:
+        """Each file of the population absent or holding a count of 0 is reported; a system file above 0 too.
+
+        Args:
+            report: The report, file to its counts.
+            population: The files that must be reached.
+            system: The system-tier files, which must not be.
+            expected: What `unreached` returns.
+        """
+        found = _coverage.unreached(report, population, system)
+
+        assert found == expected, f"unreached was {found}, expected {expected}"
+
+    def test_a_line_and_a_branch_both_at_zero_are_both_reported_lines_first(self) -> None:
+        """A line and a branch of one line, both 0: both, the line before the branch, as the report lists them."""
+        report = {"a.go": FileReach({5: 0}, {"5->6": 0})}
+
+        found = _coverage.unreached(report, ["a.go"], [])
+
+        assert found == (Unreached("a.go", "line", "5"), Unreached("a.go", "branch", "5->6")), f"unreached was {found}"

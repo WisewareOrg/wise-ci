@@ -6,7 +6,7 @@ read comment tokens only, so a record inside a string literal is none, and a tex
 
 import pytest
 
-from wise_ci._records import Form, unexplained
+from wise_ci._records import Form, Record, Stale, stale, unexplained
 
 # form -> a file's text holding three records on lines 1 to 3: with a reason, bare, and with ` -- ` and nothing after.
 THREE_RECORDS = {
@@ -56,3 +56,66 @@ class TestUnexplained:
         found = unexplained("A = 1  # noqa: S101\nB = (\n", Form.NOQA)
 
         assert found == (), f"unexplained was {found} for a text that does not tokenize"
+
+
+RECORD = Record("a.cpp", 3, (3,), ("A", "B"))
+
+
+class TestStale:
+    """`stale`: per record and code, the records that suppress no finding."""
+
+    @pytest.mark.parametrize(
+        ("record", "findings", "expected"),
+        [
+            pytest.param(RECORD, {("a.cpp", 3, "A")}, (Stale(RECORD, "B"),), id="one-code-of-two-has-a-finding"),
+            pytest.param(RECORD, set(), (Stale(RECORD, "A"), Stale(RECORD, "B")), id="no-finding-gives-both-in-order"),
+            pytest.param(
+                RECORD,
+                {("a.cpp", 4, "A"), ("b.cpp", 3, "B")},
+                (Stale(RECORD, "A"), Stale(RECORD, "B")),
+                id="another-line-and-another-path",
+            ),
+            pytest.param(Record("a.cpp", 3, (4,), ("A",)), {("a.cpp", 4, "A")}, (), id="covers-the-next-line"),
+            pytest.param(Record("a.cpp", 3, (3, 4, 5), ("A",)), {("a.cpp", 5, "A")}, (), id="covers-three-lines"),
+            pytest.param(
+                Record("a.cpp", 3, (3,), ()), {("a.cpp", 3, "Z")}, (), id="no-code-matches-a-finding-of-any-code"
+            ),
+            pytest.param(
+                Record("a.cpp", 3, (3,), ()),
+                set(),
+                (Stale(Record("a.cpp", 3, (3,), ()), ""),),
+                id="no-code-and-no-finding",
+            ),
+            pytest.param(
+                Record("a.cpp", 3, (3,), ("A", "A")),
+                set(),
+                (Stale(Record("a.cpp", 3, (3,), ("A", "A")), "A"),),
+                id="a-code-named-twice-gives-one-entry",
+            ),
+        ],
+    )
+    def test_a_record_is_stale_per_code_that_no_finding_on_its_lines_matches(
+        self, record: Record, findings: set[tuple[str, int, str]], expected: tuple[Stale, ...]
+    ) -> None:
+        """Each code with no finding of that exact code, at the record's path, on one of its covered lines is stale.
+
+        Args:
+            record: The one record.
+            findings: The findings as `(path, line, code)`.
+            expected: What `stale` returns.
+        """
+        found = stale([record], findings)
+
+        assert found == expected, f"stale was {found}, expected {expected}"
+
+    def test_records_given_out_of_order_come_back_by_path_line_then_code(self) -> None:
+        """Two files' records, given late-first, are returned in path, line, then the code's place in `codes`."""
+        late = Record("b.cpp", 1, (1,), ("A",))
+        second = Record("a.cpp", 9, (9,), ("A",))
+        first = Record("a.cpp", 2, (2,), ("B", "A"))
+
+        found = stale([late, second, first], set())
+
+        assert found == (Stale(first, "B"), Stale(first, "A"), Stale(second, "A"), Stale(late, "A")), (
+            f"stale was {found}"
+        )
