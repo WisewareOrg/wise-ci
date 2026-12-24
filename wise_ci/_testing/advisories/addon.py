@@ -1,11 +1,13 @@
 """A mitmdump addon that answers each advisory service from the snapshot beside it; never shipped.
 
 A request to an advisory path of an intercepted host is answered from `<host>/<path>` in this directory, or refused
-with a 404 when no file is there; it is never forwarded. Every other request is forwarded untouched. With the
+with a 404 when no file is there; it is never forwarded. A path ending `.gz` is answered from the file without that
+suffix, gzipped on the fly, so the snapshot holds plain JSON. Every other request is forwarded untouched. With the
 `capture` option set to a directory, the addon answers nothing: it forwards advisory requests to the live service
 and writes each answer to `<capture>/<host>/<path>`, which is how the snapshot is renewed.
 """
 
+import gzip
 import re
 from pathlib import Path
 
@@ -13,7 +15,11 @@ from mitmproxy import ctx, http
 from mitmproxy.addonmanager import Loader
 
 SNAPSHOT = Path(__file__).resolve().parent
-ADVISORY_PATHS = {"pypi.org": re.compile(r"/pypi/[^/]+/[^/]+/json")}
+ADVISORY_PATHS = {
+    "pypi.org": re.compile(r"/pypi/[^/]+/[^/]+/json"),
+    "vuln.go.dev": re.compile(r"/(index/(db|modules)|ID/[^/]+)\.json\.gz"),
+}
+GZIP = ".gz"
 
 
 class Advisories:
@@ -40,7 +46,8 @@ class Advisories:
         path = flow.request.path.split("?", 1)[0]
         if pattern is None or not pattern.fullmatch(path):
             return None
-        return Path(flow.request.pretty_host) / path.lstrip("/")
+        relative = Path(flow.request.pretty_host) / path.lstrip("/")
+        return relative.with_suffix("") if relative.suffix == GZIP else relative
 
     def request(self, flow: http.HTTPFlow) -> None:
         """Answer an advisory request from the snapshot, unless capturing.
@@ -53,7 +60,10 @@ class Advisories:
             return
         file = SNAPSHOT / relative
         if file.is_file():
-            flow.response = http.Response.make(200, file.read_bytes(), {"Content-Type": "application/json"})
+            body = file.read_bytes()
+            if flow.request.path.split("?", 1)[0].endswith(GZIP):
+                body = gzip.compress(body, mtime=0)
+            flow.response = http.Response.make(200, body, {"Content-Type": "application/json"})
         else:
             flow.response = http.Response.make(404, b"not in the advisory snapshot", {"Content-Type": "text/plain"})
 
@@ -68,7 +78,10 @@ class Advisories:
             return
         target = Path(ctx.options.capture) / relative
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(flow.response.content or b"")
+        body = flow.response.content or b""
+        if flow.request.path.split("?", 1)[0].endswith(GZIP):
+            body = gzip.decompress(body)
+        target.write_bytes(body)
 
 
 addons = [Advisories()]
