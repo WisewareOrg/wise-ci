@@ -2103,13 +2103,11 @@ class TestWiring(wiring.NothingToJudge, wiring.ToolchainWiring):
     Attributes:
         CHECK: The check's name.
         PARTS: The check's parts, in the order its output prints them.
-        PRINTED: The sections a run with an unreadable mise file prints.
         NOTHING_LINE: The line printed with nothing to judge, none for this check.
         build_valid: The check's builder of its valid repository.
     """
 
     CHECK = CHECK
     PARTS = PARTS
-    PRINTED = ("toolchain", "floor", "install")
     NOTHING_LINE = None
     build_valid = staticmethod(fixtures.build_valid)

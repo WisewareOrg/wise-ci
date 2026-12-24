@@ -1,5 +1,6 @@
 """Test plumbing shared by the checks' tests; never shipped."""
 
+import functools
 import os
 import re
 import shutil
@@ -10,6 +11,7 @@ from typing import NamedTuple
 
 import pytest
 
+_ROOT = Path(__file__).resolve().parents[2]
 _ISOLATION = {
     "GIT_CONFIG_GLOBAL": "/dev/null",
     "GIT_CONFIG_NOSYSTEM": "1",
@@ -67,14 +69,53 @@ def _is_dropped(name: str) -> bool:
     return name.startswith(_DROPPED_PREFIXES) and not name.startswith(_KEPT_COVERAGE_PREFIX)
 
 
+def _is_shims(entry: str) -> bool:
+    """Say whether a `PATH` entry is mise's shims directory.
+
+    Args:
+        entry: One `PATH` entry.
+
+    Returns:
+        True for a directory named `shims` inside one named `mise`.
+    """
+    return Path(entry).parts[-2:] == ("mise", "shims")
+
+
+@functools.cache
+def _tool_directories() -> tuple[str, ...]:
+    """Resolve once per session the real bin directories of the tools wise-ci's own root pins.
+
+    Returns:
+        The directories `mise bin-paths` prints under the root, as CI's `jdx/mise-action` puts them on `PATH`.
+
+    Raises:
+        RuntimeError: When `mise bin-paths` fails; a `PATH` shaped like a developer host is never returned.
+    """
+    done = subprocess.run(["mise", "bin-paths"], cwd=_ROOT, capture_output=True, text=True, check=False)
+    if done.returncode != 0:
+        raise RuntimeError(f"mise bin-paths exited {done.returncode}, so no CI-shaped PATH can be built: {done.stderr}")
+    return tuple(done.stdout.splitlines())
+
+
+def _ci_path() -> str:
+    """Build a `PATH` as CI has it: the pinned tools' real bin directories first, no mise shims.
+
+    Returns:
+        The tools' directories, then the current `PATH`'s entries other than mise's shims directory.
+    """
+    others = [entry for entry in os.environ.get("PATH", "").split(os.pathsep) if entry and not _is_shims(entry)]
+    return os.pathsep.join([*_tool_directories(), *others])
+
+
 def env(**overrides: str) -> dict[str, str]:
     """Build the one environment every case and child runs under.
 
     The machine's git configuration is shut out under a fixed identity, and every `GIT_*`, `GITHUB_*`,
     `RUNNER_*` and `COVERAGE_*` variable the case does not set itself is dropped, `COVERAGE_PROCESS_*`
     excepted so a measured run still reaches the children. Every inherited proxy variable is dropped and the
-    session's advisory proxy is set in their place, so no child reaches a live advisory service by omission. Every
-    other variable of the current `os.environ` is kept, `XDG_CACHE_HOME` among them.
+    session's advisory proxy is set in their place, so no child reaches a live advisory service by omission. `PATH`
+    is CI's: the pinned tools' real bin directories first and no mise shims, so a case reads the same under a
+    shim-first developer `PATH`. Every other variable of the current `os.environ` is kept, `XDG_CACHE_HOME` among them.
 
     Args:
         **overrides: Variables set over the isolated environment.
@@ -83,12 +124,13 @@ def env(**overrides: str) -> dict[str, str]:
         The environment.
 
     Raises:
-        RuntimeError: When the advisory proxy is not running; an environment without it is never returned.
+        RuntimeError: When the advisory proxy is not running or `mise bin-paths` fails; an environment without
+            either is never returned.
     """
     if _transport is None:
         raise RuntimeError("the advisory proxy is not running, so no environment can be built")
     kept = {name: value for name, value in os.environ.items() if not _is_dropped(name) and name not in _TRANSPORT_NAMES}
-    return {**kept, **_ISOLATION, **_IDENTITY, **_transport, **overrides}
+    return {**kept, "PATH": _ci_path(), **_ISOLATION, **_IDENTITY, **_transport, **overrides}
 
 
 def set_environ(monkeypatch: pytest.MonkeyPatch, environment: dict[str, str]) -> None:

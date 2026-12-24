@@ -103,11 +103,9 @@ class ToolchainWiring(Wiring):
 
     Attributes:
         PARTS: The check's parts, in the order its output prints them.
-        PRINTED: The sections the run prints, in order, where the check stops early; none for every part.
     """
 
     PARTS: tuple[str, ...]
-    PRINTED: tuple[str, ...] | None = None
 
     def test_a_mise_file_that_cannot_be_read_makes_the_toolchain_part_not_judged_and_the_others_still_run(self) -> None:
         """A tracked mise file that is not TOML leaves the toolchain section one not-judged line, every part printed."""
@@ -120,8 +118,7 @@ class ToolchainWiring(Wiring):
         assert found["toolchain"].strip() == "not judged: mise.toml: does not parse", (
             f"toolchain: {found['toolchain']!r}"
         )
-        expected = list(self.PARTS if self.PRINTED is None else self.PRINTED)
-        assert list(found) == expected, f"sections were {list(found)!r}, expected {expected!r}"
+        assert list(found) == list(self.PARTS), f"sections were {list(found)!r}, expected {list(self.PARTS)!r}"
 
     def test_a_recipe_shfmt_cannot_parse_makes_the_toolchain_part_not_judged_naming_the_recipe(self) -> None:
         """A tracked recipe holding a stray `fi` leaves the toolchain section one not-judged line naming its first line."""
