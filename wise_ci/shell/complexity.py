@@ -5,6 +5,7 @@ from typing import Any, cast
 
 LOOPS = frozenset({"ForClause", "WhileClause"})
 LOGICAL = frozenset({"&&", "||"})
+LIMIT = 15
 
 
 def _own(node: object) -> Iterator[Mapping[str, Any]]:

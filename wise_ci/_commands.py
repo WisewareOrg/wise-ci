@@ -480,8 +480,8 @@ def _texts(root: Path, just: Path) -> Iterator[tuple[str, int, Kind, str, bool]]
         elif path in scripts:
             try:
                 text = (root / path).read_bytes().decode("utf-8")
-            except UnicodeDecodeError as error:
-                raise Unparsed(path, 1) from error
+            except UnicodeDecodeError:
+                continue
             if shell_files.dialect(path, _shebang.read(root / path), text) is not None:
                 yield path, 1, "script", text, False
 
@@ -493,17 +493,24 @@ def commands(root: Path) -> tuple[Command, ...]:
         root: The repository's root.
 
     Returns:
-        The commands, a word that is not a literal `None`.
+        The commands, a word that is not a literal `None`; a tracked shell file that shfmt cannot read gives none.
 
     Raises:
-        Unparsed: When a body cannot be read.
+        Unparsed: When a recipe, step or `RUN` body cannot be read.
     """
     just = _mise.executable(_CHECK, tool="aqua:casey/just", binary="just")
     shfmt = _shfmt_binary()
     found: list[Command] = []
     for path, line, kind, text, shebang in _texts(root, just):
-        if not shebang:
-            found.extend(_commands_of(_shfmt(shfmt, text, path, line, kind), path=path, line=line, kind=kind))
+        if shebang:
+            continue
+        try:
+            tree = _shfmt(shfmt, text, path, line, kind)
+        except Unparsed:
+            if kind != "script":
+                raise
+            continue
+        found.extend(_commands_of(tree, path=path, line=line, kind=kind))
     return tuple(found)
 
 
