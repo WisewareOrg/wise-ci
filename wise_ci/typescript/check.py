@@ -62,4 +62,4 @@ STEPS = (
     Step("npm audit", (*_NPM, "audit", "--package-lock-only"), LOCK, each=True),
 )
 
-main = partial(_steps.run, NAME, GLOBS, STEPS, npm=True)
+main = partial(_steps.run, NAME, GLOBS, STEPS, npm=True, anchor="tsconfig.json")

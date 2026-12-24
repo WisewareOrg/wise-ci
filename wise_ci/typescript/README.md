@@ -9,7 +9,7 @@ coverage at 100% of lines and branches per directory tracking a `vitest.config.*
 verdict. The tools are the exact versions in [`package.json`](package.json) and its lock, installed once per user by
 `npm ci`; the repository's own dependencies are installed by `npm ci --ignore-scripts` per tracked `package-lock.json`,
 before eslint, svelte-check, knip and vitest, and its `tsconfig.json` supplies the paths and libraries.
-A repository tracking none of the suffixes has nothing to judge.
+A repository tracking none of the suffixes has nothing to judge, and a file under no `tsconfig.json` is reported not judged.
 
 Not decided by a tool's exit status, and so not run: the exported-declaration rules (TS-5 export lists, TS-11
 `isolatedDeclarations`, the type-in-signature rule), the line-length count and the
