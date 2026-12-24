@@ -69,6 +69,12 @@ RAISING_HOOK = (
     "    from wise_ci._sarif import SarifError\n"
     "    raise SarifError({path!r}, 'cause')\n"
 )
+REVIEW_NO_SCOPE = "def sarif_review(root, sarif):\n    from wise_ci._sarif import Review\n    return Review(None, ())\n"
+REVIEW_EMPTY_SCOPE = (
+    "def sarif_review(root, sarif):\n"
+    "    from wise_ci._sarif import Review, Scope\n"
+    "    return Review(Scope('x/', frozenset()), ())\n"
+)
 CPP_FACTS = """import json
 import sys
 from pathlib import Path
@@ -1148,20 +1154,40 @@ class TestRunner:
             assert "no check declares" not in named[0], f"{path} was refused as no check's: {named}"
         assert result.status == 1, f"exit status {result.status}, expected 1"
 
-    def test_a_check_with_no_review_hook_has_only_its_untracked_results_dropped(self) -> None:
-        """A check that declares `CODEQL` and no `sarif_review` gets `drop_untracked` alone, and one count line."""
+    @pytest.mark.parametrize(
+        ("hook", "counts"),
+        [
+            pytest.param(None, [], id="no-hook"),
+            pytest.param(REVIEW_NO_SCOPE, ["0 files not analysed"], id="a-hook-with-no-scope-and-no-file"),
+            pytest.param(
+                REVIEW_EMPTY_SCOPE,
+                ["0 results outside x/ scope dropped", "0 files not analysed"],
+                id="a-hook-with-a-scope-and-no-file",
+            ),
+        ],
+    )
+    def test_each_edit_a_check_has_runs_and_prints_its_count_in_order(
+        self, hook: str | None, counts: list[str]
+    ) -> None:
+        """Untracked results are always dropped; a scope drops only when the hook returns one; a hook adds its files.
+
+        Args:
+            hook: The mock check's `sarif_review` source, or None for none.
+            counts: The count lines after the untracked one, each after `codeql-sarif: <path>: `.
+        """
         self.repo.write("src/tracked.py", "x\n")
         self.repo.write("src/untracked.py", "x\n", tracked=False)
-        self.add_check("a_lang", PASSING_BODY, codeql={"language": "a", "build-mode": "none"}, file_set=[])
+        self.add_check(
+            "a_lang", PASSING_BODY, codeql={"language": "a", "build-mode": "none"}, file_set=[], sarif_review=hook
+        )
         kept = sarif_result("src/tracked.py", "kept")
         path = self.write_sarif(json.dumps(document([kept, sarif_result("src/untracked.py", "gone")])), "a")
 
         result = self.run_codeql_sarif()
 
         assert json.loads(path.read_text()) == document([kept]), f"the rewritten file was {path.read_text()!r}"
-        assert result.output.splitlines() == [f"codeql-sarif: {path}: 1 results in untracked files dropped"], (
-            f"standard output was {result.output!r}"
-        )
+        expected = [f"codeql-sarif: {path}: {count}" for count in ["1 results in untracked files dropped", *counts]]
+        assert result.output.splitlines() == expected, f"standard output was {result.output!r}"
         assert result.status == 0, f"exit status {result.status}, expected 0"
 
     @pytest.mark.parametrize(
