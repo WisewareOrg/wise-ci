@@ -9,6 +9,7 @@ dependencies = [
   "interrogate==1.7.0",
   "nodejs-wheel-binaries==24.19.0",
   "pydoclint==0.12.0",
+  "pip-audit==2.10.1",
   "PyYAML==6.0.5",
   "ruff==0.17.8",
   "ty==0.0.115",
@@ -34,6 +35,7 @@ wheel-exclude = ["**/*_test.py", "**/conftest.py", "**/fixtures.py", "wise_ci/_t
 test = [
   "pytest",
   "coverage>=7.10",
+  "mitmproxy==12.3.1",
 ]
 
 [tool.pytest]
