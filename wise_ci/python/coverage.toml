@@ -1,0 +1,11 @@
+[run]
+branch = true
+patch = ["subprocess"]
+
+[report]
+exclude_lines = [
+  '^\s*if (typing\.)?TYPE_CHECKING:',
+  '^\s*(async def .*|def .*|\).*):\s*\.\.\.\s*$',
+]
+partial_branches = []
+fail_under = 100

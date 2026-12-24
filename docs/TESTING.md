@@ -43,10 +43,11 @@ CI runs every pytest command through a `just` recipe, never the tool directly, s
 fails the CI step that calls it the same way it would fail a developer running it by hand. The
 `test-plain` job of `ci.yml` sits outside the entry, since a gate cannot be the only judge of itself: it runs
 `just test-plain`, every test in the tree with no coverage and nothing excluded. The entry's `python` check runs
-the suite again under coverage (`uv run --locked pytest --cov --cov-branch --cov-fail-under=100`), measured by line
-and branch and failing under 100%; `just test` runs the same measure in parallel.
+the suite again under coverage with the settings the package ships (`wise_ci/python/coverage.toml`), measured by line
+and branch over every tracked `.py` file whose path does not name test code, and failing under 100%. `just test` is
+a local convenience that reads the `[tool.coverage]` tables of `pyproject.toml` instead.
 
-Coverage is measured over the `wise_ci` package: `source = ["wise_ci"]`, `include_namespace_packages`
+`just test` measures the `wise_ci` package: `source = ["wise_ci"]`, `include_namespace_packages`
 so a file no test imported reports at 0% rather than going unlisted, and `branch = true`. Test code and the `system/` tier are omitted from the measure (`omit` in `pyproject.toml`), so a stray `.py` file with no test fails the floor.
 
 ## Running tests locally
@@ -54,7 +55,8 @@ so a file no test imported reports at 0% rather than going unlisted, and `branch
 `just --list` shows every recipe. `just test-plain` runs every test in the
 tree, no coverage, nothing excluded. `just test` runs the same suite in parallel, the system tier left
 out, with the 100% floor from `pyproject.toml` (its `[tool.pytest]` and `coverage` tables); the
-command lines are in the `justfile`. Both are the same locally and in CI.
+command lines are in the `justfile`. `just test-plain` is the same locally and in CI; `just test` is not the entry's
+measure (above).
 
 The tests of `arch` and `pr_title` run the real LikeC4 and commitlint, which the session's `npm_cache`
 fixture installs once per session into a session-owned cache: they need the npm registry at a
