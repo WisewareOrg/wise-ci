@@ -41,7 +41,7 @@ def isolated_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture(autouse=True, scope="session")
 def cache_home(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
-    """Point `XDG_CACHE_HOME` at the session's own cache for the whole session.
+    """Point `XDG_CACHE_HOME` and each Go cache at the session's own cache for the whole session.
 
     Args:
         tmp_path_factory: The session's temporary directory factory.
@@ -50,8 +50,18 @@ def cache_home(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
         Path: The session's cache home.
     """
     home = tmp_path_factory.getbasetemp() / "xdg-cache"
+    go_caches = {
+        "GOPATH": home / "go",
+        "GOMODCACHE": home / "go-mod",
+        "GOCACHE": home / "go-build",
+        "GOTMPDIR": home / "go-tmp",
+        "GOLANGCI_LINT_CACHE": home / "golangci-lint",
+    }
     with pytest.MonkeyPatch.context() as monkeypatch:
         monkeypatch.setenv("XDG_CACHE_HOME", str(home))
+        for name, directory in go_caches.items():
+            directory.mkdir(parents=True, exist_ok=True)
+            monkeypatch.setenv(name, str(directory))
         yield home
 
 
