@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import NamedTuple, cast
 
 import pytest
+import yaml
 
 from wise_ci import _config, _runner, _testing
 from wise_ci._testing.repo import FixtureRepo, Link, compose
@@ -57,6 +58,9 @@ REWRITE_AND_EXIT_3 = 'import sys\nfrom pathlib import Path\nPath("z.txt").write_
 WRITE_UNTRACKED_FILE = 'from pathlib import Path\nPath("new.txt").write_text("new\\n")'
 RUNNER_TEMP_UNSET = "codeql-sarif: RUNNER_TEMP is not set; this option runs in the CodeQL analysis job\n"
 PRINT_PREPARED_MARKER = f'print("prepared=" + str(Path("{MARKER_FILE}").exists())); return Verdict.PASSED'
+
+
+A_CONFIG = "queries:\n  - uses: codeql/example\npaths-ignore:\n  - gen\n"
 
 
 class RunResult(NamedTuple):
@@ -394,7 +398,7 @@ class TestRunner:
         assert "wise-ci: verdicts" not in result.output, "a verdict table was printed for no check"
 
     def matrix(self, result: RunResult) -> list[dict[str, str]]:
-        """Read the `include` list from the one `matrix=<JSON>` line a run printed.
+        """Read the `include` list from the `matrix=<JSON>` line a run printed, which a `config=<JSON object>` line follows.
 
         Args:
             result: The run.
@@ -403,8 +407,23 @@ class TestRunner:
             The `include` mappings, in the order printed.
         """
         lines = result.output.splitlines()
-        assert len(lines) == 1 and lines[0].startswith("matrix="), f"output was not one matrix line: {lines}"
+        assert len(lines) == 2, f"output was not a matrix line and a config line: {lines}"
+        assert lines[0].startswith("matrix="), f"the first line was not the matrix: {lines}"
+        assert isinstance(self.config(result), dict), f"the config line was not a JSON object: {lines}"
         return json.loads(lines[0].removeprefix("matrix="))["include"]
+
+    def config(self, result: RunResult) -> dict[str, str]:
+        """Read the language-to-configuration object from the `config=<JSON object>` line a run printed.
+
+        Args:
+            result: The run.
+
+        Returns:
+            Each language and its configuration's text.
+        """
+        lines = result.output.splitlines()
+        assert len(lines) == 2 and lines[1].startswith("config="), f"output was not a config line second: {lines}"
+        return json.loads(lines[1].removeprefix("config="))
 
     def add_language_checks(self) -> None:
         """Track `x.a` and `x.c`; add `a_lang` and `c_lang` (each with a file), `b_lang` (none) and `plain`."""
@@ -440,6 +459,49 @@ class TestRunner:
         ], f"include was {include}"
         assert [list(leg) for leg in include] == [["language", "build-mode"]] * 3, f"key order was {include}"
         assert result.status == 0, f"exit status {result.status}, expected 0"
+
+    def add_configured_checks(self, *, with_empty_b: bool = False, only_c: bool = False) -> None:
+        """Track `x.a` and `x.c`; add `a_lang` with a configuration and `c_lang` with none, and optionally `b_lang`.
+
+        Args:
+            with_empty_b: Whether to add `b_lang`, which has a configuration and no file.
+            only_c: Whether to add `c_lang` alone.
+        """
+        self.repo.write("x.a", "")
+        self.repo.write("x.c", "")
+        if not only_c:
+            self.add_check("a_lang", PASSING_BODY, codeql={"language": "a", "build-mode": "none"}, file_set=["x.a"])
+            self.write_tree({"a_lang/codeql-config.yml": A_CONFIG})
+        if with_empty_b:
+            self.add_check("b_lang", PASSING_BODY, codeql={"language": "b", "build-mode": "none"}, file_set=["x.b"])
+            self.write_tree({"b_lang/codeql-config.yml": A_CONFIG})
+        self.add_check("c_lang", PASSING_BODY, codeql={"language": "c", "build-mode": "none"}, file_set=["x.c"])
+
+    def test_the_config_line_holds_a_key_for_every_leg_and_the_shipped_file_with_its_paths(self) -> None:
+        """`config` has the keys `a` and `c`; `c` is empty, and `a`'s text is its file with `paths` its file set."""
+        self.add_configured_checks()
+
+        config = self.config(self.run("--codeql-matrix"))
+
+        assert sorted(config) == ["a", "c"], f"config keys were {sorted(config)}"
+        assert config["c"] == "", f"c was {config['c']!r}"
+        assert yaml.safe_load(config["a"]) == {**yaml.safe_load(A_CONFIG), "paths": ["x.a"]}, f"a was {config['a']!r}"
+
+    def test_a_language_with_no_file_has_no_key_in_the_config_line(self) -> None:
+        """`b_lang` ships a configuration but tracks no file, so it has no leg and no key."""
+        self.add_configured_checks(with_empty_b=True)
+
+        config = self.config(self.run("--codeql-matrix"))
+
+        assert "b" not in config, f"config keys were {sorted(config)}"
+
+    def test_the_config_line_of_one_check_with_no_configuration_is_exactly_its_empty_value(self) -> None:
+        """Only `c_lang`: the line is `config={"c": ""}`."""
+        self.add_configured_checks(only_c=True)
+
+        result = self.run("--codeql-matrix")
+
+        assert result.output.splitlines()[1] == 'config={"c": ""}', f"output was {result.output!r}"
 
     def test_the_codeql_matrix_reads_each_file_set_from_the_root_whatever_the_start(self) -> None:
         """Started in a subdirectory, `--codeql-matrix` lists the same legs as from the root."""
@@ -1279,6 +1341,17 @@ class TestRunner:
             {"noreadme": "no README.md"},
             id="row-11-no-readme",
         ),
+        pytest.param(
+            {
+                "noquery/__init__.py": INIT,
+                "noquery/check.py": VALID_CHECK,
+                "noquery/README.md": README,
+                "noquery/codeql-config.yml": "paths: []\n",
+            },
+            {},
+            {"noquery": "codeql-config.yml without CODEQL"},
+            id="row-15-codeql-config-without-codeql",
+        ),
         pytest.param({"eol.py": ""}, {}, {"eol.py": "not a check directory"}, id="row-12-module-file"),
         pytest.param(
             {
@@ -1329,3 +1402,55 @@ class TestRunner:
         assert discovery.reported == (), f"discovery reported {discovery.reported}"
         assert without_fixtures == [], f"checks with no fixtures.py: {without_fixtures}"
         assert result.verdicts == expected, f"verdicts were {result.verdicts}, expected {expected}"
+
+
+class TestCodeqlConfig:
+    """`_runner.codeql_config(check, root)` over constructed checks, read as YAML."""
+
+    @pytest.fixture(autouse=True)
+    def setup(self, tmp_path: Path) -> None:
+        """Keep the case's directories: the check's and the repository's root.
+
+        Args:
+            tmp_path: The case's temporary directory.
+        """
+        self.check_dir = tmp_path / "check"
+        self.check_dir.mkdir()
+        self.root = tmp_path / "root"
+        self.root.mkdir()
+
+    def compose(self, shipped: str | None, files: list[str]) -> dict[str, object] | None:
+        """Compose the configuration of a check shipping the given file and holding the given file set.
+
+        Args:
+            shipped: The text of the check's `codeql-config.yml`, or None for none.
+            files: The paths the check's `file_set` returns.
+
+        Returns:
+            The composed text read as YAML, or None.
+        """
+        if shipped is not None:
+            (self.check_dir / "codeql-config.yml").write_text(shipped, encoding="utf-8")
+        check = _runner.Check(
+            "lang", self.check_dir, False, {"language": "l", "build-mode": "none"}, lambda _root: files
+        )
+        text = _runner.codeql_config(check, self.root)
+        return None if text is None else yaml.safe_load(text)
+
+    def test_a_check_shipping_no_configuration_gives_none(self) -> None:
+        """No `codeql-config.yml` means no configuration."""
+        found = self.compose(None, ["b.l", "a.l"])
+
+        assert found is None, f"codeql_config returned {found!r}"
+
+    def test_a_shipped_file_with_no_paths_gets_the_file_set_sorted(self) -> None:
+        """The shipped data is kept and `paths` is the file set, sorted."""
+        found = self.compose(A_CONFIG, ["b.l", "a.l"])
+
+        assert found == {**yaml.safe_load(A_CONFIG), "paths": ["a.l", "b.l"]}, f"codeql_config returned {found!r}"
+
+    def test_a_shipped_paths_key_is_replaced_never_merged(self) -> None:
+        """A shipped `paths: [x]` gives `paths` the file set sorted."""
+        found = self.compose("paths:\n  - x\n", ["b.l", "a.l"])
+
+        assert found == {"paths": ["a.l", "b.l"]}, f"codeql_config returned {found!r}"
