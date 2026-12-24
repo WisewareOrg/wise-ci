@@ -12,9 +12,8 @@ import json
 import shutil
 import subprocess
 import tomllib
-from collections.abc import Callable
 from pathlib import Path
-from typing import NamedTuple, cast
+from typing import NamedTuple
 
 import pytest
 
@@ -1920,24 +1919,14 @@ class TestStatusTable:
         compiled.extend([compiled.entry(RERUN_UNIT, FLIGHT_ARGS)])
         monkeypatch.chdir(repo.root)
         _testing.set_environ(monkeypatch, repo.env)
-        real = cast("Callable[..., subprocess.CompletedProcess[str]]", subprocess.run)
-
-        def respond(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
-            """Answer the one call under test; pass every other call through.
-
-            Args:
-                args: The command.
-                **kwargs: The call's keyword arguments.
-
-            Returns:
-                The completed process.
-            """
-            held = all(any(word.startswith(argument) for word in args) for argument in arguments)
-            if Path(str(args[0])).name == tool and held:
-                return subprocess.CompletedProcess(args, status, *answer)
-            return real(args, **kwargs)
-
-        monkeypatch.setattr(subprocess, "run", respond)
+        _testing.answer_one(
+            monkeypatch,
+            lambda args: (
+                Path(str(args[0])).name == tool
+                and all(any(word.startswith(argument) for word in args) for argument in arguments)
+            ),
+            lambda args, _real: subprocess.CompletedProcess(args, status, *answer),
+        )
 
         verdict = check.main()
 

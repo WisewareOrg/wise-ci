@@ -11,9 +11,9 @@ environment, a repository file or the tracked set at the root has its own launch
 import json
 import re
 import subprocess
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from pathlib import Path
-from typing import NamedTuple, cast
+from typing import NamedTuple
 
 import pytest
 
@@ -2084,23 +2084,11 @@ class TestStatusTable:
         repo.commit()
         monkeypatch.chdir(repo.root)
         _testing.set_environ(monkeypatch, repo.env)
-        real = cast("Callable[..., subprocess.CompletedProcess[str]]", subprocess.run)
-
-        def answer(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
-            """Answer the status for the one tool under test; pass every other call through.
-
-            Args:
-                args: The command.
-                **kwargs: The call's keyword arguments.
-
-            Returns:
-                The completed process.
-            """
-            if len(args) > 1 and f"node_modules/{package}/" in str(args[1]):
-                return subprocess.CompletedProcess(args, status, stdout, stderr)
-            return real(args, **kwargs)
-
-        monkeypatch.setattr(subprocess, "run", answer)
+        _testing.answer_one(
+            monkeypatch,
+            lambda args: len(args) > 1 and f"node_modules/{package}/" in str(args[1]),
+            lambda args, _real: subprocess.CompletedProcess(args, status, stdout, stderr),
+        )
 
         verdict = check.main()
 

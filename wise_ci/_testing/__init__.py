@@ -168,6 +168,37 @@ def record_children(monkeypatch: pytest.MonkeyPatch, *, run: bool = False) -> li
     return children
 
 
+def answer_one(
+    monkeypatch: pytest.MonkeyPatch,
+    matches: Callable[[list[str]], bool],
+    answer: Callable[[list[str], Callable[[], subprocess.CompletedProcess[str]]], subprocess.CompletedProcess[str]],
+) -> None:
+    """Put an interceptor in place of `subprocess.run`: the calls `matches` names are answered, every other call runs.
+
+    Args:
+        monkeypatch: The patcher that undoes the change.
+        matches: Whether a call's command is one to answer.
+        answer: Gives the completed process of a matched call, from its command and a thunk that runs the real call.
+    """
+
+    def intercept(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        """Answer a matched call, and run any other.
+
+        Args:
+            args: The command.
+            **kwargs: The call's keyword arguments.
+
+        Returns:
+            The completed process.
+        """
+        if matches(args):
+            return answer(args, lambda: real(args, **kwargs))
+        return real(args, **kwargs)
+
+    real: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run
+    monkeypatch.setattr(subprocess, "run", intercept)
+
+
 def isolated_path(directory: Path, names: Iterable[str]) -> str:
     """Build a `PATH` holding only the named executables, each a symlink to the one the current `PATH` finds.
 

@@ -13,7 +13,7 @@ import re
 import shlex
 import subprocess
 import tomllib
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from pathlib import Path
 from typing import cast
 
@@ -1352,23 +1352,11 @@ class TestStatusTable:
         cpp_project.Compiled(repo).stage({})
         monkeypatch.chdir(repo.root)
         _testing.set_environ(monkeypatch, repo.env)
-        real = cast("Callable[..., subprocess.CompletedProcess[str]]", subprocess.run)
-
-        def answer(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
-            """Answer the one call under test; pass every other call through.
-
-            Args:
-                args: The command.
-                **kwargs: The call's keyword arguments.
-
-            Returns:
-                The completed process.
-            """
-            if Path(str(args[0])).name == "cppcheck":
-                return subprocess.CompletedProcess(args, 1, "", "")
-            return real(args, **kwargs)
-
-        monkeypatch.setattr(subprocess, "run", answer)
+        _testing.answer_one(
+            monkeypatch,
+            lambda args: Path(str(args[0])).name == "cppcheck",
+            lambda args, _real: subprocess.CompletedProcess(args, 1, "", ""),
+        )
 
         verdict = check.main()
 

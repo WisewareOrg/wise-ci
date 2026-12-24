@@ -8,9 +8,8 @@ root has its own launch. Each row asserts its marker, under its own file, in its
 """
 
 import subprocess
-from collections.abc import Callable
 from pathlib import Path
-from typing import NamedTuple, cast
+from typing import NamedTuple
 
 import pytest
 
@@ -898,24 +897,14 @@ class TestStatusTable:
         repo.commit()
         monkeypatch.chdir(repo.root)
         _testing.set_environ(monkeypatch, repo.env)
-        real = cast("Callable[..., subprocess.CompletedProcess[str]]", subprocess.run)
-
-        def answer(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
-            """Answer the status for the one golangci-lint call under test; pass every other call through.
-
-            Args:
-                args: The command.
-                **kwargs: The call's keyword arguments.
-
-            Returns:
-                The completed process.
-            """
-            is_rerun = any(word.startswith("--enable-only") for word in args)
-            if Path(args[0]).name == "golangci-lint" and is_rerun == rerun:
-                return subprocess.CompletedProcess(args, status, "", "")
-            return real(args, **kwargs)
-
-        monkeypatch.setattr(subprocess, "run", answer)
+        _testing.answer_one(
+            monkeypatch,
+            lambda args: (
+                Path(args[0]).name == "golangci-lint"
+                and any(word.startswith("--enable-only") for word in args) == rerun
+            ),
+            lambda args, _real: subprocess.CompletedProcess(args, status, "", ""),
+        )
 
         verdict = check.main()
 

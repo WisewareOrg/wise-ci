@@ -8,9 +8,7 @@ session's snapshot (`_testing/advisories/`), which names `minimist` and no packa
 
 import json
 import subprocess
-from collections.abc import Callable
 from pathlib import Path
-from typing import cast
 
 import pytest
 
@@ -443,23 +441,11 @@ class TestStatusTable:
         repo.commit()
         monkeypatch.chdir(repo.root)
         _testing.set_environ(monkeypatch, repo.env)
-        real = cast("Callable[..., subprocess.CompletedProcess[str]]", subprocess.run)
-
-        def answer(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
-            """Answer the status with no text for the one `npm ci --dry-run` call; pass every other call through.
-
-            Args:
-                args: The command.
-                **kwargs: The call's keyword arguments.
-
-            Returns:
-                The completed process.
-            """
-            if "ci" in args and "--dry-run" in args:
-                return subprocess.CompletedProcess(args, status, "", "")
-            return real(args, **kwargs)
-
-        monkeypatch.setattr(subprocess, "run", answer)
+        _testing.answer_one(
+            monkeypatch,
+            lambda args: "ci" in args and "--dry-run" in args,
+            lambda args, _real: subprocess.CompletedProcess(args, status, "", ""),
+        )
 
         verdict = check.main()
 

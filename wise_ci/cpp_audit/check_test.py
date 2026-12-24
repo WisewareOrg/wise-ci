@@ -9,7 +9,6 @@ tracked bundle (`_testing/osv/`), so no case reads a live service.
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
-from typing import cast
 
 import pytest
 
@@ -251,25 +250,24 @@ class TestStatusTable:
         repo.commit()
         monkeypatch.chdir(repo.root)
         _testing.set_environ(monkeypatch, repo.env)
-        real = cast("Callable[..., subprocess.CompletedProcess[str]]", subprocess.run)
 
-        def answer(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
-            """Answer the status for the one osv-scanner call; pass every other call through.
+        def answer(
+            args: list[str], _real: Callable[[], subprocess.CompletedProcess[str]]
+        ) -> subprocess.CompletedProcess[str]:
+            """Answer the status for the one osv-scanner call, writing the report the row gives.
 
             Args:
                 args: The command.
-                **kwargs: The call's keyword arguments.
+                _real: Runs the real call, which this answer does not.
 
             Returns:
                 The completed process.
             """
-            if Path(args[0]).name != "osv-scanner":
-                return real(args, **kwargs)
             if report is not None:
                 Path(args[args.index("--output") + 1]).write_text(report, encoding="utf-8")
             return subprocess.CompletedProcess(args, status, "", "an earlier line\nthe last line\n")
 
-        monkeypatch.setattr(subprocess, "run", answer)
+        _testing.answer_one(monkeypatch, lambda args: Path(args[0]).name == "osv-scanner", answer)
 
         verdict = check.main()
 
