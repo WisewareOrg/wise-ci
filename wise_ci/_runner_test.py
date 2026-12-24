@@ -14,7 +14,7 @@ from typing import NamedTuple, cast
 import pytest
 
 from wise_ci import _config, _runner
-from wise_ci._testing.repo import FixtureRepo, compose
+from wise_ci._testing.repo import FixtureRepo, Link, compose
 from wise_ci._testing.sarif import document
 from wise_ci._testing.sarif import result as sarif_result
 
@@ -44,8 +44,15 @@ PRINT_ARGUMENTS = 'import json, sys\nprint("arguments=" + json.dumps(sys.argv[1:
 PRINT_WORKING_DIRECTORY = 'import os\nprint("cwd=" + os.getcwd())'
 PRINT_TOKEN = 'import os\nprint("token=" + str(os.environ.get("GITHUB_TOKEN")))'
 WRITE_PREPARED_MARKER = f'from pathlib import Path\nPath("{MARKER_FILE}").write_text("ran")'
-REWRITE_TRACKED_FILE = 'from pathlib import Path\nPath("tracked.txt").write_text("changed\\n")'
+REWRITE_TWO_FILES = (
+    'from pathlib import Path\nPath("z.txt").write_text("changed\\n")\nPath("a/b.txt").write_text("changed\\n")'
+)
 DELETE_TRACKED_FILE = 'from pathlib import Path\nPath("tracked.txt").unlink()'
+LEAVE_ALONE = "pass"
+REWRITE_EDITED_FILE = 'from pathlib import Path\nPath("edited.txt").write_text("rewritten\\n")'
+RETARGET_LINK = 'import os\nos.remove("link")\nos.symlink("two.txt", "link")'
+REPLACE_WITH_DIRECTORY = 'import os\nos.remove("tracked.txt")\nos.mkdir("tracked.txt")'
+REWRITE_AND_EXIT_3 = 'import sys\nfrom pathlib import Path\nPath("z.txt").write_text("changed\\n")\nsys.exit(3)'
 WRITE_UNTRACKED_FILE = 'from pathlib import Path\nPath("new.txt").write_text("new\\n")'
 RUNNER_TEMP_UNSET = "codeql-sarif: RUNNER_TEMP is not set; this option runs in the CodeQL analysis job\n"
 PRINT_PREPARED_MARKER = f'print("prepared=" + str(Path("{MARKER_FILE}").exists())); return Verdict.PASSED'
@@ -699,29 +706,63 @@ class TestRunner:
         assert result.status == 0, f"exit status {result.status}, expected 0"
 
     @pytest.mark.parametrize(
-        "source",
+        ("source", "words"),
         [
-            pytest.param(REWRITE_TRACKED_FILE, id="row-14-rewrites-a-tracked-file"),
-            pytest.param(DELETE_TRACKED_FILE, id="row-15-deletes-a-tracked-file"),
+            pytest.param(
+                REWRITE_TWO_FILES,
+                "failed (the prepare changed tracked files: a/b.txt, z.txt)",
+                id="row-14-rewrites-two-tracked-files",
+            ),
+            pytest.param(
+                DELETE_TRACKED_FILE,
+                "failed (the prepare changed tracked files: tracked.txt)",
+                id="row-15-deletes-a-tracked-file",
+            ),
+            pytest.param(LEAVE_ALONE, "passed", id="row-17-a-file-edited-before-the-run-is-not-the-prepares"),
+            pytest.param(
+                REWRITE_EDITED_FILE,
+                "failed (the prepare changed tracked files: edited.txt)",
+                id="row-18-rewrites-the-file-edited-before-the-run",
+            ),
+            pytest.param(
+                RETARGET_LINK,
+                "failed (the prepare changed tracked files: link)",
+                id="row-19-retargets-a-symlink-to-equal-bytes",
+            ),
+            pytest.param(
+                REPLACE_WITH_DIRECTORY,
+                "failed (the prepare changed tracked files: tracked.txt)",
+                id="row-20-replaces-a-file-with-a-directory",
+            ),
+            pytest.param(REWRITE_AND_EXIT_3, "failed (exit 3)", id="row-21-a-rewrite-and-exit-3-is-only-exit-3"),
         ],
     )
-    def test_a_prepare_that_changes_a_tracked_file_fails_the_row_naming_it(self, source: str) -> None:
-        """A prepare that rewrites or deletes a tracked file fails the row, and the words name the file.
+    def test_the_prepares_changes_to_tracked_files_fail_the_row(self, source: str, words: str) -> None:
+        """A prepare that changes what git tracks fails the row naming each path; an earlier edit is not its change.
 
         Args:
             source: The prepare program's text.
+            words: The file row's expected words.
         """
-        self.repo.write("tracked.txt", "original\n")
+        self.repo.seed(
+            {
+                "a/b.txt": "original\n",
+                "z.txt": "original\n",
+                "tracked.txt": "original\n",
+                "edited.txt": "original\n",
+                "one.txt": "same bytes\n",
+                "two.txt": "same bytes\n",
+                "link": Link("one.txt"),
+            }
+        )
         self.use_prepare(source)
+        (self.repo.root / "edited.txt").write_text("edited before the run\n")
         self.add_a_and_z_checks()
 
         result = self.run()
 
-        words = result.verdicts.get(FILE_ROW, "")
-        assert words == "failed (the prepare changed tracked files: tracked.txt)", (
-            f"the file row's words were {words!r}"
-        )
-        assert result.status == 1, f"exit status {result.status}, expected 1"
+        assert result.verdicts.get(FILE_ROW) == words, f"the file row's words were {result.verdicts.get(FILE_ROW)!r}"
+        assert result.status == (0 if words == "passed" else 1), f"exit status {result.status}"
 
     def test_a_prepare_that_writes_an_untracked_file_passes(self) -> None:
         """A prepare that leaves an untracked file behind passes the row."""
@@ -806,27 +847,33 @@ class TestRunner:
         path.write_text(text)
         return path
 
-    def run_codeql_sarif(self) -> RunResult:
+    def run_codeql_sarif(self, cwd: Path | None = None) -> RunResult:
         """Run `--codeql-sarif` with `RUNNER_TEMP` naming the case's directory.
+
+        Args:
+            cwd: Where the run starts, the root when None.
 
         Returns:
             The run.
         """
-        return self.run("--codeql-sarif", env={"RUNNER_TEMP": str(self.package_dir.parent / "runner-temp")})
+        return self.run("--codeql-sarif", cwd=cwd, env={"RUNNER_TEMP": str(self.package_dir.parent / "runner-temp")})
 
-    def test_the_codeql_sarif_option_drops_results_in_untracked_files(self) -> None:
-        """`--codeql-sarif` rewrites `actions.sarif` without its untracked results and prints their count."""
+    @pytest.mark.parametrize("from_subdirectory", [False, True], ids=["relative-uri", "file-uri-from-a-subdirectory"])
+    def test_the_codeql_sarif_option_drops_results_in_untracked_files(self, from_subdirectory: bool) -> None:
+        """`--codeql-sarif` rewrites `actions.sarif` without its untracked results and prints their count.
+
+        Args:
+            from_subdirectory: Whether the results are `file:` URIs under the root and the run starts below it.
+        """
         self.repo.write("src/tracked.py", "x\n")
         self.repo.write("src/untracked.py", "x\n", tracked=False)
-        path = self.write_sarif(
-            json.dumps(document([sarif_result("src/tracked.py", "kept"), sarif_result("src/untracked.py", "gone")]))
-        )
+        base = f"file://{self.repo.root}/" if from_subdirectory else ""
+        kept = sarif_result(f"{base}src/tracked.py", "kept")
+        path = self.write_sarif(json.dumps(document([kept, sarif_result(f"{base}src/untracked.py", "gone")])))
 
-        result = self.run_codeql_sarif()
+        result = self.run_codeql_sarif(cwd=self.repo.root / "src" if from_subdirectory else None)
 
-        assert json.loads(path.read_text()) == document([sarif_result("src/tracked.py", "kept")]), (
-            f"the rewritten file was {path.read_text()!r}"
-        )
+        assert json.loads(path.read_text()) == document([kept]), f"the rewritten file was {path.read_text()!r}"
         count = f"codeql-sarif: {path}: 1 results in untracked files dropped"
         assert count in result.output.splitlines(), f"standard output was {result.output!r}"
         assert result.status == 0, f"exit status {result.status}, expected 0"

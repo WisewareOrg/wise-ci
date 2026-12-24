@@ -9,7 +9,7 @@ import pytest
 from wise_ci import _sarif
 from wise_ci._testing.sarif import document, result
 
-TRACKED = frozenset({"src/a.py", "src/b.py"})
+TRACKED = frozenset({"src/a.py", "src/b.py", "a b.py"})
 
 
 class TestLoad:
@@ -129,23 +129,26 @@ class TestDropUntracked:
         assert sarif == document([result(None)]), f"the document was {sarif}"
 
     @pytest.mark.parametrize(
-        ("path", "kept"),
+        ("uri", "kept"),
         [
-            pytest.param("src/a.py", True, id="under-the-root"),
-            pytest.param("/elsewhere/src/a.py", False, id="outside-the-root"),
+            pytest.param("file://{root}/src/a.py", True, id="under-the-root"),
+            pytest.param("file:///elsewhere/src/a.py", False, id="outside-the-root"),
+            pytest.param("file://localhost{root}/src/a.py", True, id="localhost-authority-under-the-root"),
+            pytest.param("file://elsewhere{root}/src/a.py", False, id="another-host-under-the-same-path"),
+            pytest.param("file://{root}/a%20b.py", True, id="an-escaped-space-in-a-tracked-name"),
         ],
     )
-    def test_a_file_uri_is_a_repository_path_only_under_the_root(self, path: str, kept: bool) -> None:
-        """A `file:` URI under the root is matched by its relative path; one outside the root is untracked.
+    def test_a_file_uri_is_a_repository_path_only_under_the_root(self, uri: str, kept: bool) -> None:
+        """A `file:` URI on this host under the root is matched by its relative path; any other is untracked.
 
         Args:
-            path: The path the URI names, relative to the root or absolute outside it.
+            uri: The result's URI, with `{root}` the repository root.
             kept: Whether the result stays.
         """
-        uri = f"file://{self.root / path}" if kept else f"file://{path}"
-        sarif = document([result(uri)])
+        located = uri.format(root=self.root)
+        sarif = document([result(located)])
 
         dropped = self.drop(sarif)
 
-        assert dropped == (0 if kept else 1), f"{dropped} results were dropped for {uri}"
-        assert sarif == document([result(uri)] if kept else []), f"the document was {sarif}"
+        assert dropped == (0 if kept else 1), f"{dropped} results were dropped for {located}"
+        assert sarif == document([result(located)] if kept else []), f"the document was {sarif}"
