@@ -3,7 +3,7 @@
 The parts are `locations`, `tests`, `skips`, each under a `shell_tests: <part>` header. Bats runs once from the root
 over the tracked `.bats` files outside `[tests] system`, in an environment of the check's own with the pinned bash first
 on `PATH`. `tests` names each failed or errored case as `<case>: <outcome>`; `skips` names each skipped case. A case's
-name is the report's `classname` and `name` joined by `::`, so a row matches the test's name at the end of the line.
+name is the file's repository-relative path and the test's name joined by `::`.
 Nothing is measured: no coverage, no reach.
 
 The valid repository is the shared shell project; the tree of one failing and one skipped test is built once and
@@ -87,18 +87,19 @@ def lines_of(run: Run, part: str) -> list[str]:
     return [line for line in _testing.sections(run.output, CHECK).get(part, "").splitlines() if line]
 
 
-def names(lines: list[str], test: str, outcome: str) -> bool:
-    """Say whether a section names a test with an outcome, its file whatever the report calls it.
+def names(lines: list[str], path: str, test: str, outcome: str) -> bool:
+    """Say whether a section holds the line for a test with an outcome, whole.
 
     Args:
         lines: The section's lines.
+        path: The repository-relative `.bats` file.
         test: The test's name.
         outcome: The outcome.
 
     Returns:
-        True when a line is `<file>::<test>: <outcome>`.
+        True when `<path>::<test>: <outcome>` is a line.
     """
-    return any(re.fullmatch(rf".*\.bats::{re.escape(test)}: {outcome}", line) for line in lines)
+    return f"{path}::{test}: {outcome}" in lines
 
 
 def path_without_the_pinned_bash() -> str:
@@ -156,7 +157,7 @@ class TestTestsAndSkips:
         found = lines_of(tree, "tests")
 
         assert tree.verdict == "failed", f"verdict was {tree.verdict!r}; output:\n{tree.output}\n{tree.stderr}"
-        assert names(found, "fails", "failed"), f"tests' section was {found}"
+        assert names(found, FAILING, "fails", "failed"), f"tests' section was {found}"
 
     def test_a_skip_fails_skips_naming_it_while_tests_names_no_skipped_case(self, tree: Run) -> None:
         """The skipped case is named under `skips`, and `tests` names no case as skipped.
@@ -164,7 +165,9 @@ class TestTestsAndSkips:
         Args:
             tree: The one launch.
         """
-        assert names(lines_of(tree, "skips"), "is skipped", "skipped"), f"skips' section was {lines_of(tree, 'skips')}"
+        assert names(lines_of(tree, "skips"), SKIPPED, "is skipped", "skipped"), (
+            f"skips' section was {lines_of(tree, 'skips')}"
+        )
         assert not [line for line in lines_of(tree, "tests") if line.endswith(": skipped")], (
             f"tests' section was {lines_of(tree, 'tests')}"
         )
@@ -242,7 +245,9 @@ class TestShellTests:
         run = self.repo.launch(CHECK)
 
         assert run.verdict == "failed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
-        assert names(lines_of(run, "tests"), "fails", "failed"), f"tests' section was {lines_of(run, 'tests')}"
+        assert names(lines_of(run, "tests"), SYSTEM_FAILING, "fails", "failed"), (
+            f"tests' section was {lines_of(run, 'tests')}"
+        )
 
     def test_an_untracked_failing_test_is_not_run(self) -> None:
         """A failing `.bats` left untracked is no tracked test, so it is not run."""
