@@ -398,7 +398,7 @@ def _set_line_part(shfmt: Path, files: Files) -> Part:
             else frozenset()
         )
     except _commands.Unparsed as unparsed:
-        return Part((f"not judged: {unparsed.path}:{unparsed.line}: does not parse",), Verdict.NOT_JUDGED)
+        return Part((str(unparsed),), Verdict.NOT_JUDGED)
     lines = []
     for path in candidates:
         kind = files.dialects[path]
@@ -555,7 +555,7 @@ def _inline_part(bodies: tuple[_commands.Body, ...] | None, unparsed: _commands.
         The part.
     """
     if bodies is None and unparsed is not None:
-        return Part((f"not judged: {unparsed.path}:{unparsed.line}: does not parse",), Verdict.NOT_JUDGED)
+        return Part((str(unparsed),), Verdict.NOT_JUDGED)
     return _passed_or_failed(
         tuple(f"{body.path}:{line}: {form}" for body in bodies or () for line, form in inline.failures(body))
     )

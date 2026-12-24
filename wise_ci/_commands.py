@@ -92,6 +92,14 @@ class Unparsed(Exception):  # noqa: N818 -- the name is the interface the design
         self.path = path
         self.line = line
 
+    def __str__(self) -> str:
+        """Print the not-judged line every consumer prints.
+
+        Returns:
+            The line naming the file and the line.
+        """
+        return f"not judged: {self.path}:{self.line}: does not parse"
+
 
 def is_dockerfile(path: str) -> bool:
     """Judge whether a path is a Dockerfile by its name.

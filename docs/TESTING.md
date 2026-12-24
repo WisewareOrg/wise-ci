@@ -61,3 +61,6 @@ Both are the same locally and in CI.
 The tests of `arch` and `pr_title` run the real LikeC4 and commitlint, which the session's `npm_cache`
 fixture installs once per session into a session-owned cache: they need the npm registry at a
 session's first install, and `git` on `PATH`.
+
+On a host whose pinned conda binaries load only through a loader variable, such as NixOS under nix-ld, the `shell_tests` rows
+fail locally because the check's environment passes no loader variable.
