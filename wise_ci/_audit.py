@@ -61,16 +61,18 @@ def _faults(record: Record) -> list[str]:
     return causes
 
 
-def match(records: Sequence[Record], findings: Sequence[Finding], ecosystem: Ecosystem) -> Matched:
+def match(records: Sequence[Record], findings: Sequence[Finding], ecosystem: Ecosystem, *, complete: bool) -> Matched:
     """Match the findings of every lock or module of one check against the records of its ecosystem.
 
     A record names no location: it matches a finding wherever it occurs, when its package is the finding's and its id
-    is the finding's ID or one of its aliases. A record bad by form records nothing and is not judged stale.
+    is the finding's ID or one of its aliases. A record bad by form records nothing and is not judged stale. When the
+    findings are not complete, because a lock or module was not audited, no record is judged stale.
 
     Args:
         records: Every record of the repository.
         findings: The findings of every lock or module, collected first.
         ecosystem: The ecosystem of the calling check.
+        complete: Whether every lock or module of the check was audited.
 
     Returns:
         The unrecorded and recorded findings, each keyed by its location, package and ID, and the records at fault.
@@ -102,7 +104,8 @@ def match(records: Sequence[Record], findings: Sequence[Finding], ecosystem: Eco
         else:
             recorded.append((finding, record))
             used.add(record)
-    bad.extend((record, NO_FINDING) for record in good if record not in used)
+    if complete:
+        bad.extend((record, NO_FINDING) for record in good if record not in used)
     return Matched(tuple(unrecorded), tuple(recorded), tuple(bad))
 
 

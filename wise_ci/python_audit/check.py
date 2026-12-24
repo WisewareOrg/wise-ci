@@ -217,15 +217,15 @@ def main() -> Verdict:
     if not projects and not locks:
         if not any(record.ecosystem == Ecosystem.PYPI for record in records):
             return Verdict.NOTHING_TO_JUDGE
-        _part("advisories", _audit.lines(_audit.match(records, [], Ecosystem.PYPI)))
+        _part("advisories", _audit.lines(_audit.match(records, [], Ecosystem.PYPI, complete=True)))
         return Verdict.FAILED
     lines, verdict, workspaces = _committed(root, projects, locks)
     environment = {name: value for name, value in os.environ.items() if not name.startswith(_ENVIRONMENT_PREFIX)}
     audits = {_lock_of(workspace): _audit_lock(root, workspace, environment) for workspace in workspaces}
     current = [_current(root, workspace, audits) for workspace in workspaces]
     findings = [found for audit in audits.values() for found in audit.findings or ()]
-    matched = _audit.match(records, findings, Ecosystem.PYPI)
     unaudited = [line for audit in audits.values() for line in audit.lines]
+    matched = _audit.match(records, findings, Ecosystem.PYPI, complete=not unaudited)
     _part("committed", lines)
     _part("current", [line for part, _ in current for line in part])
     _part("advisories", [*unaudited, *_audit.lines(matched)])
