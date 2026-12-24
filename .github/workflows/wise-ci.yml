@@ -10,6 +10,10 @@ on:
 
 permissions: {}
 
+defaults:
+  run:
+    shell: bash
+
 # A superseded pull-request run is cancelled; a merge-group, push or schedule run never is.
 concurrency:
   group: wise-ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
@@ -31,6 +35,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # secret_scan walks a commit range, which a shallow clone does not carry
 
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
