@@ -7,7 +7,8 @@ registered by plain `add_test` reaching every line and branch, a `push_back` who
 the vector keeps a cleanup live across the call) and a 120-character line. It holds an F´-shaped `fprime/` directory
 with one flight unit built on it at `-std=c++14`, a `test/foo_test.cpp` test unit, a binding unit including a mock
 `Python.h`, a template product code instantiates and one only `foo_test.cpp` instantiates, and documentation on
-every compound, member and enumerator. It uses no test framework. It declares `[environment] prepare`,
+every compound, member and enumerator, and `.fpp` files of one component, one port, one type and one topology under
+`Gnc/` in the F´ module layout. It uses no test framework. It declares `[environment] prepare`,
 `[cpp] compile-commands`, `[cpp] test`, `[cpp] junit`, the `conda:gxx` pin and `cppsrc/system/`.
 `assert_toolchain` checks the machine runs what the root `mise.toml` pins.
 """
@@ -302,6 +303,12 @@ int main() {
     return 0;
 }
 """,
+    f"{DIRECTORY}/Gnc/Ports/Reading/Reading.fpp": "module Gnc {\n    port Reading(value: F32)\n}\n",
+    f"{DIRECTORY}/Gnc/Types/Sample/Sample.fpp": "module Gnc {\n    type Sample\n}\n",
+    f"{DIRECTORY}/Gnc/Spinner/Spinner.fpp": (
+        "module Gnc {\n    passive component Spinner {\n        sync input port reading: Reading\n    }\n}\n"
+    ),
+    f"{DIRECTORY}/Gnc/Top/Top.fpp": "module Gnc {\n    topology Top {\n    }\n}\n",
 }
 
 

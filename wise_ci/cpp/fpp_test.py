@@ -48,3 +48,122 @@ class TestDefinitions:
             fpp.definitions(text)
 
         assert refused.value.line == line, f"the error held {refused.value.line!r}, expected {line!r}"
+
+
+def define(kind: str, name: str, path: str) -> fpp.Definition:
+    """Build a `Definition` from its dotted name and POSIX path.
+
+    Args:
+        kind: The definition's kind.
+        name: The qualified name, its segments joined by dots.
+        path: The POSIX path of the file that defines it.
+
+    Returns:
+        The definition.
+    """
+    return fpp.Definition(kind, tuple(name.split(".")), PurePosixPath(path))
+
+
+class TestFailures:
+    """`failures(definitions)`: the lines the F´ style guide's Pascal case and module layout fail, whole and in order."""
+
+    @pytest.mark.parametrize(
+        ("found", "expected"),
+        [
+            pytest.param(
+                [define("component", "bad_module.Spinner", "bad_module/Spinner/Spinner.fpp")],
+                ('bad_module/Spinner/Spinner.fpp: component bad_module.Spinner: "bad_module" is not Pascal case',),
+                id="pascal-a-module-segment",
+            ),
+            pytest.param(
+                [define("component", "Gnc.spinner", "Gnc/spinner/Spinner.fpp")],
+                ('Gnc/spinner/Spinner.fpp: component Gnc.spinner: "spinner" is not Pascal case',),
+                id="pascal-a-component",
+            ),
+            pytest.param(
+                [define("port", "Gnc.lowerPort", "Gnc/Ports/lowerPort/lowerPort.fpp")],
+                ('Gnc/Ports/lowerPort/lowerPort.fpp: port Gnc.lowerPort: "lowerPort" is not Pascal case',),
+                id="pascal-a-port",
+            ),
+            pytest.param(
+                [define("type", "Gnc.sample_type", "Gnc/Types/sample_type/Sample.fpp")],
+                ('Gnc/Types/sample_type/Sample.fpp: type Gnc.sample_type: "sample_type" is not Pascal case',),
+                id="pascal-a-type",
+            ),
+            pytest.param(
+                [define("topology", "bad_module.Top", "bad_module/Top/Top.fpp")],
+                ('bad_module/Top/Top.fpp: topology bad_module.Top: "bad_module" is not Pascal case',),
+                id="pascal-a-topology-module-segment",
+            ),
+            pytest.param(
+                [define("port", "Gnc.Reading", "flat/Reading.fpp")],
+                ("flat/Reading.fpp: port Gnc.Reading is not in Gnc/Ports/Reading/",),
+                id="layout-a-port-outside-its-ports-directory",
+            ),
+            pytest.param(
+                [define("type", "Gnc.Sample", "flat/Sample.fpp")],
+                ("flat/Sample.fpp: type Gnc.Sample is not in Gnc/Types/Sample/",),
+                id="layout-a-type-outside-its-types-directory",
+            ),
+            pytest.param(
+                [define("component", "Gnc.Spinner", "flat/Spinner.fpp")],
+                ("flat/Spinner.fpp: component Gnc.Spinner is not in Gnc/Spinner/",),
+                id="layout-a-component-outside-its-directory",
+            ),
+            pytest.param(
+                [define("topology", "Gnc.Deployment", "flat/Deployment.fpp")],
+                ("flat/Deployment.fpp: topology Gnc.Deployment is not in Top/",),
+                id="layout-a-topology-outside-top",
+            ),
+            pytest.param(
+                [define("port", "Gnc.Reading", "src/Gnc/Ports/Reading/Reading.fpp")],
+                (),
+                id="a-port-in-place",
+            ),
+            pytest.param(
+                [define("type", "Gnc.Sample", "src/Gnc/Types/Sample/Sample.fpp")],
+                (),
+                id="a-type-in-place",
+            ),
+            pytest.param(
+                [define("component", "Gnc.Spinner", "src/Gnc/Spinner/Spinner.fpp")],
+                (),
+                id="a-component-in-place",
+            ),
+            pytest.param(
+                [define("topology", "Gnc.Deployment", "src/Top/Deployment.fpp")],
+                (),
+                id="a-topology-in-place",
+            ),
+            pytest.param(
+                [
+                    define("component", "Gnc.Spinner", "Gnc/Spinner/Spinner.fpp"),
+                    define("type", "Gnc.Spinner.Sample", "elsewhere/Sample.fpp"),
+                ],
+                (),
+                id="a-type-qualified-by-a-component-is-exempt-from-the-layout",
+            ),
+            pytest.param(
+                [define("constant", "bad_module.lower_constant", "flat/Constants.fpp")],
+                (),
+                id="a-constant-is-not-judged",
+            ),
+            pytest.param(
+                [define("instance", "bad_module.lower_instance", "flat/Instances.fpp")],
+                (),
+                id="an-instance-is-not-judged",
+            ),
+        ],
+    )
+    def test_each_definition_gives_exactly_the_lines_the_guide_fails_it_with(
+        self, found: list[fpp.Definition], expected: tuple[str, ...]
+    ) -> None:
+        """The whole tuple of lines is observed: one per failure, none for a definition in place or not judged.
+
+        Args:
+            found: The definitions `fpp-locate-defs` gave.
+            expected: The lines `failures` returns.
+        """
+        failed = fpp.failures(tuple(found))
+
+        assert failed == expected, f"failures returned {failed!r}, expected {expected!r}"

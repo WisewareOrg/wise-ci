@@ -1,11 +1,11 @@
 """Specifies `cpp`: the C and C++ sources are formatted, compiled warning-free, documented, plain and recorded.
 
 The parts run in the order `toolchain`, `floor`, `format`, `warnings`, `docs`, `line length`, `utf-8`, `pragmas`,
-`tidy`, each under a `cpp: <name>` header. The seed tree holds every seed that changes one file, each with its own
-database entry, and is launched once after the project's own prepare has written the database; a row that changes the
-environment, the declarations or the tracked set at the root has its own launch. Each row asserts its marker under its
-own file and line, in its own part; a flight seed that another part also reports for its own reason is asserted in
-the part the row names alone.
+`tidy`, `fpp`, `undefined`, each under a `cpp: <name>` header. The seed tree holds every seed that changes one file,
+each with its own database entry, and is launched once after the project's own prepare has written the database; a row
+that changes the environment, the declarations or the tracked set at the root has its own launch. Each row asserts its
+marker under its own file and line, in its own part; a flight seed that another part also reports for its own reason
+is asserted in the part the row names alone.
 """
 
 import json
@@ -26,7 +26,19 @@ from wise_ci._testing.repo import FixtureRepo, Run, render_toml
 from wise_ci.cpp import check, fixtures
 
 CHECK = "cpp"
-PARTS = ("toolchain", "floor", "format", "warnings", "docs", "line length", "utf-8", "pragmas", "tidy")
+PARTS = (
+    "toolchain",
+    "floor",
+    "format",
+    "warnings",
+    "docs",
+    "line length",
+    "utf-8",
+    "pragmas",
+    "tidy",
+    "fpp",
+    "undefined",
+)
 GROUND = cpp_project.DIRECTORY
 DATABASE = cpp_project.DATABASE
 SEEDS = f"{GROUND}/seeds"
@@ -933,8 +945,136 @@ TIDY_MORE = (
     *STALE_ROWS,
 )
 
-TREE = (HOST, *WARNING_SEEDS, *FORMAT, *FLIGHT_FLAGS, *BY_COMPILE, *DOCS, *LINE_LENGTH, *TIDY, *TIDY_MORE)
-UNTRACKED = {f"{SEEDS}/loose/loose.hpp": header("SEEDS_LOOSE_HPP", NARROW_HEADER)}
+FPP_BAD = f"{SEEDS}/flat/Bad.fpp"
+FPP_MOCK = f"{GROUND}/fsw/mock/Bad.fpp"
+FPP_BAD_LINES = (
+    f'{FPP_BAD}: component bad_module.wheel_spinner: "bad_module" is not Pascal case',
+    f'{FPP_BAD}: component bad_module.wheel_spinner: "wheel_spinner" is not Pascal case',
+    f"{FPP_BAD}: component bad_module.wheel_spinner is not in bad_module/wheel_spinner/",
+    f'{FPP_BAD}: port bad_module.lowerPort: "bad_module" is not Pascal case',
+    f'{FPP_BAD}: port bad_module.lowerPort: "lowerPort" is not Pascal case',
+    f"{FPP_BAD}: port bad_module.lowerPort is not in bad_module/Ports/lowerPort/",
+    f'{FPP_BAD}: type bad_module.sample_type: "bad_module" is not Pascal case',
+    f'{FPP_BAD}: type bad_module.sample_type: "sample_type" is not Pascal case',
+    f"{FPP_BAD}: type bad_module.sample_type is not in bad_module/Types/sample_type/",
+)
+FPP = (
+    Seed(
+        FPP_BAD,
+        lines(
+            "module bad_module {",
+            "    port lowerPort",
+            "    type sample_type",
+            "    passive component wheel_spinner {",
+            "    }",
+            "}",
+        ),
+        "fpp",
+        "",
+        "",
+        None,
+    ),
+    Seed(
+        FPP_MOCK,
+        lines("module Mock {", "    passive component lowerCase {", "    }", "}"),
+        "fpp",
+        None,
+        "",
+        None,
+    ),
+)
+
+PAST_END = (
+    "int seedPastEnd() {",
+    "    int values[4] = {1, 2, 3, 4};",
+    "    int sum = 0;",
+    "    for (int i = 0; i <= 4; i++) {",
+    "        sum += values[i];",
+    "    }",
+    "    return sum;",
+    "}",
+)
+NULL_ON_PATH = (
+    "int seedNullOnPath(const int* p) {",
+    "    if (p == nullptr) {",
+    "        return *p;",
+    "    }",
+    "    return 0;",
+    "}",
+)
+PAST_END_FINDING = "arrayIndexOutOfBounds (CWE-788): Array 'values[4]' accessed at index 4, which is out of bounds."
+NULL_FINDING = (
+    "nullPointerRedundantCheck (CWE-476): Either the condition 'p==nullptr' is redundant "
+    "or there is possible null pointer dereference: p."
+)
+UNDEFINED = (
+    Seed(f"{SEEDS}/undefined/past_end.cpp", lines(*PAST_END), "undefined", PAST_END_FINDING, "values[i]"),
+    Seed(f"{SEEDS}/undefined/null_on_path.cpp", lines(*NULL_ON_PATH), "undefined", NULL_FINDING, "return *p;"),
+    Seed(
+        f"{SEEDS}/undefined/suppressed.cpp",
+        lines(*PAST_END[:4], "        // cppcheck-suppress arrayIndexOutOfBounds", *PAST_END[4:]),
+        "undefined",
+        PAST_END_FINDING,
+        "values[i]",
+    ),
+    Seed(
+        f"{SEEDS}/undefined/uninitialized_member.cpp",
+        lines(
+            "class SeedPlain {",
+            "  public:",
+            "    SeedPlain() {}",
+            "    int get() const { return m_value; }",
+            "",
+            "  private:",
+            "    int m_value;",
+            "};",
+            "int seedUsePlain() {",
+            "    return 0;",
+            "}",
+        ),
+        "undefined",
+        None,
+        "",
+    ),
+    Seed(
+        f"{SEEDS}/undefined/uses_loose_defects.cpp",
+        lines(
+            "#include <loose_defects.hpp>",
+            "",
+            "int seedUseLoose() {",
+            "    return seedLoosePastEnd() + seedLooseNull(nullptr);",
+            "}",
+        ),
+        "undefined",
+        None,
+        "",
+        ("-I{root}/" + f"{SEEDS}/loose", *STD17),
+    ),
+)
+
+TREE = (
+    HOST,
+    *WARNING_SEEDS,
+    *FORMAT,
+    *FLIGHT_FLAGS,
+    *BY_COMPILE,
+    *DOCS,
+    *LINE_LENGTH,
+    *TIDY,
+    *TIDY_MORE,
+    *FPP,
+    *UNDEFINED,
+)
+UNTRACKED = {
+    f"{SEEDS}/loose/loose.hpp": header("SEEDS_LOOSE_HPP", NARROW_HEADER),
+    f"{SEEDS}/loose/loose_defects.hpp": header(
+        "SEEDS_LOOSE_DEFECTS_HPP",
+        "inline int seedLoosePastEnd() {",
+        *PAST_END[1:],
+        "inline int seedLooseNull(const int* p) {",
+        *NULL_ON_PATH[1:],
+    ),
+}
 
 COMPILER = cpp_project.pin(cpp_project.COMPILER_PIN)
 WORKFLOW = ".github/workflows/ci.yml"
@@ -1107,8 +1247,8 @@ class TestSeedTree:
         """
         return launch_seeds(repo, TREE, UNTRACKED)
 
-    def test_the_run_ends_failed_with_the_nine_parts_in_order(self, run: Run) -> None:
-        """Every seed fails, so the run is `failed`, and the headers are the nine parts' in order.
+    def test_the_run_ends_failed_with_the_eleven_parts_in_order(self, run: Run) -> None:
+        """Every seed fails, so the run is `failed`, and the headers are the eleven parts' in order.
 
         Args:
             run: The run.
@@ -1169,6 +1309,38 @@ class TestSeedTree:
         named = [line for line in run.output.splitlines() if "loose.hpp" in line]
 
         assert named == [], f"the untracked header was named: {named!r}"
+
+    def test_a_defect_in_an_untracked_header_is_named_by_no_part(self, run: Run) -> None:
+        """A tracked source's use of an untracked header's defects is outside the population `undefined` reads.
+
+        Args:
+            run: The run.
+        """
+        named = [line for line in run.output.splitlines() if "loose_defects.hpp" in line]
+
+        assert named == [], f"the untracked header was named: {named!r}"
+
+    def test_the_fpp_part_prints_exactly_the_nine_lines_of_the_flat_file_in_the_tools_order(self, run: Run) -> None:
+        """Six names and three layouts, each definition's names before its layout; nothing else, mock file included.
+
+        Args:
+            run: The run.
+        """
+        printed = section_lines(run, "fpp")
+
+        assert printed == list(FPP_BAD_LINES), f"fpp printed {printed!r}"
+
+    def test_the_undefined_part_prints_exactly_the_three_findings_each_as_one_whole_line(self, run: Run) -> None:
+        """The two defects and the suppressed one; the CWE-398 line, the untracked header and the valid project's files are no line.
+
+        Args:
+            run: The run.
+        """
+        expected = [f"{seed.path}:{seed.line}: {seed.marker}" for seed in UNDEFINED if seed.marker is not None]
+
+        printed = section_lines(run, "undefined")
+
+        assert sorted(printed) == sorted(expected), f"undefined printed {printed!r}"
 
     def test_the_docs_part_prints_exactly_the_undocumented_declarations_each_as_one_whole_line(self, run: Run) -> None:
         """Each undocumented seed is one line of file, line and name; no other declaration, guard or namespace is.
@@ -1321,7 +1493,7 @@ class TestOwnLaunches:
         return self.repo.launch(CHECK)
 
     def test_the_valid_project_passes_with_every_part_run(self) -> None:
-        """The shared project: `passed`, the nine parts in order, and no finding naming any of its files."""
+        """The shared project: `passed`, the eleven parts in order, and no finding naming any of its files."""
         run = self.repo.launch(CHECK)
 
         named = [line for line in run.output.splitlines() if line.startswith(f"{GROUND}/")]
@@ -1544,8 +1716,21 @@ class TestOwnLaunches:
         self.assert_verdict(run, "not judged")
         assert any(path in line for line in section_lines(run, "warnings")), f"warnings:\n{run.output}"
 
+    def test_an_fpp_locate_defs_that_cannot_start_is_not_judged_naming_its_path_and_the_systems_message(self) -> None:
+        """An executable first on `PATH` whose interpreter is absent: `fpp` prints the one line, the verdict follows."""
+        directory = self.directory / "bin"
+        directory.mkdir()
+        tool = directory / "fpp-locate-defs"
+        tool.write_text("#!/nonexistent/interpreter\n", encoding="utf-8")
+        tool.chmod(0o755)
+
+        run = self.repo.launch(CHECK, PATH=f"{directory}:{self.repo.env['PATH']}")
+
+        self.assert_verdict(run, "not judged")
+        assert section_lines(run, "fpp") == [f"{NOT_JUDGED}{tool}: No such file or directory"], f"output:\n{run.output}"
+
     def test_a_missing_database_is_not_judged_for_the_part_and_every_part_is_still_printed(self) -> None:
-        """The declared database absent: `warnings` names its path as not judged and the nine parts still print."""
+        """The declared database absent: `warnings` names its path as not judged and the eleven parts still print."""
         (self.repo.root / DATABASE).unlink()
 
         run = self.repo.launch(CHECK)
@@ -1629,18 +1814,66 @@ class TestStatusTable:
     """
 
     @pytest.mark.parametrize(
-        ("tool", "part", "status", "arguments", "words", "line"),
+        ("tool", "part", "status", "arguments", "answer", "words", "consecutive", "closes"),
         [
-            pytest.param("clang-format", "format", 2, (), ("clang-format", "2"), None, id="clang-format-exits-2"),
-            pytest.param("doxygen", "docs", 2, (), ("doxygen", "2"), None, id="doxygen-exits-2"),
+            pytest.param(
+                "clang-format", "format", 2, (), ("", ""), ("clang-format", "2"), (), False, id="clang-format-exits-2"
+            ),
+            pytest.param("doxygen", "docs", 2, (), ("", ""), ("doxygen", "2"), (), False, id="doxygen-exits-2"),
             pytest.param(
                 "clang-tidy",
                 "tidy",
                 1,
                 ("--vfsoverlay",),
+                ("", ""),
                 ("clang-tidy",),
-                f"not judged: clang-tidy exited 1: {RERUN_UNIT}",
+                (f"not judged: clang-tidy exited 1: {RERUN_UNIT}",),
+                False,
                 id="the-stale-record-rerun-exits-1",
+            ),
+            pytest.param(
+                "fpp-locate-defs",
+                "fpp",
+                1,
+                (),
+                ("", "first\nsecond\n"),
+                ("fpp-locate-defs", "1"),
+                ("not judged: fpp-locate-defs exited 1", "second"),
+                False,
+                id="fpp-locate-defs-exits-1-and-its-last-error-line-follows",
+            ),
+            pytest.param(
+                "fpp-locate-defs",
+                "fpp",
+                1,
+                (),
+                ("", ""),
+                ("fpp-locate-defs", "1"),
+                ("not judged: fpp-locate-defs exited 1",),
+                True,
+                id="fpp-locate-defs-exits-1-with-no-error-line",
+            ),
+            pytest.param(
+                "fpp-locate-defs",
+                "fpp",
+                0,
+                (),
+                ("garbage\n", ""),
+                ("fpp-locate-defs", "garbage"),
+                (),
+                False,
+                id="fpp-locate-defs-prints-a-line-of-another-shape",
+            ),
+            pytest.param(
+                "cppcheck",
+                "undefined",
+                1,
+                (),
+                ("", ""),
+                ("cppcheck", "1"),
+                (f"not judged: cppcheck exited 1: {DATABASE}",),
+                True,
+                id="cppcheck-exits-1-and-writes-nothing",
             ),
         ],
     )
@@ -1653,10 +1886,12 @@ class TestStatusTable:
         part: str,
         status: int,
         arguments: tuple[str, ...],
+        answer: tuple[str, str],
         words: tuple[str, ...],
-        line: str | None,
+        consecutive: tuple[str, ...],
+        closes: bool,
     ) -> None:
-        """The tool exits non-zero (the stale-record rerun, 1): the part prints a not-judged line, no pass.
+        """The tool exits as the row says (the stale-record rerun, 1): the part prints a not-judged line, no pass.
 
         Args:
             tmp_path: The case's temporary directory.
@@ -1666,8 +1901,10 @@ class TestStatusTable:
             part: The part that runs it.
             status: The status the mocked call answers.
             arguments: A word the call to mock holds, none for every call of the tool.
+            answer: The standard output and standard error the mocked call answers.
             words: What the part's not-judged line holds, lower-cased.
-            line: The one line the part prints whole, or None where the tool's words are its own.
+            consecutive: The lines the part prints consecutively, none where the tool's words are its own.
+            closes: Whether the part's lines end after them, the next line being the next part's header or none.
         """
         repo = FixtureRepo(tmp_path / "repo")
         fixtures.build_valid(repo)
@@ -1678,7 +1915,7 @@ class TestStatusTable:
         _testing.set_environ(monkeypatch, repo.env)
         real = cast("Callable[..., subprocess.CompletedProcess[str]]", subprocess.run)
 
-        def answer(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        def respond(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
             """Answer the one call under test; pass every other call through.
 
             Args:
@@ -1690,18 +1927,25 @@ class TestStatusTable:
             """
             held = all(any(word.startswith(argument) for word in args) for argument in arguments)
             if Path(str(args[0])).name == tool and held:
-                return subprocess.CompletedProcess(args, status, "", "")
+                return subprocess.CompletedProcess(args, status, *answer)
             return real(args, **kwargs)
 
-        monkeypatch.setattr(subprocess, "run", answer)
+        monkeypatch.setattr(subprocess, "run", respond)
 
         verdict = check.main()
 
         printed = capfd.readouterr().out.splitlines()
-        lines_of_part = [text for text in printed if text.startswith(NOT_JUDGED)]
+        not_judged = [text for text in printed if text.startswith(NOT_JUDGED)]
+        start = next(
+            (at for at in range(len(printed)) if tuple(printed[at : at + len(consecutive)]) == consecutive), None
+        )
+        following = (
+            printed[start + len(consecutive)] if start is not None and start + len(consecutive) < len(printed) else None
+        )
         assert verdict == Verdict.NOT_JUDGED, f"verdict was {verdict!r}; output:\n{printed}"
-        assert any(all(word in text.lower() for word in words) for text in lines_of_part), f"{part} printed {printed}"
-        assert line is None or line in lines_of_part, f"{part} printed {printed}"
+        assert any(all(word in text.lower() for word in words) for text in not_judged), f"{part} printed {printed}"
+        assert start is not None, f"{part} printed {printed}, not {consecutive}"
+        assert not closes or following is None or following.startswith(f"{CHECK}: "), f"{part} printed {printed}"
         assert not any("passed" in text for text in printed), f"a pass was printed: {printed}"
 
 
