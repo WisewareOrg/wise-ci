@@ -85,20 +85,6 @@ def no_reason(path: str, line: int, marker: str) -> str:
     return f"{path}:{line}: {marker} has no reason"
 
 
-def no_reason(path: str, line: int, marker: str) -> str:
-    """Write the line a check prints for an inline record that carries no reason.
-
-    Args:
-        path: The file's path.
-        line: The 1-based line of the record.
-        marker: The record's marker as written.
-
-    Returns:
-        `<path>:<line>: <marker> has no reason`.
-    """
-    return f"{path}:{line}: {marker} has no reason"
-
-
 class Record(NamedTuple):
     """One record's place, the lines it suppresses on and the codes it names.
 
