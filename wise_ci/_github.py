@@ -40,7 +40,9 @@ def _not_judged(reason: str) -> NoReturn:
     sys.exit(Verdict.NOT_JUDGED)
 
 
-def request(url: str, payload: bytes | None = None) -> tuple[int, Message, object]:
+def request(
+    url: str, payload: bytes | None = None, accept: str = "application/vnd.github+json"
+) -> tuple[int, Message, object]:
     """Make a GitHub REST or GraphQL call.
 
     The body parses only on a 200, the one status any caller reads past.
@@ -48,11 +50,12 @@ def request(url: str, payload: bytes | None = None) -> tuple[int, Message, objec
     Args:
         url: The request URL.
         payload: The request body, if any.
+        accept: The `Accept` header asked for.
 
     Returns:
         The status, the headers and the parsed body (None unless the status is 200).
     """
-    headers = {"Accept": "application/vnd.github+json"}
+    headers = {"Accept": accept}
     token = os.environ.get("GITHUB_TOKEN")
     if token:
         headers["Authorization"] = f"Bearer {token}"

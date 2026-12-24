@@ -1,6 +1,7 @@
 """Finds the checks under a package, runs each in its own process and reports their verdicts."""
 
 import argparse
+import hashlib
 import importlib
 import json
 import os
@@ -12,10 +13,11 @@ from enum import IntEnum
 from pathlib import Path
 from typing import NamedTuple
 
-from wise_ci import _config
+from wise_ci import _config, _sarif
 
 PACKAGE = "wise_ci"
 _PROG = "wise-ci"
+SARIF_DIRECTORY = "codeql-sarif"
 
 
 class Verdict(IntEnum):
@@ -231,6 +233,50 @@ def _record(name: str, verdict: str, summary: Path | None, first: bool) -> None:
             handle.write(f"| {name} | {verdict.replace('|', r'\|')} |\n")
 
 
+def _tracked_paths(root: Path) -> list[str]:
+    """List the repository's tracked paths.
+
+    Args:
+        root: The repository's root.
+
+    Returns:
+        The paths, as git lists them.
+    """
+    done = subprocess.run(["git", "ls-files", "-z"], cwd=root, check=True, stdout=subprocess.PIPE)
+    return [os.fsdecode(name) for name in done.stdout.split(b"\0") if name]
+
+
+def _state(path: Path) -> str | None:
+    """Read what a tracked path holds: its symlink target, its content's digest, or that it is not a file.
+
+    Args:
+        path: The path.
+
+    Returns:
+        None when the path is absent, else a string that differs whenever the content or target does.
+    """
+    if not os.path.lexists(path):
+        return None
+    if path.is_symlink():
+        return f"link {os.readlink(path)}"
+    if path.is_file():
+        return f"file {hashlib.sha256(path.read_bytes()).hexdigest()}"
+    return "not a file"
+
+
+def _states(root: Path, names: Sequence[str]) -> dict[str, str | None]:
+    """Read the state of each tracked path.
+
+    Args:
+        root: The repository's root.
+        names: The tracked paths.
+
+    Returns:
+        Each path's state.
+    """
+    return {name: _state(root / name) for name in names}
+
+
 def _run_prepare(root: Path, prepare: Sequence[str] | None) -> str:
     """Run the repository's prepare, its output going to the runner's.
 
@@ -243,13 +289,103 @@ def _run_prepare(root: Path, prepare: Sequence[str] | None) -> str:
     """
     if prepare is None:
         return "passed"
+    names = _tracked_paths(root)
+    before = _states(root, names)
     try:
         done = subprocess.run(list(prepare), cwd=root, env=_child_env(False), check=False)
     except OSError as error:
         return f"failed (cannot start: {type(error).__name__}: {_first_line(str(error))})"
     if done.returncode < 0:
         return f"failed (signal {signal.Signals(-done.returncode).name})"
-    return "passed" if done.returncode == 0 else f"failed (exit {done.returncode})"
+    if done.returncode != 0:
+        return f"failed (exit {done.returncode})"
+    after = _states(root, names)
+    changed = sorted(name for name in names if before[name] != after[name])
+    if changed:
+        return f"failed (the prepare changed tracked files: {', '.join(changed)})"
+    return "passed"
+
+
+def _run_file_row(root: Path, ci: bool, summary: Path | None) -> str | None:
+    """Read the repository's `wise-ci.toml`, run its prepare and print the file's row.
+
+    Args:
+        root: The repository's root.
+        ci: Whether the run is a GitHub Actions run.
+        summary: The step-summary file, or None outside CI.
+
+    Returns:
+        The row's words, or None when no `wise-ci.toml` is tracked and so there is no row.
+    """
+    config: _config.Config | _config.ConfigError | None
+    try:
+        config = _config.read(root)
+    except _config.ConfigError as error:
+        config = error
+    if config is None:
+        return None
+    print(f"::group::{_PROG}: {_config.FILE}" if ci else f"{_PROG}: {_config.FILE}", flush=True)
+    verdict = (
+        f"not judged ({config})" if isinstance(config, _config.ConfigError) else _run_prepare(root, config.prepare)
+    )
+    _record(_config.FILE, verdict, summary, first=True)
+    return verdict
+
+
+def _write_github_output(line: str) -> bool:
+    """Append a line to the file `GITHUB_OUTPUT` names, when it names one.
+
+    Args:
+        line: The line, without its newline.
+
+    Returns:
+        False when the file cannot be written.
+    """
+    path = os.environ.get("GITHUB_OUTPUT")
+    if not path:
+        return True
+    try:
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(f"{line}\n")
+    except OSError as error:
+        print(f"{_PROG}: --codeql-matrix: cannot write GITHUB_OUTPUT {path}: {error.strerror}", file=sys.stderr)
+        return False
+    return True
+
+
+def _codeql_sarif(checks: Sequence[Check], root: Path) -> int:
+    """Edit each SARIF file of the CodeQL analysis job's directory: drop the results in untracked files.
+
+    Args:
+        checks: The valid checks.
+        root: The repository's root.
+
+    Returns:
+        0 when every file was edited, else 1.
+    """
+    temp = os.environ.get("RUNNER_TEMP")
+    if not temp:
+        print("codeql-sarif: RUNNER_TEMP is not set; this option runs in the CodeQL analysis job", file=sys.stderr)
+        return 1
+    languages = {"actions"}
+    languages.update(check.codeql["language"].split("-")[0] for check in checks if check.codeql is not None)
+    tracked = frozenset(_tracked_paths(root))
+    status = 0
+    for path in sorted((Path(temp) / SARIF_DIRECTORY).glob("*.sarif")):
+        if path.stem not in languages:
+            print(f"codeql-sarif: {path}: no check declares this analysis", file=sys.stderr)
+            status = 1
+            continue
+        try:
+            sarif = _sarif.load(path)
+        except _sarif.SarifError as error:
+            print(f"codeql-sarif: {error.path}: {error.cause}", file=sys.stderr)
+            status = 1
+            continue
+        dropped = _sarif.drop_untracked(sarif, tracked=tracked, root=root)
+        _sarif.dump(path, sarif)
+        print(f"codeql-sarif: {path}: {dropped} results in untracked files dropped", flush=True)
+    return status
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -264,25 +400,33 @@ def _parser() -> argparse.ArgumentParser:
     group.add_argument(
         "--codeql-matrix", action="store_true", help="print the CodeQL matrix as a `matrix=` line and run no check"
     )
+    group.add_argument(
+        "--prepare", action="store_true", help="run the repository's prepare and print the `wise-ci.toml` row alone"
+    )
+    group.add_argument(
+        "--codeql-sarif",
+        action="store_true",
+        help="drop the results in untracked files from the SARIF files in the CodeQL analysis directory",
+    )
     return parser
 
 
-def _codeql_matrix(checks: Sequence[Check]) -> str:
-    """Build the CodeQL matrix line: each declared language with files, then `actions`.
+def codeql_legs(checks: Sequence[Check], root: Path) -> tuple[dict[str, str], ...]:
+    """List the CodeQL legs: each declared language with files, then `actions`.
 
     Args:
         checks: The valid checks, in discovery order.
+        root: The repository's root.
 
     Returns:
-        The line `matrix=<JSON>`.
+        The legs' matrix values.
     """
     include = [
         dict(check.codeql)
         for check in checks
         if check.codeql is not None and check.file_set is not None and check.file_set()
     ]
-    include.append({"language": "actions", "build-mode": "none"})
-    return f"matrix={json.dumps({'include': include})}"
+    return (*include, {"language": "actions", "build-mode": "none"})
 
 
 def main(argv: Sequence[str] | None = None, *, package: str = PACKAGE) -> int:
@@ -304,31 +448,25 @@ def main(argv: Sequence[str] | None = None, *, package: str = PACKAGE) -> int:
     unknown = [name for name in names if name not in checks and name not in reported]
     if unknown:
         parser.error(f"not a check: {', '.join(unknown)}")
+    root = _repository_root()
+    if args.codeql_sarif:
+        return _codeql_sarif(discovery.checks, root)
     if not checks and not reported:
         print(f"{_PROG}: no check found under {package}", file=sys.stderr)
         return 1
 
     if args.codeql_matrix:
-        print(_codeql_matrix(discovery.checks))
-        return 0
+        line = f"matrix={json.dumps({'include': list(codeql_legs(discovery.checks, root))})}"
+        print(line)
+        return 0 if _write_github_output(line) else 1
 
     ci = _is_ci()
     summary_env = os.environ.get("GITHUB_STEP_SUMMARY")
     summary = Path(summary_env) if ci and summary_env else None
-    root = _repository_root()
-    rows: list[tuple[str, str]] = []
-    config: _config.Config | _config.ConfigError | None
-    try:
-        config = _config.read(root)
-    except _config.ConfigError as error:
-        config = error
-    if config is not None:
-        print(f"::group::{_PROG}: {_config.FILE}" if ci else f"{_PROG}: {_config.FILE}", flush=True)
-        verdict = (
-            f"not judged ({config})" if isinstance(config, _config.ConfigError) else _run_prepare(root, config.prepare)
-        )
-        _record(_config.FILE, verdict, summary, first=True)
-        rows.append((_config.FILE, verdict))
+    file_verdict = _run_file_row(root, ci, summary)
+    if args.prepare:
+        return 0 if file_verdict in (None, "passed") else 1
+    rows: list[tuple[str, str]] = [] if file_verdict is None else [(_config.FILE, file_verdict)]
     for name in sorted(names or [*checks, *reported]):
         print(f"::group::{_PROG}: {name}" if ci else f"{_PROG}: {name}", flush=True)
         if name in reported:
