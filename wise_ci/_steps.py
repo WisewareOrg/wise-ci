@@ -30,12 +30,15 @@ class Step(NamedTuple):
         argv: The command.
         globs: Git pathspecs selecting the step's files; the check's own when empty. No file, no run.
         each: Whether to run once per matched file, in that file's directory, with `{file}` its name.
+        needs: The program a wrapper command runs, when it is not the command's first word; no run, and not judged,
+            when it is not found where the step runs.
     """
 
     label: str
     argv: tuple[str, ...]
     globs: tuple[str, ...] = ()
     each: bool = False
+    needs: str = ""
 
 
 # rg exits 0 on a match, 1 on none and 2 on its own error, so only 1 passes.
@@ -53,7 +56,7 @@ _DECODE = (
     'status=0; for f; do iconv -f UTF-8 -t UTF-8 -o /dev/null "$f" || { echo "$f: not UTF-8"; status=1; }; done; '
     "exit $status"
 )
-UTF8 = Step("utf-8", ("bash", "-c", _DECODE, "_", "{files}"))
+UTF8 = Step("utf-8", ("bash", "-c", _DECODE, "_", "{files}"), needs="iconv")
 
 
 def files(globs: Sequence[str]) -> list[str]:
@@ -239,8 +242,8 @@ def run(
             if (key := (tuple(argv), cwd)) in done:
                 continue
             done.add(key)
-            if not _found(argv[0], cwd, env["PATH"]):
-                print(f"{name}: not judged, {argv[0]} is not found in {cwd or Path()}")
+            if not _found(step.needs or argv[0], cwd, env["PATH"]):
+                print(f"{name}: not judged, {step.needs or argv[0]} is not found in {cwd or Path()}")
                 missing = True
             else:
                 failed |= subprocess.run(argv, cwd=cwd, env=env, stderr=subprocess.STDOUT).returncode != 0
