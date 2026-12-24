@@ -713,7 +713,7 @@ class TestOwnLaunches:
         assert expected in section_lines(run, "system tier"), f"system tier was:\n{run.output}"
 
     def test_an_exclusion_marker_on_unreached_lines_excludes_nothing(self) -> None:
-        """`GCOVR_EXCL_START` and `GCOVR_EXCL_STOP` around an unreached function: its statement still fails."""
+        """`GCOVR_EXCL_START` and `GCOVR_EXCL_STOP` around an unreached function: a marker never exempts a line."""
         run = self.launch(
             {
                 f"{GROUND}/marked/marked.cpp": MARKED,
