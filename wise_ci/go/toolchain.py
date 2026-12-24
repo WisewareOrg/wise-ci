@@ -37,7 +37,9 @@ def _module_toolchain(root: Path, path: str) -> str:
     except FileNotFoundError as error:
         raise Unreadable(None, "go is not on PATH") from error
     if done.returncode != 0:
-        raise Unreadable(path, "does not parse")
+        lines = [line for line in done.stderr.splitlines() if line.strip()]
+        reason = f"go mod edit -json exited {done.returncode}"
+        raise Unreadable(path, f"{reason}: {lines[-1]}" if lines else reason)
     return str(json.loads(done.stdout).get("Toolchain", ""))
 
 

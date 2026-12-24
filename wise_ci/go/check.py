@@ -75,13 +75,14 @@ def _toolchain_part(root: Path) -> Part:
         The part.
     """
     try:
+        pins = _toolchain.mise_pins(root, GO_PINS)
         others = (
             *toolchain.own_pins(root),
             *_toolchain.image_pins(root, "go"),
             *_toolchain.setup_pins(root, "actions/setup-go", {"go-version", "go-version-file"}),
             *_toolchain.managers(root, "go"),
         )
-        found = _toolchain.one_pin(_toolchain.mise_pins(root, GO_PINS), others, GO_PINS)
+        found = _toolchain.one_pin(pins, others, GO_PINS)
     except _toolchain.Unreadable as unreadable:
         return Part((str(unreadable),), Verdict.NOT_JUDGED)
     return Part(found, Verdict.FAILED if found else Verdict.PASSED)
