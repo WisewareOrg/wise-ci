@@ -55,4 +55,4 @@ def main() -> NoReturn:
     """The `likec4` console script: replace this process with the cached CLI, passing arguments."""
     binary = str(ensure_installed())
     argv = [binary, *sys.argv[1:]]
-    os.execvpe(binary, argv, _npm.child_env())  # noqa: S606 -- replaces this process, so the CLI's status and signals are the script's
+    os.execvpe(binary, argv, _npm.child_env())  # noqa: S606 -- the CLI's status and signals become the script's

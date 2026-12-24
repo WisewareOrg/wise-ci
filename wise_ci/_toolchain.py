@@ -57,6 +57,9 @@ class Unreadable(Exception):  # noqa: N818 -- the name is the interface the desi
         why: The cause.
     """
 
+    path: str | None
+    why: str
+
     def __init__(self, path: str | None, why: str) -> None:
         """Hold the file and the cause.
 

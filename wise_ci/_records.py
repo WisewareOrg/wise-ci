@@ -7,7 +7,12 @@ from enum import Enum
 
 
 class Form(Enum):
-    """A form of inline record; each value is its marker as written."""
+    """A form of inline record; each value is its marker as written.
+
+    Attributes:
+        NOQA: A ruff `# noqa` comment.
+        TY_IGNORE: A ty `# ty: ignore` comment.
+    """
 
     NOQA = "# noqa"
     TY_IGNORE = "# ty: ignore"

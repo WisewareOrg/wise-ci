@@ -11,7 +11,12 @@ from typing import Literal, NamedTuple
 TEST_WORDS = frozenset({"mock", "mocks", "test", "tests", "testing", "fixture", "fixtures"})
 Kind = Literal["absent", "line", "branch", "system"]
 _WORD_BOUNDARY = re.compile(r"[/._-]|(?<=[a-z])(?=[A-Z])")
-_ABSENT = "absent from the coverage report (not built or not loaded in the measured run)"
+_FORMS: dict[Kind, str] = {
+    "absent": "{path}: absent from the coverage report (not built or not loaded in the measured run)",
+    "line": "{path}:{where}: line not reached",
+    "branch": "{path}: branch {where} not taken",
+    "system": "{path}: a system-tier file ran in the measured run",
+}
 
 
 class Unreached(NamedTuple):
@@ -52,15 +57,7 @@ def describe(item: Unreached) -> str:
     Returns:
         The line.
     """
-    match item.kind:
-        case "absent":
-            return f"{item.path}: {_ABSENT}"
-        case "line":
-            return f"{item.path}:{item.where}: line not reached"
-        case "branch":
-            return f"{item.path}: branch {item.where} not taken"
-        case "system":
-            return f"{item.path}: a system-tier file ran in the measured run"
+    return _FORMS[item.kind].format(path=item.path, where=item.where)
 
 
 def locations(root: Path, system: Sequence[str]) -> Locations:
