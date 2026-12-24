@@ -1240,6 +1240,50 @@ class TestOwnLaunches:
             f"UBSAN_OPTIONS was {environment.get('UBSAN_OPTIONS')!r}"
         )
 
+    @pytest.mark.parametrize(
+        "absolute", [(), ("libasan.so",)], ids=["both-answered-bare", "one-answered-absolute-the-other-bare"]
+    )
+    def test_the_test_command_preloads_only_the_runtimes_the_compiler_answers_with_a_path(
+        self, monkeypatch: pytest.MonkeyPatch, absolute: tuple[str, ...]
+    ) -> None:
+        """A mock compiler prints an unfound runtime's name unchanged, as GCC does: that name is not preloaded.
+
+        The mock first in the database answers every other query as the pinned compiler does, so only the two
+        `-print-file-name` answers differ.
+
+        Args:
+            monkeypatch: The case's patcher.
+            absolute: The runtimes the mock answers with the pinned compiler's path; the others it answers bare.
+        """
+        self.compiled.stage({})
+        entries = _entries(self.repo.root / cpp_project.DATABASE)
+        words = shlex.split(str(entries[0]["command"]))
+
+        def ask(query: str) -> str:
+            return subprocess.run([words[0], query], capture_output=True, text=True, check=True).stdout.strip()
+
+        runtimes = ("libasan.so", "libubsan.so")
+        mock = compiler.install(
+            self.tmp_path,
+            readelf=ask("-print-prog-name=readelf"),
+            machine=ask("-dumpmachine"),
+            version=ask("-dumpfullversion"),
+            file_names={name: ask(f"-print-file-name={name}") if name in absolute else name for name in runtimes},
+        )
+        entries[0]["command"] = shlex.join([str(mock), *words[1:]])
+        _write_entries(self.repo.root / cpp_project.DATABASE, entries)
+        monkeypatch.chdir(self.repo.root)
+        _testing.set_environ(monkeypatch, self.repo.env)
+        children = _testing.record_children(monkeypatch, run=True)
+
+        check.main()
+
+        environments = [child.env for child in children if child.args == cpp_project.TEST]
+        assert len(environments) == 1, f"the test command was started {len(environments)} times"
+        expected = [str(Path(ask(f"-print-file-name={name}")).resolve()) for name in absolute]
+        preload = environments[0].get("LD_PRELOAD")
+        assert (preload.split(":") if preload else []) == expected, f"LD_PRELOAD was {preload!r}"
+
     @pytest.mark.parametrize("part", ["reach", "sanitizers"])
     @pytest.mark.parametrize("second_only", [False, True], ids=["every-entry", "the-second-distinct-compiler-only"])
     def test_a_compiler_answering_a_bare_name_for_readelf_makes_reach_and_sanitizers_not_judged_naming_the_cause(
