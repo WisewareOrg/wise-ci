@@ -294,7 +294,6 @@ through Doorstop's own loader and holds that it is the shared hook:
 from pathlib import Path
 
 from doorstop.common import import_path_as_module
-
 from wise_ci.reqs import req_sha_item_validator
 
 
