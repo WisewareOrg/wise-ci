@@ -1192,14 +1192,8 @@ class TestOwnLaunches:
         run = self.repo.launch(CHECK)
 
         cause = str(FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), absent))
-        headers = [
-            f"{GROUND}/binding/Python.h",
-            f"{GROUND}/fprime/Fw/FwTypes.hpp",
-            f"{GROUND}/fprime/Svc/Flight/Flight.hpp",
-            f"{GROUND}/include/cppsrc/clean.h",
-        ]
         assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
-        assert section_lines(run, "reach") == [f"not judged: {header}: {cause}" for header in headers], (
+        assert section_lines(run, "reach") == [f"not judged: {header}: {cause}" for header in cpp_project.HEADERS], (
             f"reach was:\n{run.output}"
         )
 
