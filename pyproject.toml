@@ -5,13 +5,21 @@ requires-python = ">=3.12"
 # Runtime dependencies are `==`-pinned and Renovate-managed: the pins bound what a consuming
 # repository's resolver may pick, and this lock fixes only this repository's own runs.
 dependencies = [
+  "clang-tidy==23.1.8",
+  "coverage==7.18.0",
   "doorstop==3.2",
+  "editorconfig==0.17.1",
+  "fprime-fpp==3.4.0",
+  "gcovr==8.9",
   "interrogate==1.7.0",
   "nodejs-wheel-binaries==24.19.0",
+  "pip-audit==2.10.1",
   "pydoclint==0.12.0",
+  "pytest==9.2.0",
   "PyYAML==6.0.5",
   "ruff==0.17.8",
   "ty==0.0.115",
+  "zizmor==1.33.1",
 ]
 
 [project.scripts]
@@ -24,8 +32,6 @@ build-backend = "uv_build"
 
 [tool.uv]
 default-groups = ["test"]
-python-downloads = "never"
-python-preference = "only-system"
 
 [tool.uv.build-backend]
 module-root = ""
@@ -34,36 +40,22 @@ wheel-exclude = ["**/*_test.py", "**/conftest.py", "**/fixtures.py", "wise_ci/_t
 
 [dependency-groups]
 test = [
-  "pytest",
-  "coverage>=7.10",
-  "pytest-cov>=7.1.0",
-  "pytest-xdist>=3.8.0",
+  "mitmproxy==12.3.2",
 ]
 
 [tool.pytest]
 python_files = ["*_test.py"]
-# :skip-covered collapses a fully-covered file to the summary line instead of listing it, so a
-# green run stays short; a file under 100% still lists its missing lines.
-addopts = ["--strict-markers", "--strict-config", "-q", "--cov-report=term-missing:skip-covered"]
-
-[tool.coverage.run]
-source = ["wise_ci"]
-branch = true
-parallel = true
-patch = ["subprocess", "execv"]
-omit = ["*_test.py", "*/conftest.py", "*/fixtures.py", "*/_testing/*", "*/system/*"]
-
-[tool.coverage.report]
-fail_under = 100
-# Reports a file no test imported at 0% instead of leaving it out, so an untested check fails
-# the 100% floor.
-include_namespace_packages = true
+addopts = ["--strict-markers", "--strict-config", "-q"]
 
 [tool.ruff]
 line-length = 120
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "UP", "B", "SIM", "D", "D417"]
+select = ["E", "W", "F", "I", "N", "UP", "B", "SIM", "D", "D417", "ANN", "S", "C901", "PGH004", "RUF100"]
+ignore = ["E501", "S101", "S603", "S607"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
+
+[tool.ruff.lint.mccabe]
+max-complexity = 15

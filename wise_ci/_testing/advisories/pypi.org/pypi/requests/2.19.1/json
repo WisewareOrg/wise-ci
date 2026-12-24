@@ -1,0 +1,38 @@
+{
+ "info": {
+  "name": "requests",
+  "version": "2.19.1"
+ },
+ "vulnerabilities": [
+  {
+   "aliases": [
+    "CVE-2018-18074",
+    "GHSA-x84v-xcm2-53pg"
+   ],
+   "details": "The Requests package before 2.20.0 for Python sends an HTTP Authorization header to an http URI upon receiving a same-hostname https-to-http redirect, which makes it easier for remote attackers to discover credentials by sniffing the network.",
+   "fixed_in": [
+    "2.20.0"
+   ],
+   "id": "PYSEC-2018-28",
+   "link": "https://osv.dev/vulnerability/PYSEC-2018-28",
+   "source": "osv",
+   "summary": null,
+   "withdrawn": null
+  },
+  {
+   "aliases": [
+    "CVE-2018-18074",
+    "PYSEC-2018-28"
+   ],
+   "details": "The Requests package through 2.19.1 before 2018-09-14 for Python sends an HTTP Authorization header to an http URI upon receiving a same-hostname https-to-http redirect, which makes it easier for remote attackers to discover credentials by sniffing the network.",
+   "fixed_in": [
+    "2.20.0"
+   ],
+   "id": "GHSA-x84v-xcm2-53pg",
+   "link": "https://osv.dev/vulnerability/GHSA-x84v-xcm2-53pg",
+   "source": "osv",
+   "summary": null,
+   "withdrawn": null
+  }
+ ]
+}

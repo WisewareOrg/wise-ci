@@ -5,6 +5,9 @@ import re
 from pathlib import Path
 
 import pytest
+import yaml
+
+from wise_ci import _runner
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOWS = sorted([*(ROOT / ".github" / "workflows").glob("*.yml"), *(ROOT / ".github" / "workflows").glob("*.yaml")])
@@ -54,3 +57,53 @@ class TestRenovateReadsMise:
         steps = text.count(MISE_STEP)
 
         assert steps >= 1, "wise-ci.yml has no mise-action step, so no repository's tools come from mise"
+
+
+class TestShippedWorkflow:
+    """Ticket 169: the shipped `wise-ci.yml` agrees with the runner on the SARIF directory.
+
+    Its `wise-ci` job runs whatever its needs concluded.
+    """
+
+    @pytest.fixture(autouse=True)
+    def workflow(self) -> None:
+        """Read the shipped `wise-ci.yml` as YAML."""
+        self.jobs = yaml.safe_load((ROOT / ".github" / "workflows" / "wise-ci.yml").read_text())["jobs"]
+
+    def with_values(self, action: str, key: str) -> list[str]:
+        """Collect one `with:` value of every step, in any job, that uses an action.
+
+        Args:
+            action: The action's name, without its version.
+            key: The `with:` key.
+
+        Returns:
+            The values, in job and step order.
+        """
+        steps = (step for job in self.jobs.values() for step in job["steps"])
+        return [step.get("with", {}).get(key) for step in steps if str(step.get("uses", "")).startswith(f"{action}@")]
+
+    @pytest.mark.parametrize(
+        ("action", "key"),
+        [
+            pytest.param("github/codeql-action/analyze", "output", id="the-analyze-output"),
+            pytest.param("actions/upload-artifact", "path", id="the-uploaded-path"),
+        ],
+    )
+    def test_the_sarif_directory_is_the_runners(self, action: str, key: str) -> None:
+        """The analyze step's `output:` and the upload step's `path:` each name the directory the runner reads.
+
+        Args:
+            action: The action whose step is read.
+            key: The `with:` key naming the directory.
+        """
+        values = self.with_values(action, key)
+
+        assert values, f"no step uses {action}, so nothing names the SARIF directory"
+        assert set(values) == {f"${{{{ runner.temp }}}}/{_runner.SARIF_DIRECTORY}"}, f"{action} {key} values: {values}"
+
+    def test_the_wise_ci_job_runs_whatever_its_needs_concluded(self) -> None:
+        """The `wise-ci` job's `if` is `always()`, so a skipped or failed leg does not skip the job."""
+        job = self.jobs["wise-ci"]
+
+        assert job.get("if") == "${{ always() }}", f"the wise-ci job's if was {job.get('if')!r}"

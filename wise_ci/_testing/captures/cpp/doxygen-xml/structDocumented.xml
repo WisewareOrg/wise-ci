@@ -1,0 +1,65 @@
+<?xml version='1.0' encoding='UTF-8' standalone='no'?>
+<doxygen xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="compound.xsd" version="1.18.0" xml:lang="en-US">
+  <compounddef id="structDocumented" kind="struct" language="C++" prot="public">
+    <compoundname>Documented</compoundname>
+    <includes refid="seed_8hpp" local="no">seed.hpp</includes>
+    <sectiondef kind="public-attrib">
+      <memberdef kind="variable" id="structDocumented_1a6b02963abb3b1c84040f779b995e9c22" prot="public" static="no" mutable="no">
+        <type>int</type>
+        <definition>int Documented::ok</definition>
+        <argsstring></argsstring>
+        <name>ok</name>
+        <qualifiedname>Documented::ok</qualifiedname>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+<para>A documented member. </para>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/seed.hpp" line="10" column="9" bodyfile="include/seed.hpp" bodystart="10" bodyend="-1"/>
+      </memberdef>
+      <memberdef kind="variable" id="structDocumented_1a5e21865e1011800d26ef3f5cc605f8f6" prot="public" static="no" mutable="no">
+        <type>int</type>
+        <definition>int Documented::bareMember</definition>
+        <argsstring></argsstring>
+        <name>bareMember</name>
+        <qualifiedname>Documented::bareMember</qualifiedname>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/seed.hpp" line="11" column="9" bodyfile="include/seed.hpp" bodystart="11" bodyend="-1"/>
+      </memberdef>
+    </sectiondef>
+    <sectiondef kind="related">
+      <memberdef kind="function" id="structDocumented_1a6292439915e75028416d976b4ddb5f25" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
+        <type>int</type>
+        <definition>int bareRelated</definition>
+        <argsstring>()</argsstring>
+        <name>bareRelated</name>
+        <qualifiedname>Documented::bareRelated</qualifiedname>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/seed.hpp" line="46" column="5" declfile="include/seed.hpp" declline="46" declcolumn="5"/>
+      </memberdef>
+    </sectiondef>
+    <briefdescription>
+    </briefdescription>
+    <detaileddescription>
+<para>A documented struct. </para>
+    </detaileddescription>
+    <location file="include/seed.hpp" line="8" column="1" bodyfile="include/seed.hpp" bodystart="8" bodyend="12"/>
+    <listofallmembers>
+      <member refid="structDocumented_1a5e21865e1011800d26ef3f5cc605f8f6" prot="public" virt="non-virtual"><scope>Documented</scope><name>bareMember</name></member>
+      <member refid="structDocumented_1a6292439915e75028416d976b4ddb5f25" prot="public" virt="non-virtual"><scope>Documented</scope><name>bareRelated</name></member>
+      <member refid="structDocumented_1a6b02963abb3b1c84040f779b995e9c22" prot="public" virt="non-virtual"><scope>Documented</scope><name>ok</name></member>
+    </listofallmembers>
+  </compounddef>
+</doxygen>

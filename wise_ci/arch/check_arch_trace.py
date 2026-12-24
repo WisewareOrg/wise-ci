@@ -249,6 +249,84 @@ def resolve_links(links: Sequence[Link], model_dir: Path, root: Path) -> list[st
     return problems
 
 
+def _tag_problems(model: Model, items: Mapping[str, Item]) -> list[str]:
+    """Find every tag of the model that does not resolve to an accepted, active item.
+
+    Args:
+        model: What the export says about tags.
+        items: The requirements tree's items by identifier.
+
+    Returns:
+        One problem per tag.
+    """
+    problems = []
+    for tag in sorted(model.declared | model.applied.keys()):
+        where = "; ".join(model.applied.get(tag, []))
+        if not _UID_ANY_CASE.match(tag):
+            problems.append(
+                f"{tag}: not a requirement identifier ({where or 'declared only'}). Every tag in "
+                "this model carries one; a tag that carries something else is a decision, not an "
+                "exemption to add here"
+            )
+        elif not _UID.match(tag):
+            problems.append(f"{tag}: mis-cased — items are upper-case ({where or 'declared only'})")
+        elif tag not in model.applied:
+            problems.append(f"{tag}: declared and applied to nothing")
+        elif tag not in items:
+            problems.append(f"{tag}: no such item in the requirements tree ({where})")
+        elif not items[tag].active:
+            problems.append(f"{tag}: the item is retired ({where})")
+        elif items[tag].status != "accepted":
+            problems.append(f"{tag}: the item is {items[tag].status}, not accepted ({where})")
+    return problems
+
+
+def _report(heading: str, lines: Sequence[str]) -> None:
+    """Print a heading and its indented lines to stderr.
+
+    Args:
+        heading: The line that names the group.
+        lines: The group's lines.
+    """
+    print(heading, file=sys.stderr)
+    for line in lines:
+        print("  " + line, file=sys.stderr)
+
+
+def _classify(tree: Tree, model: Model) -> tuple[list[Item], list[str], list[Item], int, int, int]:
+    """Sort the tree's items into the population this rule judges and the items outside it.
+
+    Args:
+        tree: The requirements tree.
+        model: What the export says about tags.
+
+    Returns:
+        The unbound items, the items this rule cannot place, the population, and the counts of proposed, retired
+        and verification items.
+    """
+    unbound: list[Item] = []
+    unplaceable: list[str] = []
+    population: list[Item] = []
+    proposed = retired = verification = 0
+    for item in tree.items:
+        if item.tier in _VERIFICATION_TIERS:
+            verification += 1
+        elif item.status not in _STATUSES:
+            unplaceable.append(
+                f"{item.uid}: status {item.status} is outside the vocabulary this rule reads, so "
+                "whether it must bind is undecided rather than settled"
+            )
+        elif item.status != "accepted":
+            proposed += 1
+        elif not item.active:
+            retired += 1
+        else:
+            population.append(item)
+            if item.uid not in model.applied:
+                unbound.append(item)
+    return unbound, unplaceable, population, proposed, retired, verification
+
+
 def judge(model: Model, tree: Tree, link_problems: Sequence[str]) -> int:
     """Judge the model against the tree; print the verdict.
 
@@ -275,77 +353,31 @@ def judge(model: Model, tree: Tree, link_problems: Sequence[str]) -> int:
             "the requirements tree loaded no item from docs/requirements/{sys,srs,tst}, so nothing here judged a tag"
         )
 
-    items = {item.uid: item for item in tree.items}
-    problems = []
-    for tag in sorted(model.declared | model.applied.keys()):
-        where = "; ".join(model.applied.get(tag, []))
-        if not _UID_ANY_CASE.match(tag):
-            problems.append(
-                f"{tag}: not a requirement identifier ({where or 'declared only'}). Every tag in "
-                "this model carries one; a tag that carries something else is a decision, not an "
-                "exemption to add here"
-            )
-        elif not _UID.match(tag):
-            problems.append(f"{tag}: mis-cased — items are upper-case ({where or 'declared only'})")
-        elif tag not in model.applied:
-            problems.append(f"{tag}: declared and applied to nothing")
-        elif tag not in items:
-            problems.append(f"{tag}: no such item in the requirements tree ({where})")
-        elif not items[tag].active:
-            problems.append(f"{tag}: the item is retired ({where})")
-        elif items[tag].status != "accepted":
-            problems.append(f"{tag}: the item is {items[tag].status}, not accepted ({where})")
+    problems = _tag_problems(model, {item.uid: item for item in tree.items})
 
     if not any(item.tier in _OBLIGING_TIERS for item in tree.items):
         return _fail("no document carries an obliging tier, so nothing here judged allocation")
 
-    unbound = []
-    unplaceable = []
-    population = []
-    proposed = retired = verification = 0
-    for item in tree.items:
-        if item.tier in _VERIFICATION_TIERS:
-            verification += 1
-        elif item.status not in _STATUSES:
-            unplaceable.append(
-                f"{item.uid}: status {item.status} is outside the vocabulary this rule reads, so "
-                "whether it must bind is undecided rather than settled"
-            )
-        elif item.status != "accepted":
-            proposed += 1
-        elif not item.active:
-            retired += 1
-        else:
-            population.append(item)
-            if item.uid not in model.applied:
-                unbound.append(item)
+    unbound, unplaceable, population, proposed, retired, verification = _classify(tree, model)
 
     if not population:
         return _fail("no item is accepted and active, so nothing here judged allocation")
 
     if problems:
-        print(f"{NAME}: {len(problems)} tag(s) do not resolve:", file=sys.stderr)
-        for problem in problems:
-            print("  " + problem, file=sys.stderr)
+        _report(f"{NAME}: {len(problems)} tag(s) do not resolve:", problems)
     if unplaceable:
-        print(
+        _report(
             f"{NAME}: {len(unplaceable)} item(s) this rule cannot place, leaving "
             f"{len(population)} in the population it judged:",
-            file=sys.stderr,
+            unplaceable,
         )
-        for problem in unplaceable:
-            print("  " + problem, file=sys.stderr)
     if unbound:
-        print(
+        _report(
             f"{NAME}: {len(unbound)} of {len(population)} accepted, active item(s) are tagged nowhere in the model:",
-            file=sys.stderr,
+            [f"{item.uid}: {item.header}" for item in sorted(unbound, key=lambda item: item.uid)],
         )
-        for item in sorted(unbound, key=lambda item: item.uid):
-            print(f"  {item.uid}: {item.header}", file=sys.stderr)
     if link_problems:
-        print(f"{NAME}: {len(link_problems)} link(s) do not resolve:", file=sys.stderr)
-        for problem in link_problems:
-            print("  " + problem, file=sys.stderr)
+        _report(f"{NAME}: {len(link_problems)} link(s) do not resolve:", link_problems)
     if problems or unplaceable or unbound or link_problems:
         return 1
 

@@ -1,0 +1,39 @@
+<?xml version='1.0' encoding='UTF-8' standalone='no'?>
+<doxygen xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="compound.xsd" version="1.18.0" xml:lang="en-US">
+  <compounddef id="group__grp" kind="group">
+    <compoundname>grp</compoundname>
+    <title>A group.</title>
+    <sectiondef kind="func">
+      <memberdef kind="function" id="group__grp_1ga4477e4700127cf690e56d926f58d373a" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
+        <type>int</type>
+        <definition>int bareGrouped</definition>
+        <argsstring>()</argsstring>
+        <name>bareGrouped</name>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/seed.hpp" line="42" column="5" declfile="include/seed.hpp" declline="42" declcolumn="5"/>
+      </memberdef>
+      <memberdef kind="function" id="group__grp_1gae24ffd77703f24bcece7c8be2be2cf28" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
+        <type>int</type>
+        <definition>int bareIngroup</definition>
+        <argsstring>()</argsstring>
+        <name>bareIngroup</name>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/seed.hpp" line="49" column="5" declfile="include/seed.hpp" declline="49" declcolumn="5"/>
+      </memberdef>
+    </sectiondef>
+    <briefdescription>
+    </briefdescription>
+    <detaileddescription>
+    </detaileddescription>
+  </compounddef>
+</doxygen>

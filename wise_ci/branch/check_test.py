@@ -71,10 +71,10 @@ class Case(NamedTuple):
     verdict: Verdict
     needles: tuple[str, ...] = ()
     head_ref: str = BRANCH
-    issue: Mapping[str, Any] = {}  # noqa: RUF012 -- read only, never mutated
-    pull: Mapping[str, Any] = {}  # noqa: RUF012
-    graphql: Mapping[str, Any] = {}  # noqa: RUF012
-    replies: Mapping[str, Reply] = {}  # noqa: RUF012
+    issue: Mapping[str, Any] = {}
+    pull: Mapping[str, Any] = {}
+    graphql: Mapping[str, Any] = {}
+    replies: Mapping[str, Reply] = {}
     token: str | None = TOKEN
 
 

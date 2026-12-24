@@ -283,6 +283,26 @@ from wise_ci.reqs.req_sha_item_validator import item_validator
 __all__ = ["item_validator"]
 ```
 
+The shim is tracked Python that decides which validator the gate runs, so `python_coverage` measures it as product
+code (it has no test name and no test word in its path) and a test must reach it. Beside it, in
+`docs/requirements/tst/req_sha_item_validator_test.py` (no leading dot, so pytest collects it), one test loads the shim
+through Doorstop's own loader and holds that it is the shared hook:
+
+```python
+"""The shim loads the shared item validator."""
+
+from pathlib import Path
+
+from doorstop.common import import_path_as_module
+from wise_ci.reqs import req_sha_item_validator
+
+
+def test_the_shim_loads_the_shared_item_validator() -> None:
+    """Doorstop's own loader gives the shim's `item_validator` as the shared one."""
+    module = import_path_as_module(Path(__file__).with_name(".req_sha_item_validator.py"))
+    assert module.item_validator is req_sha_item_validator.item_validator
+```
+
 and the document's `.doorstop.yml` keeps both extensions:
 
 ```yaml

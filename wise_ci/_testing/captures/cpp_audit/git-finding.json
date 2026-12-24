@@ -1,0 +1,124 @@
+{
+  "results": [
+    {
+      "source": {
+        "path": "/seed/lib/zlib/.git",
+        "type": "git"
+      },
+      "packages": [
+        {
+          "package": {
+            "name": "",
+            "version": "",
+            "ecosystem": "GIT",
+            "commit": "cacf7f1d4e3d44d871b605da3b647f07d718623f"
+          },
+          "groups": [
+            {
+              "ids": [
+                "CVE-2018-25032"
+              ],
+              "aliases": [
+                "CVE-2018-25032",
+                "GHSA-jc36-42cf-vqwj",
+                "PSF-2022-3"
+              ]
+            },
+            {
+              "ids": [
+                "CVE-2022-37434"
+              ],
+              "aliases": [
+                "CVE-2022-37434"
+              ]
+            },
+            {
+              "ids": [
+                "CVE-2023-45853"
+              ],
+              "aliases": [
+                "CVE-2023-45853",
+                "GHSA-mq29-j5xf-cjwr",
+                "PYSEC-2026-501"
+              ]
+            },
+            {
+              "ids": [
+                "CVE-2026-22184"
+              ],
+              "aliases": [
+                "CVE-2026-22184"
+              ]
+            },
+            {
+              "ids": [
+                "CVE-2026-3381"
+              ],
+              "aliases": [
+                "CVE-2026-3381"
+              ]
+            },
+            {
+              "ids": [
+                "CVE-2026-85091"
+              ],
+              "aliases": [
+                "CVE-2026-85091",
+                "RUSTSEC-2026-0544"
+              ]
+            }
+          ],
+          "vulnerabilities": [
+            {
+              "aliases": [
+                "GHSA-jc36-42cf-vqwj",
+                "PSF-2022-3"
+              ],
+              "id": "CVE-2018-25032",
+              "modified": "2026-12-15T01:08:55.528586895Z",
+              "published": "2022-03-25T09:15:08.187Z"
+            },
+            {
+              "id": "CVE-2022-37434",
+              "modified": "2026-12-16T01:03:45.549985364Z",
+              "published": "2022-08-05T00:00:00Z"
+            },
+            {
+              "aliases": [
+                "GHSA-mq29-j5xf-cjwr",
+                "PYSEC-2026-501"
+              ],
+              "id": "CVE-2023-45853",
+              "modified": "2026-12-11T01:13:02.419468991Z",
+              "published": "2023-10-14T00:00:00Z"
+            },
+            {
+              "id": "CVE-2026-22184",
+              "modified": "2026-12-10T19:45:31.847279690Z",
+              "published": "2026-01-07T20:25:19.892Z"
+            },
+            {
+              "id": "CVE-2026-3381",
+              "modified": "2026-12-08T06:45:48.000666468Z",
+              "published": "2026-03-05T01:28:48.062Z"
+            },
+            {
+              "aliases": [
+                "RUSTSEC-2026-0544"
+              ],
+              "id": "CVE-2026-85091",
+              "modified": "2026-12-11T01:01:24.347703647Z",
+              "published": "2026-09-03T01:04:44.460Z"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "experimental_config": {
+    "licenses": {
+      "summary": false,
+      "allowlist": null
+    }
+  }
+}

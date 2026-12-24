@@ -1,0 +1,6 @@
+2 warnings generated.
+b.cpp:2:19: warning: use nullptr [modernize-use-nullptr]
+    2 | int* k() { return 0; }
+      |                   ^
+      |                   nullptr
+Suppressed 1 warnings (1 with check filters).

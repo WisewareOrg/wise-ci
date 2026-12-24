@@ -1,6 +1,7 @@
 """The fixture repository every check's tests run against; never shipped."""
 
 import importlib
+import json
 import shutil
 import subprocess
 from collections.abc import Generator, Mapping
@@ -10,6 +11,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from wise_ci import _runner, _testing
+from wise_ci._testing import proxy
 
 
 class Run(NamedTuple):
@@ -46,6 +48,34 @@ class Untracked(NamedTuple):
     text: str
 
 
+class Executable(NamedTuple):
+    """A tracked file with the executable bit set, for `FixtureRepo.seed`.
+
+    Attributes:
+        text: The file's text.
+    """
+
+    text: str
+
+
+Files = dict[str, str | bytes | Link | Untracked | Executable | None]
+
+
+def render_toml(tables: Mapping[str, Mapping[str, str | list[str]]]) -> str:
+    """Render tables of string and string-list keys as TOML.
+
+    Args:
+        tables: Each table's name and its keys.
+
+    Returns:
+        The TOML text.
+    """
+    return "\n".join(
+        f"[{table}]\n" + "".join(f"{key} = {json.dumps(value)}\n" for key, value in keys.items())
+        for table, keys in tables.items()
+    )
+
+
 class FixtureRepo:
     """A real git repository in a temporary directory, with an `origin` remote once committed.
 
@@ -63,10 +93,13 @@ class FixtureRepo:
         self._origin = root.parent / "origin.git"
         self._writers: dict[str, tuple[str, str]] = {}
         self._builder: str | None = None
+        self._keys: dict[str, dict[str, str | list[str]]] = {}
+        self._system: list[str] = []
+        self._pins: dict[str, str] = {}
         root.mkdir(parents=True)
         self.run("git", "init", "-q", "-b", "main")
 
-    def write(self, path: str, text: str, tracked: bool = True) -> None:
+    def write(self, path: str, text: str, tracked: bool = True, executable: bool = False) -> None:
         """Write a file, and track it unless told not to.
 
         Inside `builder()`, a write that differs from another builder's content at the same path is refused.
@@ -75,6 +108,8 @@ class FixtureRepo:
             path: The file's path under the root.
             text: The file's content.
             tracked: Whether to `git add` it.
+            executable: Whether the file is made executable (mode 0o755) before it is tracked, so the index and the
+                working tree agree.
 
         Raises:
             ValueError: When a builder's write conflicts with another builder's content.
@@ -89,15 +124,17 @@ class FixtureRepo:
         target = self.root / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text)
+        if executable:
+            target.chmod(0o755)
         if tracked:
             self.track(path)
 
-    def seed(self, files: Mapping[str, str | bytes | Link | Untracked | None]) -> None:
+    def seed(self, files: Mapping[str, str | bytes | Link | Untracked | Executable | None]) -> None:
         """Write files over the repository: tracked text or bytes, links, untracked files, or removals.
 
         Args:
             files: Each path and what it becomes: text or bytes (tracked), a `Link` (tracked), an `Untracked` (left
-                untracked), or None to remove the path.
+                untracked), an `Executable` (tracked, mode 0o755), or None to remove the path.
         """
         for path, content in files.items():
             target = self.root / path
@@ -113,6 +150,8 @@ class FixtureRepo:
                 self.track(path)
             elif isinstance(content, Untracked):
                 self.write(path, content.text, tracked=False)
+            elif isinstance(content, Executable):
+                self.write(path, content.text, executable=True)
             else:
                 self.write(path, content)
 
@@ -166,8 +205,58 @@ class FixtureRepo:
         assert done.returncode == 0, f"{' '.join(argv)} exited {done.returncode}: {done.stderr}"
         return done.stdout
 
+    def declare_key(self, table: str, key: str, value: str | list[str]) -> None:
+        """Declare a `wise-ci.toml` key, which `commit()` writes.
+
+        Args:
+            table: The table the key belongs to.
+            key: The key.
+            value: The key's string or list of strings.
+        """
+        self._keys.setdefault(table, {})[key] = value
+
+    def declare_system(self, *locations: str) -> None:
+        """Declare system-tier locations, which `commit()` writes as `[tests] system`.
+
+        Locations are a union in declaration order, a repeated one dropped.
+
+        Args:
+            *locations: Repository paths, files or directories.
+        """
+        self._system.extend(location for location in locations if location not in self._system)
+
+    def declare_pin(self, tool: str, version: str) -> None:
+        """Declare a toolchain pin, which `commit()` writes as an entry of the root `mise.toml`'s `[tools]` table.
+
+        A tool declared twice keeps the last version; no builder declares a pin another builder declares differently.
+
+        Args:
+            tool: The tool's key as `mise.toml` spells it, such as `go` or `conda:gxx`.
+            version: The pinned version.
+        """
+        self._pins[tool] = version
+
+    def _write_declarations(self) -> None:
+        """Write and stage `wise-ci.toml` and the root `mise.toml` from what is declared, when anything is."""
+        if self._pins:
+            self.write(
+                "mise.toml",
+                "[tools]\n"
+                + "".join(f"{json.dumps(tool)} = {json.dumps(version)}\n" for tool, version in self._pins.items()),
+            )
+        declared = {table: dict(keys) for table, keys in self._keys.items()}
+        if self._system:
+            declared.setdefault("tests", {})["system"] = list(self._system)
+        if not declared:
+            return
+        self.write("wise-ci.toml", render_toml(declared))
+
     def commit(self) -> None:
-        """Commit everything indexed and push it to `origin`, creating `origin` on the first call."""
+        """Write the declared `wise-ci.toml` and `mise.toml`, commit everything indexed and push it to `origin`.
+
+        `origin` is created on the first call.
+        """
+        self._write_declarations()
         if not self._origin.exists():
             subprocess.run(
                 ["git", "init", "-q", "--bare", "-b", "main", str(self._origin)],
@@ -178,6 +267,12 @@ class FixtureRepo:
             self.run("git", "remote", "add", "origin", str(self._origin))
         self.run("git", "commit", "-q", "--allow-empty", "-m", "fixture")
         self.run("git", "push", "-q", "origin", "main")
+
+    def offline(self) -> None:
+        """Point both spellings of `HTTPS_PROXY` at a local port nothing listens on, for every later call."""
+        closed = f"http://127.0.0.1:{proxy.closed_port()}"
+        self.env["HTTPS_PROXY"] = closed
+        self.env["https_proxy"] = closed
 
     def launch(self, check: str, **env: str) -> Run:
         """Run one check as the runner does, from the root.
@@ -214,6 +309,9 @@ class FixtureRepo:
         copied._writers = dict(self._writers)
         copied.env = dict(self.env)
         copied._builder = None
+        copied._keys = {table: dict(keys) for table, keys in self._keys.items()}
+        copied._system = list(self._system)
+        copied._pins = dict(self._pins)
         shutil.copytree(self.root, copied.root, symlinks=True)
         if self._origin.exists():
             shutil.copytree(self._origin, copied._origin, symlinks=True)

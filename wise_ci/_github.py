@@ -6,8 +6,9 @@ import re
 import sys
 import urllib.error
 import urllib.request
+from collections.abc import Mapping
 from email.message import Message
-from typing import NamedTuple, NoReturn
+from typing import Any, NamedTuple, NoReturn
 
 from wise_ci._runner import Verdict
 
@@ -40,7 +41,9 @@ def _not_judged(reason: str) -> NoReturn:
     sys.exit(Verdict.NOT_JUDGED)
 
 
-def request(url: str, payload: bytes | None = None) -> tuple[int, Message, object]:
+def request(
+    url: str, payload: bytes | None = None, accept: str = "application/vnd.github+json"
+) -> tuple[int, Message, object]:
     """Make a GitHub REST or GraphQL call.
 
     The body parses only on a 200, the one status any caller reads past.
@@ -48,16 +51,18 @@ def request(url: str, payload: bytes | None = None) -> tuple[int, Message, objec
     Args:
         url: The request URL.
         payload: The request body, if any.
+        accept: The `Accept` header asked for.
 
     Returns:
         The status, the headers and the parsed body (None unless the status is 200).
     """
-    headers = {"Accept": "application/vnd.github+json"}
+    headers = {"Accept": accept}
     token = os.environ.get("GITHUB_TOKEN")
     if token:
         headers["Authorization"] = f"Bearer {token}"
+    request = urllib.request.Request(url, headers=headers, data=payload)  # noqa: S310 -- an https API URL
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers=headers, data=payload)) as response:
+        with urllib.request.urlopen(request) as response:  # noqa: S310 -- the same https URL
             if response.status != 200:
                 return response.status, response.headers, None
             try:
@@ -83,21 +88,34 @@ def next_page(headers: Message) -> str | None:
     return match.group(1) if match else None
 
 
+def event() -> Mapping[str, object] | None:
+    """Read the event payload at `GITHUB_EVENT_PATH`.
+
+    Returns:
+        The payload, or None when `GITHUB_EVENT_PATH` is unset, as in a local run.
+    """
+    path = os.environ.get("GITHUB_EVENT_PATH")
+    if not path:
+        return None
+    try:
+        with open(path) as handle:
+            payload: Mapping[str, object] = json.load(handle)
+    except (OSError, ValueError) as error:
+        _not_judged(f"cannot read the event at {path}: {error}")
+    return payload
+
+
 def pull_request() -> PullRequest | None:
     """Read the pull request from the event payload at `GITHUB_EVENT_PATH`.
 
     Returns:
         The pull request, or None when the payload holds none.
     """
-    path = os.environ.get("GITHUB_EVENT_PATH")
-    if not path:
+    payload = event()
+    if payload is None:
         _not_judged("GITHUB_EVENT_PATH is not set")
-    try:
-        with open(path) as handle:
-            event = json.load(handle)
-    except (OSError, ValueError) as error:
-        _not_judged(f"cannot read the event at {path}: {error}")
-    pull = event.get("pull_request")
+    pull: Any = payload.get("pull_request")
     if pull is None:
         return None
-    return PullRequest(pull["number"], pull["head"]["ref"], pull["head"]["sha"], event["repository"]["default_branch"])
+    repository: Any = payload["repository"]
+    return PullRequest(pull["number"], pull["head"]["ref"], pull["head"]["sha"], repository["default_branch"])

@@ -33,6 +33,16 @@ _SHIM = (
     "from wise_ci.reqs.req_sha_item_validator import item_validator\n\n"
     '__all__ = ["item_validator"]\n'
 )
+_SHIM_TEST = (
+    '"""The shim loads the shared item validator."""\n\n'
+    "from pathlib import Path\n\n"
+    "from doorstop.common import import_path_as_module\n"
+    "from wise_ci.reqs import req_sha_item_validator\n\n\n"
+    "def test_the_shim_loads_the_shared_item_validator() -> None:\n"
+    '    """Doorstop\'s own loader gives the shim\'s `item_validator` as the shared one."""\n'
+    '    module = import_path_as_module(Path(__file__).with_name(".req_sha_item_validator.py"))\n'
+    "    assert module.item_validator is req_sha_item_validator.item_validator\n"
+)
 
 
 def add_document(repo: FixtureRepo, relpath: str, prefix: str, *, parent: str | None = None) -> Path:
@@ -54,6 +64,7 @@ def add_document(repo: FixtureRepo, relpath: str, prefix: str, *, parent: str | 
     if prefix == "TST":
         config["extensions"] = dict(_TST_EXTENSIONS)
         repo.write(f"{relpath}/.req_sha_item_validator.py", _SHIM)
+        repo.write(f"{relpath}/req_sha_item_validator_test.py", _SHIM_TEST)
     config["attributes"] = _ATTRIBUTES
     repo.write(f"{relpath}/.doorstop.yml", yaml.safe_dump(config, sort_keys=False))
     return repo.root / relpath

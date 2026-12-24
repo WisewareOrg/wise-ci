@@ -1,0 +1,7 @@
+{
+  "message": "request to https://registry.npmjs.org/-/npm/v1/security/advisories/bulk failed, reason: connect ECONNREFUSED 127.0.0.1:9",
+  "error": {
+    "summary": "",
+    "detail": ""
+  }
+}

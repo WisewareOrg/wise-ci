@@ -29,7 +29,7 @@ from pathlib import Path
 
 import pytest
 
-from wise_ci._testing.repo import FixtureRepo, Link, Run, Untracked
+from wise_ci._testing.repo import Files, FixtureRepo, Link, Run, Untracked
 from wise_ci.adrs.fixtures import (
     ADR,
     DECISIONS_FILES,
@@ -65,8 +65,6 @@ PASSED = {
     "check_adr_revs": REVS_PASSED,
     "check_adr_release": RELEASE_PASSED,
 }
-
-Files = dict[str, str | bytes | Link | Untracked | None]
 
 NO_DECISIONS: Files = {path: None for path in DECISIONS_FILES}
 

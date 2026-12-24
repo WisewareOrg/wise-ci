@@ -1,0 +1,4 @@
+all	GNU C++17 15.2.0 -mtune=generic -march=x86-64 -g -O0 -fsanitize=address,undefined -fno-sanitize-recover=all -fprofile-arcs -ftest-coverage
+no-address	GNU C++17 15.2.0 -mtune=generic -march=x86-64 -g -O0 -fsanitize=undefined -fno-sanitize-recover=all -fprofile-arcs -ftest-coverage
+no-recover-flag	GNU C++17 15.2.0 -mtune=generic -march=x86-64 -g -O0 -fsanitize=address,undefined -fprofile-arcs -ftest-coverage
+no-undefined	GNU C++17 15.2.0 -mtune=generic -march=x86-64 -g -O0 -fsanitize=address -fno-sanitize-recover=all -fprofile-arcs -ftest-coverage

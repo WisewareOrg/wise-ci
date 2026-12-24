@@ -1,0 +1,48 @@
+version: "2"
+run:
+  tests: true
+  relative-path-mode: gitroot
+linters:
+  default: standard
+  enable: [gosec, gocyclo, godoclint, nolintlint, godot, containedctx, recvcheck, revive]
+  settings:
+    gosec:
+      includes: []
+      excludes: []
+      config:
+        global:
+          nosec-require-rules: enabled
+          nosec-require-justification: enabled
+    gocyclo:
+      min-complexity: 15
+    godoclint:
+      default: none
+      enable: [pkg-doc, start-with-name, require-pkg-doc, require-doc]
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+      allow-unused: false
+    revive:
+      enable-all-rules: false
+      rules:
+        - name: context-as-argument
+        - name: blank-imports
+        - name: indent-error-flow
+        - name: var-naming
+        - name: exported
+    errcheck:
+      check-blank: true
+    staticcheck:
+      checks: ["all", "-ST1000", "-ST1020", "-ST1021", "-ST1022"]
+  exclusions:
+    generated: disable
+    presets: []
+    rules:
+      - path: _test\.go$
+        linters: [godoclint]
+formatters:
+  enable: [gofmt, gci]
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+  uniq-by-line: false

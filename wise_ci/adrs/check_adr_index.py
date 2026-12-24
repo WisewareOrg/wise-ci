@@ -14,7 +14,7 @@ from pathlib import Path
 NAME = __name__.split(".")[1]
 
 
-def destination(value: str):
+def destination(value: str) -> str:
     """A destination may be angle-bracketed, carry a title, lead with ./ or end in an anchor.
 
     None of that is part of the filename the row is claiming.
@@ -35,22 +35,17 @@ def destination(value: str):
     return raw[2:] if raw.startswith("./") else raw
 
 
-def main(root: Path) -> int:
-    """Check that the decisions directory and its index agree.
+def _files(decisions_dir: Path, problems: list[str]) -> dict[str, str]:
+    """Map each ADR number to its file, reporting names that are not ADR files.
 
     Args:
-        root: The repository root; unused, since the check reads the working directory.
+        decisions_dir: The `docs/decisions` directory.
+        problems: The problem lines collected so far; findings are appended to it.
 
     Returns:
-        1 if the directory and its index disagree, else 0.
+        Each ADR number's file name.
     """
-    decisions_dir = Path.cwd() / "docs" / "decisions"
-
-    problems = []
-
-    files = {}
-    rows = {}
-
+    files: dict[str, str] = {}
     for name in sorted(os.listdir(decisions_dir)):
         if name in ("README.md", "TEMPLATE.md") or not name.endswith(".md"):
             continue
@@ -67,16 +62,43 @@ def main(root: Path) -> int:
             problems.append(f"number {match.group(1)} is carried by two files: {files[match.group(1)]}, {name}")
         else:
             files[match.group(1)] = name
+    return files
 
-    index_text = (decisions_dir / "README.md").read_text(encoding="utf-8")
 
+def _rows(index_text: str, problems: list[str]) -> dict[str, str]:
+    """Map each index row's number to the file it links.
+
+    Args:
+        index_text: The index file's text.
+        problems: The problem lines collected so far; findings are appended to it.
+
+    Returns:
+        Each row's link destination, keyed by number.
+    """
+    rows: dict[str, str] = {}
     for match in re.finditer(r"^\|\s*\[(\d{4})\]\(([^)]+)\)\s*\|", index_text, flags=re.M):
         number, raw_target = match.group(1), match.group(2)
-        target = destination(raw_target)
         if number in rows:
             problems.append(f"docs/decisions/README.md has two rows for number {number}")
         else:
-            rows[number] = target
+            rows[number] = destination(raw_target)
+    return rows
+
+
+def main(root: Path) -> int:
+    """Check that the decisions directory and its index agree.
+
+    Args:
+        root: The repository root; unused, since the check reads the working directory.
+
+    Returns:
+        1 if the directory and its index disagree, else 0.
+    """
+    decisions_dir = Path.cwd() / "docs" / "decisions"
+
+    problems: list[str] = []
+    files = _files(decisions_dir, problems)
+    rows = _rows((decisions_dir / "README.md").read_text(encoding="utf-8"), problems)
 
     for number, name in files.items():
         if number not in rows:

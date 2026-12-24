@@ -191,12 +191,13 @@ class TestPrTitle:
     @pytest.mark.usefixtures("npm_cache")
     def test_commitlint_runs_under_the_npm_child_environment_alone(self) -> None:
         """Commitlint's child receives exactly `_npm.child_env()`, with secrets in the caller's environment."""
-        environments = _testing.record_child_environments(self.monkeypatch)
+        children = _testing.record_children(self.monkeypatch)
         for name, value in SECRETS.items():
             self.monkeypatch.setenv(name, value)
 
         self.judge_title("feat: add a thing")
 
+        environments = [child.env for child in children]
         received = [sorted(environment) for environment in environments]
         assert environments == [_npm.child_env()], (
             f"commitlint was started with the variables {received}, expected one child with {sorted(_npm.child_env())}"

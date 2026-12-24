@@ -27,6 +27,10 @@ defective is committed for wise-ci's own checks to trip on. A test gives the sam
 machine and in CI: the machine's own git configuration is shut out, and each case sets any CI-only
 environment variable the check reads, such as `GITHUB_ACTIONS`.
 
+No case reads a live advisory service. The audit checks' cases are answered from the captured advisories in
+`wise_ci/_testing/advisories/`, which a session-wide mitmproxy serves, so a case's result is a function of the
+revision and not of what a service holds on the day.
+
 ## In CI
 
 [`../.github/workflows/wise-ci.yml`](../.github/workflows/wise-ci.yml) runs every check on the tree
@@ -41,22 +45,32 @@ check.
 
 CI runs every pytest command through a `just` recipe, never the tool directly, so a broken recipe
 fails the CI step that calls it the same way it would fail a developer running it by hand. The
-pytest jobs of `ci.yml` sit outside the entry, since a gate cannot be the only judge of itself:
-`test-plain` runs
-`just test-plain`, every test in the tree with no coverage and nothing excluded, and `test` runs
-`just test`, the distribution's tests in parallel under pytest-xdist, measured by line and branch
-coverage and failing under 100%.
+pytest job of `ci.yml` sits outside the entry, since a gate cannot be the only judge of itself:
+`test-plain` runs `just test-plain`, every test in the tree with no coverage but the query-set contract test's CodeQL CLI classes, which
+run in the measured job and not in this one, whose mise step skips the CodeQL bundle.
+The measure is the entry's: its `python_coverage` check runs wise-ci's own tests measured and fails
+under 100% over the product code, which [`../wise_ci/python_coverage/README.md`](../wise_ci/python_coverage/README.md)
+defines. `wise-ci.toml` states the `system/` tier, which that run leaves out, and wise-ci keeps no
+coverage configuration of its own.
 
-Coverage is measured over the `wise_ci` package: `source = ["wise_ci"]`, `include_namespace_packages`
-so a file no test imported reports at 0% rather than going unlisted, and `branch = true`. Test code and the `system/` tier are omitted from the measure (`omit` in `pyproject.toml`), so a stray `.py` file with no test fails the floor.
+## The toolchains the tests need
+
+A test never skips for want of a toolchain. Each language's shared builder in `wise_ci/_testing/` asserts, as its
+setup's own check, that the toolchain wise-ci's root `mise.toml` pins (`go`, `node`, bash and the C++ compiler among
+them) is on `PATH` at that version, and fails in one sentence naming the tool, the version expected and the one found.
+Run `mise install` at the root first; a host without the pin fails every case that needs it, never passes it.
 
 ## Running tests locally
 
-`just --list` shows every recipe. `just test-plain` runs every test in the
-tree, no coverage, nothing excluded. `just test` runs the same suite in parallel, the system tier left
-out, with the 100% floor from `pyproject.toml` (its `[tool.pytest]` and `coverage` tables); the
-command lines are in the `justfile`. Both are the same locally and in CI.
+`just --list` shows every recipe. `just test-plain` runs every test in the tree, no coverage, but
+the CodeQL CLI classes of `wise_ci/cpp/codeql_test.py`; its command line is in the `justfile`. The measured run is `uv run --locked wise-ci python_coverage`.
+Both are the same locally and in CI.
 
 The tests of `arch` and `pr_title` run the real LikeC4 and commitlint, which the session's `npm_cache`
 fixture installs once per session into a session-owned cache: they need the npm registry at a
 session's first install, and `git` on `PATH`.
+
+On a host whose pinned conda binaries load only through a loader variable, such as NixOS under nix-ld, the `shell_tests` rows
+fail locally because the check's environment passes no loader variable. The same host cannot run the CodeQL
+contract test (`wise_ci/cpp/codeql_test.py`'s CLI classes) either: the CodeQL CLI needs `/bin/bash` and `/bin/sh`, which
+a NixOS host lacks, so that test runs in CI.

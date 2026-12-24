@@ -1,0 +1,11 @@
+=================================================================
+==2088649==ERROR: AddressSanitizer: requested allocation size 0x4000000000000000 (0x4000000000001000 after adjustments for alignment, red zones etc.) exceeds maximum supported size of 0x10000000000 (thread T0)
+    #0 0x7b79ec51c36b in operator new[](unsigned long) ../../../../libsanitizer/asan/asan_new_delete.cpp:89
+    #1 0x5b2159a1f172 in main /repo/cppsrc/test/huge_test.cpp:2
+    #2 0x7b79eb42b390 in __libc_start_call_main (/nix/store/fnbham638axrrfpkmkhrmkhs50d76cyh-glibc-2.44-79/lib/libc.so.6+0x2b390) (BuildId: df5f109b431d3ff559740b81fa4ce649ae725318)
+    #3 0x7b79eb42b4a7 in __libc_start_main@@GLIBC_2.34 (/nix/store/fnbham638axrrfpkmkhrmkhs50d76cyh-glibc-2.44-79/lib/libc.so.6+0x2b4a7) (BuildId: df5f109b431d3ff559740b81fa4ce649ae725318)
+    #4 0x5b2159a1f094 in _start (/repo/huge+0x1094)
+
+==2088649==HINT: if you don't care about these errors you may set allocator_may_return_null=1
+SUMMARY: AddressSanitizer: allocation-size-too-big /repo/cppsrc/test/huge_test.cpp:2 in main
+==2088649==ABORTING

@@ -2,10 +2,14 @@
 
 **Status:** accepted
 **Decided:** 2026-12-23 (wise-ci issue 158 planning, on the design study for WisewareOrg/.github issue 23)
-**Rev:** 1
+**Rev:** 2
 
 ## Revisions
 
+- **rev 2** — 2026-12-23 — the premise that no change to the workflow file was expected is corrected: the
+  file changed in wise-ci pull request 171 and changes again in issue 169's pull request, and each repository copies
+  it as it stands at that merge, in one acceptance round; the decision is unchanged and nothing is built for the copy
+  (wise-ci issue 169 add the language checks to the wise-ci entry).
 - **rev 1** — 2026-12-23 — first written (wise-ci issue 158 make wise-ci one entry that a repository pins once and
   runs once).
 
@@ -13,8 +17,8 @@
 
 How does a repository run every wise-ci check that applies to it, in CI and locally? The need: a repository pins
 wise-ci once, states no check, and receives a check added in wise-ci through its normal version update. This decision
-replaces how a check is consumed in ADR 0001 rev 2 and ADR 0002 rev 2; what those two choose for their own checks
-stands.
+replaces how a check is consumed, which ADR 0001 rev 2 and ADR 0002 rev 3 record as superseded in their
+*Revisions*; what those two choose for their own checks stands.
 
 Constraints: the checks run on GitHub Actions and on a developer's machine; Renovate already moves a repository's
 wise-ci pin.
@@ -64,6 +68,10 @@ GitHub's and uv's documentation and wise-ci's source as read, and one measuremen
 - **E**: `uvx --from git+...` reads no lock. Measured 2026-12-23 on uv 0.13.13 against wise-ci c3e4dcf's `check-python`:
   under `--resolution lowest` it tried to build `py` 0.9.1, where wise-ci's lock at that commit pins `py` 1.11.0. Each
   run resolves the closure afresh, so a local run and CI need not run the same tools. Criterion 2 fails.
+- **The workflow file after D was first chosen**, read 2026-12-23: wise-ci's file changed in pull request 171
+  (8dfe5b9), which added its tool setup, and issue 169's pull request changes it again. wise-renovate,
+  WiseBenchManager and WiseDynamics hold 8dfe5b9's text on their default branches; the other enrolling repositories
+  hold no copy. The file had changed while repositories were still enrolling, not after they had.
 
 ## Decision
 
@@ -80,8 +88,9 @@ Costs it accepts:
 - **The one artifact outside the pin is the workflow file.** A repository copies it by hand once, when it enrols, and
   nothing holds the copy to wise-ci's afterwards. Criterion 4 is weighed against this by name: the copy is derivable
   from wise-ci's file and is kept by hand. It is accepted because enrolment is a one-time edit of about half a dozen
-  repositories and no change to the file is expected; a change, if one came, would be a hand edit in each enrolled
-  repository. The grant in that copy is the repository's own text, held by its own review.
+  repositories: each copies the file as it stands at issue 169's merge, in one acceptance round, the three holding an
+  earlier copy among them. A later change would be a hand edit in each enrolled repository. The grant in that copy is
+  the repository's own text, held by its own review.
 
 Renovate's part is the pin bump it already makes; nothing is added to it. The entry, not the workflow, selects what
 runs.

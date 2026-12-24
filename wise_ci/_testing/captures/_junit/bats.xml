@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites time="0.001">
+<testsuite name="s.bats" tests="2" failures="0" errors="0" skipped="1" time="0.001" timestamp="2026-12-23T18:04:12" hostname="host">
+    <testcase classname="s.bats" name="skipme" time="0">
+        <skipped>no reason</skipped>
+    </testcase>
+    <testcase classname="s.bats" name="ok" time="0.001" />
+</testsuite>
+</testsuites>

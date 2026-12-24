@@ -1,0 +1,8 @@
+3 warnings generated.
+warning: 1:1: Error parsing argument 1 for matcher varDecl.
+1:9: Matcher not found: hasTypeee in 'bare-float' [clang-tidy-config]
+b.cpp:2:19: warning: use nullptr [modernize-use-nullptr]
+    2 | int* k() { return 0; }
+      |                   ^
+      |                   nullptr
+Suppressed 1 warnings (1 with check filters).

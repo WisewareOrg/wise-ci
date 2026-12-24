@@ -1,0 +1,21 @@
+def module
+  ident Outer
+  def module
+    ident Inner
+    def component instance
+      ident unit
+      component qual ident Spinner
+      base id literal int 0x100
+    def topology
+      ident First
+      spec interface instance
+        qual ident unit
+  def module
+    ident Sibling
+    def constant
+      ident sibling_constant
+      literal int 1
+  def topology
+    ident Second
+    spec interface instance
+      qual ident Inner.unit

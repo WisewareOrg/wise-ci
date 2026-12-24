@@ -15,7 +15,7 @@ import doorstop
 UID = re.compile(r"\b(?:SYS|SRS|TST)\d{3}\b", re.IGNORECASE)
 
 
-def _cited():
+def _cited() -> list[tuple[object, list[str]]]:
     """Find every item whose `text` names another item.
 
     Returns:
