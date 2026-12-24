@@ -261,7 +261,7 @@ RULE_FILES = {
 WISE_CI_SEEDS = [
     pytest.param(contract.FLOAT_OVERFLOW, OVERFLOW, ("unguarded-square",), True, id="float-an-unguarded-product"),
     pytest.param(contract.FLOAT_OVERFLOW, OVERFLOW, ("unguarded-sum",), True, id="float-an-unguarded-sum"),
-    pytest.param(contract.FLOAT_OVERFLOW, OVERFLOW, ("guarded-square",), False, id="float-a-guarded-product"),
+    pytest.param(contract.FLOAT_OVERFLOW, OVERFLOW, ("square-in-bounds",), False, id="float-a-guarded-product"),
     pytest.param(
         contract.DYNAMIC_MEMORY,
         PROBE,
@@ -297,7 +297,7 @@ WISE_CI_SEEDS = [
     pytest.param(
         contract.UNQUALIFIED_STATIC,
         PROBE,
-        ("qualified-call", "qualified-access", "static-definition"),
+        ("call-through-class", "qualified-access", "static-definition"),
         False,
         id="unqualified-static-qualified-and-definition",
     ),
