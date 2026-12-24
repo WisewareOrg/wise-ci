@@ -54,3 +54,28 @@ def line_count(text: str) -> int:
         The number of lines, zero for an empty text.
     """
     return text.count("\n") + (1 if text and not text.endswith("\n") else 0)
+
+
+def long_line(path: str, line: int) -> str:
+    """Write the line a check prints for a line LANG-7 forbids.
+
+    Args:
+        path: The file's path.
+        line: The 1-based number of the line.
+
+    Returns:
+        `<path>:<line>: longer than 120 characters (LANG-7)`.
+    """
+    return f"{path}:{line}: longer than {LINE_LENGTH} characters (LANG-7)"
+
+
+def not_utf8(path: str) -> str:
+    """Write the line a check prints for a file that is not UTF-8.
+
+    Args:
+        path: The file's path.
+
+    Returns:
+        `<path>: not UTF-8 (LANG-10)`.
+    """
+    return f"{path}: not UTF-8 (LANG-10)"

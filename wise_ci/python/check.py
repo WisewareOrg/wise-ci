@@ -73,7 +73,7 @@ def _records_problems(texts: Mapping[str, str]) -> tuple[str, ...]:
     for path, text in texts.items():
         for place, form in enumerate(_records.Form):
             found.extend(
-                (path, line, place, f"{path}:{line}: {form.value} has no reason")
+                (path, line, place, _records.no_reason(path, line, form.value))
                 for line in _records.unexplained(text, form)
             )
     return tuple(line for *_, line in sorted(found))
@@ -89,9 +89,7 @@ def _long_line_problems(texts: Mapping[str, str]) -> tuple[str, ...]:
         One line per long line, ordered by path then line.
     """
     return tuple(
-        f"{path}:{number}: longer than {_text.LINE_LENGTH} characters (LANG-7)"
-        for path, text in sorted(texts.items())
-        for number in _text.long_lines(text)
+        _text.long_line(path, number) for path, text in sorted(texts.items()) for number in _text.long_lines(text)
     )
 
 
@@ -111,7 +109,7 @@ def main() -> Verdict:
     decoded = {name: _text.decode(Path(name)) for name in tracked}
     texts = {name: text for name, text in decoded.items() if text is not None}
     undecodable = [name for name, text in decoded.items() if text is None]
-    verdicts = [_rule("utf-8", lambda _root: tuple(f"{name}: not UTF-8 (LANG-10)" for name in undecodable))]
+    verdicts = [_rule("utf-8", lambda _root: tuple(_text.not_utf8(name) for name in undecodable))]
     tracked = list(texts)
     documented = [name for name in tracked if name.endswith(SUFFIXES)]
     verdicts += [_rule("floor", floor.problems), _rule("toolchain", toolchain.problems)]
