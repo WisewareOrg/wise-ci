@@ -142,6 +142,18 @@ class TestMain:
 
         assert found == (), f"problems was {found}"
 
+    def test_a_bats_file_with_a_setup_function_and_a_test_needs_no_main_call(self, tree: Tree) -> None:
+        """The `main "$@"` rule does not apply to a file holding a `@test`.
+
+        Args:
+            tree: The pinned shfmt's reading of a text.
+        """
+        text = f'{HEADER}\nsetup() {{\n  :\n}}\n\n@test "a" {{\n  :\n}}\n'
+
+        found = problems_of(tree, text, "bats")
+
+        assert found == (), f"problems was {found}"
+
     def test_main_defined_before_another_function_is_reported_at_its_line(self, tree: Tree) -> None:
         """`main` must be the last function defined.
 
@@ -252,6 +264,46 @@ class TestBetweenFunctions:
         found = problems_of(tree, text)
 
         expected = ((line_of(text, statement), "a command or loop before the first function (Google shell §8.6)"),)
+        assert found == expected, f"problems was {found}"
+
+    @pytest.mark.parametrize(
+        "statement",
+        [
+            pytest.param("greeting=hi", id="an-assignment"),
+            pytest.param("set -euo pipefail", id="set"),
+            pytest.param("source lib.sh", id="source"),
+            pytest.param(". lib.sh", id="dot"),
+            pytest.param("shopt -s nullglob", id="shopt"),
+            pytest.param("readonly X=1", id="readonly"),
+            pytest.param("export X=1", id="export"),
+            pytest.param("unset X", id="unset"),
+            pytest.param("load helper", id="load"),
+        ],
+    )
+    def test_an_include_or_a_declaration_before_the_first_function_is_no_problem(
+        self, tree: Tree, statement: str
+    ) -> None:
+        """An assignment, `set`, `source`, `.`, `shopt`, `readonly`, `export`, `unset` and `load` may precede the first.
+
+        Args:
+            tree: The pinned shfmt's reading of a text.
+            statement: The one statement before the first function.
+        """
+        found = problems_of(tree, script(f"{statement}\n\n"))
+
+        assert found == (), f"problems was {found} for {statement!r}"
+
+    def test_a_statement_between_two_bats_tests_is_reported_at_its_line(self, tree: Tree) -> None:
+        """A bats file holding `@test`, an `echo` and another `@test` fails at the `echo`.
+
+        Args:
+            tree: The pinned shfmt's reading of a text.
+        """
+        text = f'{HEADER}\n@test "a" {{\n  :\n}}\n\necho x\n\n@test "b" {{\n  :\n}}\n'
+
+        found = problems_of(tree, text, "bats")
+
+        expected = ((line_of(text, "echo x"), "a statement between functions (Google shell §8.6)"),)
         assert found == expected, f"problems was {found}"
 
     @pytest.mark.parametrize(
