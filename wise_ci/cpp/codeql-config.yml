@@ -1,0 +1,32 @@
+packs:
+  - codeql/cpp-queries:jsf/3.02 Code Size and Complexity/AV Rule 3.ql
+  - codeql/cpp-queries:jsf/4.21 Operators/AV Rule 162.ql
+  - codeql/cpp-queries:jsf/4.23 Type Conversions/AV Rule 180.ql
+  - codeql/cpp-queries:jsf/4.25 Expressions/AV Rule 202.ql
+  - codeql/cert-c-coding-standards@2.63.0:rules/INT33-C/DivOrRemByZero.ql
+  - codeql/cert-c-coding-standards@2.63.0:rules/FLP32-C/UncheckedRangeDomainPoleErrors.ql
+  - codeql/cert-c-coding-standards@2.63.0:rules/INT32-C/SignedIntegerOverflow.ql
+  - codeql/cert-c-coding-standards@2.63.0:rules/INT30-C/UnsignedIntegerOperationsWrapAround.ql
+  - codeql/cpp-queries:JPL_C
+queries:
+  - uses: nasa/fprime/.github/codeql/fprime-queries@f22ce8f2f2943e641d454e9daa7f129e6c878d32
+query-filters:
+  - exclude:
+      id: /cpp\/fprime\/.*/
+  - include:
+      id: /cpp\/fprime\/(jpl-c\/.*|checking-parameter-values)/
+  - exclude:
+      id:
+        - cpp/jpl-c/basic-int-types
+        - cpp/jpl-c/checking-parameter-values
+        - cpp/jpl-c/checking-return-values
+        - cpp/jpl-c/loop-bounds
+        - cpp/jpl-c/multiple-stmts-per-line
+        - cpp/jpl-c/multiple-var-decls-per-line
+        - cpp/jpl-c/no-boolean-side-effects
+        - cpp/jpl-c/non-const-function-pointer
+        - cpp/jpl-c/preprocessor-use-ifdef
+        - cpp/jpl-c/use-of-assertions-constant
+        - cpp/jpl-c/use-of-assertions-density
+        - cpp/jpl-c/use-of-assertions-non-boolean
+        - cpp/jpl-c/use-of-assertions-side-effect

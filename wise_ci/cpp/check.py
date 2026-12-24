@@ -8,30 +8,36 @@ failed if any part failed.
 """
 
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
 from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from wise_ci import _config, _coverage, _mise, _text, _toolchain
 from wise_ci._runner import Verdict
-from wise_ci.cpp import deps, docs, floor, nolint, pragmas, tidy, warnings
+from wise_ci._sarif import Review, SarifError, Scope
+from wise_ci.cpp import codeql, deps, docs, floor, fpp, nolint, pragmas, tidy, undefined, warnings
 from wise_ci.cpp.file_set import TEST_NAMES, file_set, headers, sources
 from wise_ci.cpp.warnings import DatabaseError, Diagnostic, Entry
 
 NAME = __name__.split(".")[1]
+CODEQL = {"language": "c-cpp", "build-mode": "none"}
 COMPILERS = frozenset({"conda:gxx", "conda:gcc", "conda:clangxx", "conda:clang", "gcc", "clang"})
 SETUP_ACTIONS = (("aminya/setup-cpp", {"compiler", "gcc", "llvm", "clang"}), ("egor-tensin/setup-gcc", {"version"}))
 FORMAT_FLOOR = floor.SHIPPED
 TIDY_SETTINGS = Path(__file__).with_name("clang-tidy.yml")
-NO_COMPILE_COMMANDS = "not judged: wise-ci.toml has no [cpp] compile-commands"
+NOT_JUDGED = "not judged: "
+NO_COMPILE_COMMANDS = f"{NOT_JUDGED}wise-ci.toml has no [cpp] compile-commands"
 NOT_GCC = "(the standard's warning set is GCC's)"
 FLIGHT_ONLY = frozenset({"-Wold-style-cast", "-Wsuggest-override", "-Wnon-virtual-dtor"})
 FLIGHT_STD = frozenset({"-std=c++14", "-std=gnu++14"})
+CPPCHECK_TEMPLATE = r"{file}\t{line}\t{severity}\t{id}\t{cwe}\t{message}"
 OVERLAY = {"version": 0, "case-sensitive": "true", "use-external-names": False}
 _NOLINT_TEXT = re.compile(r"NOLINT(?:NEXTLINE)?(?:\([^)]*\))?")
 
@@ -595,6 +601,45 @@ def _alone(
         judge.add(outcome.lines, outcome.verdict)
 
 
+class _Located(NamedTuple):
+    """What the databases say about flight code, before anything is compiled.
+
+    Attributes:
+        placed: The tracked entries of every database, in database order.
+        ready: The entries whose compiler may be run.
+        listed: Each entry's source and the dependency list of its preprocess.
+        header_deps: Each tracked header and the dependency list of its own one-line unit.
+        files: The repository-relative paths that are flight code.
+    """
+
+    placed: list[Placed]
+    ready: list[Entry]
+    listed: dict[Path, tuple[Path, ...]]
+    header_deps: dict[Path, tuple[Path, ...]]
+    files: frozenset[str]
+
+
+def _locate_flight(judge: _Warnings, databases: Sequence[str]) -> _Located:
+    """Read the databases, preprocess their entries and the tracked headers, and take the flight files from them.
+
+    Args:
+        judge: The recorder of what could not be read.
+        databases: The `[cpp] compile-commands` paths.
+
+    Returns:
+        What the databases say about flight code; the judge holds a line for each input it could not judge.
+    """
+    placed = _databases(judge, databases)
+    entries = [item.entry for item in placed]
+    ready = [entry for entry in entries if judge.compiler(entry)]
+    directories = {entry.file: entry.directory for entry in reversed(entries)}
+    listed = {file: _absolute(paths, directories[file]) for file, paths in deps.lists(entries).items()}
+    header_deps = _preprocessed(judge, entries)
+    flight = deps.flight(judge.tree.root, entries, listed, header_deps, judge.tree.test)
+    judge.flight = flight
+    return _Located(placed, ready, listed, header_deps, flight)
+
+
 def _warnings_part(tree: Tree) -> tuple[Part, Flight]:
     """Recompile every tracked entry of every database under the standard's warning set.
 
@@ -608,15 +653,10 @@ def _warnings_part(tree: Tree) -> tuple[Part, Flight]:
     if config is None or config.cpp_compile_commands is None:
         return Part((NO_COMPILE_COMMANDS,), Verdict.NOT_JUDGED), Flight(frozenset(), (), {}, {}, {})
     judge = _Warnings(tree)
-    placed = _databases(judge, config.cpp_compile_commands)
-    entries = [item.entry for item in placed]
-    ready = [entry for entry in entries if judge.compiler(entry)]
-    directories = {entry.file: entry.directory for entry in reversed(entries)}
-    listed = {file: _absolute(paths, directories[file]) for file, paths in deps.lists(entries).items()}
-    header_deps = _preprocessed(judge, entries)
-    flight = deps.flight(tree.root, entries, listed, header_deps, tree.test)
-    judge.flight = flight
-    for entry in ready:
+    located = _locate_flight(judge, config.cpp_compile_commands)
+    placed, entries = located.placed, [item.entry for item in located.placed]
+    listed, header_deps, flight = located.listed, located.header_deps, located.files
+    for entry in located.ready:
         name = judge.name(entry)
         outcome = judge.compile(entry, name, flight=name in flight)
         judge.add(outcome.lines, outcome.verdict)
@@ -631,6 +671,39 @@ def _warnings_part(tree: Tree) -> tuple[Part, Flight]:
         if tree.real.get(header.resolve()) in flight and header.resolve() not in flight_listed
     }
     return judge.part(), Flight(flight, tuple(placed), listed, header_deps, hosts)
+
+
+def sarif_review(root: Path, sarif: Mapping[str, Any]) -> Review:
+    """Review the C and C++ analysis's SARIF: the tracked files it did not extract and the flight scope.
+
+    Args:
+        root: The repository's root.
+        sarif: The analysis's SARIF document.
+
+    Returns:
+        The flight scope, none when the document holds no result of an F´ rule and no compile database is named, and
+        one entry for each tracked C or C++ file the analysis did not extract.
+
+    Raises:
+        SarifError: When the document lists no extracted files, or holds an F´ result and flight code cannot be told.
+    """
+    read = codeql.extracted(sarif)
+    if read is None:
+        raise SarifError(None, "no extracted-files diagnostics")
+    missing = codeql.not_analysed(file_set(root), read)
+    fprime = codeql.has_fprime_result(sarif)
+    config = _config.read(root)
+    if config is None or config.cpp_compile_commands is None:
+        if fprime:
+            raise SarifError(None, "results of F´ rules need [cpp] compile-commands to tell flight code")
+        return Review(None, missing)
+    judge = _Warnings(_read(root, config))
+    located = _locate_flight(judge, config.cpp_compile_commands)
+    unread = [line for line in judge.part().lines if line.startswith(NOT_JUDGED)]
+    if fprime and unread:
+        cause = unread[0].removeprefix(NOT_JUDGED)
+        raise SarifError(None, f"results of F´ rules cannot be scoped to flight code: {cause}")
+    return Review(Scope(codeql.FPRIME, located.files), missing)
 
 
 def _search_list(compiler: str, directory: Path) -> tuple[Path, ...]:
@@ -894,6 +967,125 @@ def _tidy_part(tree: Tree, flight: Flight) -> Part:
     return Part(tuple(runs.lines), Verdict.FAILED if Verdict.FAILED in runs.verdicts else Verdict.PASSED)
 
 
+def _fpp_tool(name: str) -> str:
+    """Find an FPP tool on the `PATH`, else beside the running interpreter.
+
+    Args:
+        name: The tool's name.
+
+    Returns:
+        The tool's path.
+    """
+    return shutil.which(name) or str(Path(sys.executable).with_name(name))
+
+
+def _fpp_run(tool: str, files: Sequence[str], root: Path, *options: str) -> tuple[str, list[str]]:
+    """Run an FPP tool over files and read its answer.
+
+    Args:
+        tool: The tool's name.
+        files: The files, repository-relative.
+        root: The repository's root.
+        *options: The options before the files.
+
+    Returns:
+        The standard output, and the not-judged lines of a tool that cannot start or exits non-zero.
+    """
+    path = _fpp_tool(tool)
+    try:
+        done = subprocess.run(
+            [path, *options, *files], cwd=root, capture_output=True, encoding="utf-8", errors="replace", check=False
+        )
+    except OSError as error:
+        return "", [f"{NOT_JUDGED}{path}: {error.strerror}"]
+    if done.returncode != 0:
+        errors = done.stderr.strip().splitlines()
+        return "", [f"{NOT_JUDGED}{tool} exited {done.returncode}", *errors[-1:]]
+    return done.stdout, []
+
+
+def _fpp_part(tree: Tree) -> Part:
+    """Judge the tracked `.fpp` files that are not test code against the F´ style guide's Pascal case and layout.
+
+    Args:
+        tree: The tracked files.
+
+    Returns:
+        The part.
+    """
+    root = tree.root
+    listing = subprocess.run(
+        ["git", "ls-files", "-z", "--", "*.fpp"], cwd=root, check=True, stdout=subprocess.PIPE
+    ).stdout
+    tracked = sorted(os.fsdecode(name) for name in listing.split(b"\0") if name)
+    product = _coverage.locations(root, tree.config.product_code if tree.config else ()).files
+    tests = _coverage.test_code(tracked, (), product)
+    files = [path for path in tracked if path not in tests]
+    if not files:
+        return Part((), Verdict.PASSED)
+    text, problems = _fpp_run("fpp-locate-defs", files, root)
+    if problems:
+        return Part(tuple(problems), Verdict.NOT_JUDGED)
+    try:
+        found = fpp.definitions(text)
+    except fpp.FppOutput as error:
+        return Part((f"{NOT_JUDGED}{error}",), Verdict.NOT_JUDGED)
+    holders = sorted({str(item.path) for item in found if item.kind == "instance"})
+    topologies: set[tuple[str, tuple[str, ...]]] = set()
+    for holder in holders:
+        ast, problems = _fpp_run("fpp-syntax", [holder], root, "-a")
+        if problems:
+            return Part(tuple(problems), Verdict.NOT_JUDGED)
+        topologies |= {(holder, name) for name in fpp.topologies(ast)}
+    judged = [item._replace(kind="topology") if (str(item.path), item.name) in topologies else item for item in found]
+    lines = fpp.failures(judged)
+    return Part(lines, Verdict.FAILED if lines else Verdict.PASSED)
+
+
+def _undefined_part(tree: Tree, cppcheck: Path) -> Part:
+    """Judge the tracked files against the undefined behaviour cppcheck finds, whether or not a test runs the path.
+
+    Args:
+        tree: The tracked files.
+        cppcheck: The pinned cppcheck.
+
+    Returns:
+        The part.
+    """
+    config = tree.config
+    if config is None or config.cpp_compile_commands is None:
+        return Part((NO_COMPILE_COMMANDS,), Verdict.NOT_JUDGED)
+    lines: list[str] = []
+    for database in config.cpp_compile_commands:
+        done = subprocess.run(
+            [
+                str(cppcheck),
+                f"--project={tree.root / database}",
+                "--enable=warning",
+                "--quiet",
+                f"--template={CPPCHECK_TEMPLATE}",
+            ],
+            cwd=tree.root,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
+        text = f"{done.stdout}\n{done.stderr}"
+        if done.returncode != 0 and not text.strip():
+            return Part((f"{NOT_JUDGED}cppcheck exited {done.returncode}: {database}",), Verdict.NOT_JUDGED)
+        for record in text.splitlines():
+            fields = record.split("\t", 5)
+            if len(fields) != 6 or fields[2] not in ("error", "warning") or not fields[4].isdigit():
+                continue
+            path = tree.real.get((tree.root / fields[0]).resolve())
+            if path is not None and int(fields[4]) in undefined.CWES:
+                line = f"{path}:{fields[1]}: {fields[3]} (CWE-{fields[4]}): {fields[5]}"
+                if line not in lines:
+                    lines.append(line)
+    return Part(tuple(lines), Verdict.FAILED if lines else Verdict.PASSED)
+
+
 def _print(name: str, part: Part) -> Verdict:
     """Print a part under its header.
 
@@ -923,6 +1115,7 @@ def main() -> Verdict:
         return Verdict.NOTHING_TO_JUDGE
     clang_format = _mise.executable(NAME, tool="conda:clang-format", binary="clang-format")
     doxygen = _mise.executable(NAME, tool="conda:doxygen", binary="doxygen")
+    cppcheck = _mise.executable(NAME, tool="conda:cppcheck", binary="cppcheck")
     tree = _read(root, config)
     verdicts = [
         _print("toolchain", _toolchain_part(tree)),
@@ -937,6 +1130,8 @@ def main() -> Verdict:
         _print("utf-8", _utf8_part(tree)),
         _print("pragmas", _pragmas_part(tree)),
         _print("tidy", _tidy_part(tree, flight)),
+        _print("fpp", _fpp_part(tree)),
+        _print("undefined", _undefined_part(tree, cppcheck)),
     ]
     if Verdict.NOT_JUDGED in verdicts:
         return Verdict.NOT_JUDGED
