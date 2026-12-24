@@ -77,6 +77,24 @@ class ConfigWiring(Wiring):
         assert _testing.sections(run.output, self.CHECK) == {}, f"a part ran; output:\n{run.output}"
 
 
+class MiseWiring(Wiring):
+    """With `mise` off the `PATH`, the check is not judged, its first line on standard error naming the cause."""
+
+    def test_no_mise_on_the_path_is_not_judged_naming_the_check_and_the_cause(self, tmp_path: Path) -> None:
+        """Run over a `PATH` holding `git` and no `mise`: not judged, the first error line whole.
+
+        Args:
+            tmp_path: The case's temporary directory.
+        """
+        path = _testing.isolated_path(tmp_path / "git-only", ["git"])
+
+        run = self.repo.launch(self.CHECK, PATH=path)
+
+        lines = run.stderr.splitlines()
+        assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
+        assert lines[:1] == [f"{self.CHECK}: mise is not on PATH"], f"standard error was {run.stderr!r}"
+
+
 class JunitWiring(Wiring):
     """A report that does not parse makes the part reading it not judged.
 

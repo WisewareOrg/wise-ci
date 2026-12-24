@@ -9,8 +9,9 @@ from pathlib import Path
 import pytest
 
 import wise_ci
-from wise_ci import _cache, _mise, _testing
+from wise_ci import _cache, _mise, _runner, _testing
 from wise_ci._testing.package_copy import package_copy, run_in_copy
+from wise_ci._testing.proxy import closed_port
 
 TRANSPORT = [
     "HTTPS_PROXY",
@@ -114,6 +115,26 @@ def zero_checksums(lock: str, key: str) -> str:
     return "".join(zeroed)
 
 
+def drop_platforms(lock: str, key: str) -> str:
+    """Remove every platform table of one tool from a `mise.lock` text, so the lock lacks the host platform.
+
+    Args:
+        lock: The lock's text.
+        key: The tool's `[tools]` key.
+
+    Returns:
+        The text with that tool's `platforms.*` tables gone and every other line as it was.
+    """
+    kept = []
+    dropping = False
+    for line in lock.splitlines(keepends=True):
+        if line.startswith("["):
+            dropping = f'"{key}"."platforms.' in line
+        if not dropping:
+            kept.append(line)
+    return "".join(kept)
+
+
 class TestExecutable:
     """`executable` against real mise, from the shipped `_tools/mise.toml` and `mise.lock`."""
 
@@ -209,3 +230,102 @@ class TestExecutable:
         assert Path(done.stdout.splitlines()[0]) == parent / "wise_ci" / "_mise.py", (
             f"the child ran {done.stdout.splitlines()[0]}, not the copy"
         )
+
+
+class TestNotJudged:
+    """Each cause `executable` cannot return a binary for ends the process not judged, in one line under the check's name."""
+
+    @pytest.fixture(autouse=True)
+    def setup(self, tmp_path: Path) -> None:
+        """Give the case a package copy to tamper with and an empty cache of its own.
+
+        Args:
+            tmp_path: The case's temporary directory.
+        """
+        self.parent = tmp_path / "scratch"
+        self.copy = package_copy(self.parent)
+        self.cold = tmp_path / "cold-cache"
+        self.lint = tool_key("golangci-lint")
+        self.vuln = tool_key("govulncheck")
+
+    def run(self, tool: str, binary: str, **env: str) -> tuple[str, list[str]]:
+        """Run `executable("probe", ...)` in a child over the copy, under a cold cache unless the case sets another.
+
+        Args:
+            tool: The `[tools]` key asked for.
+            binary: The binary asked for.
+            **env: Variables set over the test environment.
+
+        Returns:
+            The child's verdict words, and the lines of its standard error.
+        """
+        done = run_in_copy(self.parent, PROGRAM, tool, binary, **{"XDG_CACHE_HOME": str(self.cold), **env})
+        return _runner.words(done.returncode), done.stderr.splitlines()
+
+    def assert_not_judged_by(self, words: str, lines: list[str], line: str) -> None:
+        """Assert the verdict is not judged, the line is whole on standard error, and mise's own text came with it.
+
+        Args:
+            words: The verdict words.
+            lines: The lines of standard error.
+            line: The expected line.
+        """
+        assert words == "not judged", f"the child ended {words!r}; standard error:\n" + "\n".join(lines)
+        assert line in lines, f"standard error was {lines!r}, expected the line {line!r}"
+        assert [other for other in lines if other != line], f"standard error held only {line!r}, not mise's own text"
+
+    def test_a_tools_own_zeroed_checksum_is_not_judged_and_mise_names_the_mismatch(self) -> None:
+        """A download that fails the lock ends not judged on the install line, and mise's text names the mismatch."""
+        lock = self.copy / "_tools" / "mise.lock"
+        original = lock.read_text()
+        lock.write_text(zero_checksums(original, self.lint))
+        assert lock.read_text() != original, f"{self.lint} has no checksum in the shipped lock to zero"
+
+        words, lines = self.run(self.lint, "golangci-lint")
+
+        self.assert_not_judged_by(words, lines, f"probe: mise install --locked {self.lint} exited 1")
+        assert any("Checksum mismatch" in line for line in lines), f"mise's text did not name it:\n{lines!r}"
+
+    def test_a_key_the_file_lacks_is_not_judged_naming_the_check(self) -> None:
+        """A tool key the shipped file does not hold ends not judged on the install line, beginning `probe: `."""
+        tool = "aqua:nobody/nothing"
+
+        words, lines = self.run(tool, "x")
+
+        self.assert_not_judged_by(words, lines, f"probe: mise install --locked {tool} exited 1")
+
+    def test_a_binary_the_tool_does_not_hold_is_not_judged_naming_both(self) -> None:
+        """Asking golangci-lint's key for govulncheck ends not judged on the no-binary line."""
+        words, lines = self.run(self.lint, "govulncheck")
+
+        assert words == "not judged", f"the child ended {words!r}; standard error:\n" + "\n".join(lines)
+        assert f"probe: {self.lint} has no govulncheck in its directories" in lines, f"standard error was {lines!r}"
+
+    def test_no_mise_on_the_path_is_not_judged_naming_it_first(self, tmp_path: Path) -> None:
+        """With a `PATH` holding no `mise`, the first line on standard error is the not-on-`PATH` line."""
+        empty = tmp_path / "empty-path"
+        empty.mkdir()
+
+        words, lines = self.run(self.lint, "golangci-lint", PATH=str(empty))
+
+        assert words == "not judged", f"the child ended {words!r}; standard error:\n" + "\n".join(lines)
+        assert lines[:1] == ["probe: mise is not on PATH"], f"standard error was {lines!r}"
+
+    def test_a_cold_cache_with_no_network_is_not_judged_on_the_install_line(self) -> None:
+        """First use with the proxy a closed port ends not judged on the install line, with mise's text."""
+        url = f"http://127.0.0.1:{closed_port()}"
+
+        words, lines = self.run(self.lint, "golangci-lint", HTTPS_PROXY=url, https_proxy=url)
+
+        self.assert_not_judged_by(words, lines, f"probe: mise install --locked {self.lint} exited 1")
+
+    def test_a_lock_lacking_the_host_platform_is_not_judged_on_the_install_line(self) -> None:
+        """A lock with no platform table for the tool ends not judged on the install line, with mise's text."""
+        lock = self.copy / "_tools" / "mise.lock"
+        original = lock.read_text()
+        lock.write_text(drop_platforms(original, self.lint))
+        assert lock.read_text() != original, f"{self.lint} has no platform table in the shipped lock to drop"
+
+        words, lines = self.run(self.lint, "golangci-lint")
+
+        self.assert_not_judged_by(words, lines, f"probe: mise install --locked {self.lint} exited 1")
