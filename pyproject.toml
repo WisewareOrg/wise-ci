@@ -61,10 +61,4 @@ fail_under = 100
 include_namespace_packages = true
 
 [tool.ruff]
-line-length = 120
-
-[tool.ruff.lint]
-select = ["E", "F", "W", "I", "UP", "B", "SIM", "D", "D417"]
-
-[tool.ruff.lint.pydocstyle]
-convention = "google"
+extend = "wise_ci/python/ruff.toml"
