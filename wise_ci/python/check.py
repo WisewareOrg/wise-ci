@@ -14,14 +14,16 @@ _AUDIT = (
     "set -o pipefail; uv export --locked --no-emit-project --no-hashes -q"
     " | pip-audit -r /dev/stdin -s pypi --no-deps --disable-pip"
 )
+LOCK = (":(glob)**/uv.lock",)
 STEPS = (
     Step("ruff check", ("ruff", "check", "--config", "{pkg}/ruff.toml", "{files}")),
     Step("ruff format", ("ruff", "format", "--check", "--config", "{pkg}/ruff.toml", "{files}")),
     Step("interrogate", ("interrogate", "--config", "{pkg}/docstrings.toml", "-vv", "--omit-covered-files", "{files}")),
     Step("pydoclint", ("pydoclint", "--config={pkg}/docstrings.toml", "{files}")),
     Step("ty", ("ty", "check", "--config-file", "{pkg}/ty.toml", "--python", ".venv")),
-    Step("uv lock", ("uv", "lock", "--check"), (":(glob)**/uv.lock",), each=True),
-    Step("pip-audit", ("bash", "-c", _AUDIT), (":(glob)**/uv.lock",), each=True),
+    Step("pytest", ("uv", "run", "--locked", "pytest", "--cov", "--cov-branch", "--cov-fail-under=100"), LOCK, True),
+    Step("uv lock", ("uv", "lock", "--check"), LOCK, each=True),
+    Step("pip-audit", ("bash", "-c", _AUDIT), LOCK, each=True),
 )
 
 main = partial(_steps.run, NAME, GLOBS, STEPS)

@@ -27,8 +27,17 @@ _STRICT = (
 )
 PROJECT = (":(glob)**/tsconfig.json",)
 LOCK = (":(glob)**/package-lock.json",)
+VITEST = (":(glob)**/vitest.config.*",)
+_NPM = ("node", "{wheel}/lib/node_modules/npm/bin/npm-cli.js")
+_COVERAGE = (
+    "--coverage.enabled",
+    "--coverage.provider=istanbul",
+    "--coverage.thresholds.lines=100",
+    "--coverage.thresholds.branches=100",
+)
 STEPS = (
     Step("stage the shared configuration", _STAGE),
+    Step("npm ci", (*_NPM, "ci", "--ignore-scripts"), LOCK, True),
     Step("eslint", ("eslint", "--config", "{npm}/eslint.config.mjs", "--max-warnings", "0", "{files}")),
     Step(
         "prettier",
@@ -48,9 +57,8 @@ STEPS = (
     Step("tsc", ("tsc", "--project", "{file}", "--noEmit", *_STRICT), PROJECT, True),
     Step("svelte-check", ("svelte-check", "--fail-on-warnings"), ("*.svelte",)),
     Step("knip", ("knip", "--config", "{pkg}/knip.json", "--include", "exports,nsExports,types,nsTypes"), LOCK),
-    Step(
-        "npm audit", ("node", "{wheel}/lib/node_modules/npm/bin/npm-cli.js", "audit", "--package-lock-only"), LOCK, True
-    ),
+    Step("vitest", ("./node_modules/.bin/vitest", "run", *_COVERAGE), VITEST, True),
+    Step("npm audit", (*_NPM, "audit", "--package-lock-only"), LOCK, True),
 )
 
 main = partial(_steps.run, NAME, GLOBS, STEPS, npm=True)

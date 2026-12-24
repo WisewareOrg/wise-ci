@@ -3,6 +3,7 @@
 import os
 import subprocess
 import sys
+import tomllib
 from collections.abc import Sequence
 from pathlib import Path
 from typing import NamedTuple
@@ -19,19 +20,22 @@ class Step(NamedTuple):
     """One tool invocation.
 
     In `argv`, `{files}` becomes the matched files, `{file}` the one file of an `each` run, and `{pkg}` the check's
-    shipped directory. In an npm check, `{npm}` is the install directory holding `node_modules`.
+    shipped directory. In an npm check, `{npm}` is the install directory holding `node_modules`, and `{value}` is the
+    `wise-ci.toml` setting `key` names.
 
     Attributes:
         label: The header printed above the tool's output.
         argv: The command.
         globs: Git pathspecs selecting the step's files; the check's own when empty. No file, no run.
         each: Whether to run once per matched file, in that file's directory, with `{file}` its name.
+        key: A setting of the check's `wise-ci.toml` table; the step runs only where the repository states it.
     """
 
     label: str
     argv: tuple[str, ...]
     globs: tuple[str, ...] = ()
     each: bool = False
+    key: str = ""
 
 
 def files(globs: Sequence[str]) -> list[str]:
@@ -117,8 +121,12 @@ def run(
         return Verdict.NOTHING_TO_JUDGE
     env, installed = _environment(tools, name if npm else None)
     subs = {"{pkg}": str(PACKAGE / name), "{npm}": installed, "{wheel}": str(_npm._wheel())}
+    stated = tomllib.loads(Path("wise-ci.toml").read_text()).get(name, {}) if Path("wise-ci.toml").exists() else {}
     failed = False
     for step in steps:
+        if step.key and step.key not in stated:
+            continue
+        subs["{value}"] = str(stated.get(step.key, ""))
         selected = files(step.globs) if step.globs else held
         print(f"{name}: {step.label}", flush=True)
         for file in selected if step.each else [None] * bool(selected):

@@ -15,6 +15,7 @@ MODULE = (":(glob)**/go.mod",)
 STEPS = (
     Step("golangci-lint", (*_LOCAL, "golangci-lint", "run", "--config", "{pkg}/golangci.yml", "./..."), MODULE, True),
     Step("govulncheck", (*_LOCAL, "govulncheck", "-scan", "symbol", "./..."), MODULE, True),
+    Step("go test", (*_LOCAL, "CGO_ENABLED=1", "go", "test", "-race", "./..."), MODULE, True),
     Step("go mod tidy", (*_LOCAL, "go", "mod", "tidy", "-diff"), MODULE, True),
 )
 

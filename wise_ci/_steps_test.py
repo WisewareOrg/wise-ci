@@ -66,3 +66,22 @@ def test_an_each_step_runs_in_each_files_directory_and_skips_when_none_match(
 
     assert _steps.run("x", ("*.txt",), steps) == Verdict.PASSED
     assert f"a one.txt {_steps.PACKAGE}/x\nrepo two.txt {_steps.PACKAGE}/x\n" in capfd.readouterr().out
+
+
+def test_a_keyed_step_runs_only_where_the_repository_states_its_key(
+    repo: FixtureRepo, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """A keyed step is skipped without the key in the check's table, and gets the stated value with it.
+
+    Args:
+        repo: The repository.
+        capfd: The captured output.
+    """
+    steps = (Step("keyed", ("echo", "{value}"), key="where"),)
+
+    assert _steps.run("x", ("*.txt",), steps) == Verdict.PASSED
+    assert "keyed" not in capfd.readouterr().out
+
+    repo.write("wise-ci.toml", '[x]\nwhere = "build"\n')
+    assert _steps.run("x", ("*.txt",), steps) == Verdict.PASSED
+    assert "x: keyed\nbuild\n" in capfd.readouterr().out
