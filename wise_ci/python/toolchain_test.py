@@ -7,7 +7,7 @@ import pytest
 
 from wise_ci import _toolchain
 from wise_ci._testing.repo import FixtureRepo
-from wise_ci._toolchain_test import BACKENDS
+from wise_ci._toolchain_test import BACKENDS, setup_step
 from wise_ci.python import toolchain
 
 NOT_ONE_LINE = ".python-version: not one X.Y.Z line"
@@ -152,3 +152,53 @@ class TestToolchain:
         found = self.problems({"bin/tool": f"{first_line}\n"})
 
         assert found == expected, f"problems were {found}, expected {expected}"
+
+    @pytest.mark.parametrize(
+        ("files", "expected"),
+        [
+            pytest.param(
+                {"runtime.txt": "python-3.12.1\n"},
+                ["runtime.txt: runtime.txt python-3.12.1: a second pin"],
+                id="another-managers-file",
+            ),
+            pytest.param(
+                {"Dockerfile": "FROM python:3.13\n"}, ["Dockerfile: python 3.13: a second pin"], id="a-from-image"
+            ),
+        ],
+    )
+    def test_a_pin_of_another_reader_is_a_second_pin_naming_its_file(
+        self, files: dict[str, str], expected: list[str]
+    ) -> None:
+        """A `runtime.txt` and a `FROM python:3.13` each fail, naming the file, the name and the value.
+
+        Args:
+            files: The files seeded over the valid repository.
+            expected: The problem lines.
+        """
+        found = self.problems(files)
+
+        assert found == expected, f"problems were {found}, expected {expected}"
+
+    @pytest.mark.parametrize(
+        ("action", "key", "value"),
+        [
+            pytest.param("actions/setup-python@v5", "python-version", "3.12", id="setup-python-version"),
+            pytest.param("actions/setup-python@v5", "python-version-file", ".python-version", id="setup-python-file"),
+            pytest.param("astral-sh/setup-uv@v5", "python-version", "3.12", id="setup-uv-version"),
+        ],
+    )
+    def test_a_setup_step_selecting_the_interpreter_is_a_second_pin_naming_its_file_and_key(
+        self, action: str, key: str, value: str
+    ) -> None:
+        """Each action and input key `python` reads fails, naming the workflow file, the key and the value.
+
+        Args:
+            action: The step's `uses`.
+            key: The input key.
+            value: The input's value.
+        """
+        path = ".github/workflows/a.yml"
+
+        found = self.problems({path: setup_step(action, **{key: value})})
+
+        assert found == [f"{path}: {key} {value}: a second pin"], f"problems were {found}"
