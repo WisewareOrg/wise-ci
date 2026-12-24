@@ -30,6 +30,8 @@ NOTHING_LINE = "shell_tests: no shell tests — no tracked .bats file outside [t
 CASES = "shsrc/cases"
 FAILING = f"{CASES}/failing.bats"
 FAILING_TEXT = '# A failing test.\n\n@test "fails" {\n  false\n}\n'
+NESTED = f"{CASES}/nested/deeper.bats"
+OUTSIDE = f"{shell_project.DIRECTORY}/elsewhere/outside.bats"
 SKIPPED = f"{CASES}/skipped.bats"
 SKIPPED_TEXT = '# A skipped test.\n\n@test "is skipped" {\n  skip "not run"\n}\n'
 SYNTAX = f"{CASES}/syntax.bats"
@@ -139,7 +141,7 @@ def tree(tmp_path_factory: pytest.TempPathFactory) -> Run:
     repo = FixtureRepo(tmp_path_factory.mktemp("tests-tree") / "repo")
     fixtures.build_valid(repo)
     shell_project.assert_toolchain()
-    repo.seed({FAILING: FAILING_TEXT, SKIPPED: SKIPPED_TEXT})
+    repo.seed({FAILING: FAILING_TEXT, NESTED: FAILING_TEXT, OUTSIDE: FAILING_TEXT, SKIPPED: SKIPPED_TEXT})
     repo.commit()
     return repo.launch(CHECK)
 
@@ -147,16 +149,34 @@ def tree(tmp_path_factory: pytest.TempPathFactory) -> Run:
 class TestTestsAndSkips:
     """One tree holding one failing and one skipped test, each marker under its own part."""
 
-    def test_a_failing_test_fails_tests_naming_it(self, tree: Run) -> None:
-        """The failing case is named under `tests` as failed, and the run fails.
+    def test_a_failing_test_fails_the_run(self, tree: Run) -> None:
+        """The failing cases fail the run.
 
         Args:
             tree: The one launch.
         """
+        assert tree.verdict == "failed", f"verdict was {tree.verdict!r}; output:\n{tree.output}\n{tree.stderr}"
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            pytest.param(FAILING, id="the-first-file-in-bats-argument-order"),
+            pytest.param(NESTED, id="a-file-in-a-subdirectory-of-the-first-files-directory"),
+            pytest.param(OUTSIDE, id="a-file-outside-the-first-files-directory"),
+        ],
+    )
+    def test_a_failing_case_is_named_by_its_repository_relative_path_wherever_the_file_lies(
+        self, tree: Run, path: str
+    ) -> None:
+        """Bats writes a classname relative to its first file's directory, or absolute outside it; the line is the path.
+
+        Args:
+            tree: The one launch.
+            path: The failing `.bats` file's repository-relative path.
+        """
         found = lines_of(tree, "tests")
 
-        assert tree.verdict == "failed", f"verdict was {tree.verdict!r}; output:\n{tree.output}\n{tree.stderr}"
-        assert names(found, FAILING, "fails", "failed"), f"tests' section was {found}"
+        assert names(found, path, "fails", "failed"), f"tests' section was {found}"
 
     def test_a_skip_fails_skips_naming_it_while_tests_names_no_skipped_case(self, tree: Run) -> None:
         """The skipped case is named under `skips`, and `tests` names no case as skipped.
