@@ -36,10 +36,6 @@ _COVERAGE = (
     "--coverage.thresholds.lines=100",
     "--coverage.thresholds.branches=100",
 )
-_VITEST = (
-    'if [ -x node_modules/.bin/vitest ]; then exec node_modules/.bin/vitest run "$@";'
-    " else echo 'vitest is not installed here'; fi"
-)
 STEPS = (
     Step("stage the shared configuration", _STAGE),
     Step("npm ci", (*_NPM, "ci", "--ignore-scripts"), LOCK, each=True),
@@ -62,7 +58,7 @@ STEPS = (
     Step("tsc", ("tsc", "--project", "{file}", "--noEmit", *_STRICT), PROJECT, each=True),
     Step("svelte-check", ("svelte-check", "--fail-on-warnings"), ("*.svelte",)),
     Step("knip", ("knip", "--config", "{pkg}/knip.json", "--include", "exports,nsExports,types,nsTypes"), LOCK),
-    Step("vitest", ("bash", "-c", _VITEST, "_", *_COVERAGE), VITEST, each=True),
+    Step("vitest", ("./node_modules/.bin/vitest", "run", *_COVERAGE), VITEST, each=True),
     Step("npm audit", (*_NPM, "audit", "--package-lock-only"), LOCK, each=True),
 )
 

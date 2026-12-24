@@ -85,3 +85,23 @@ def test_a_file_under_no_anchor_is_not_judged_and_a_repeated_run_happens_once(
     out = capfd.readouterr().out
     assert "x: not judged, no anchor at or above two.txt\n" in out
     assert out.count("ran") == 2
+
+
+def test_a_program_missing_where_the_step_runs_is_not_judged(
+    repo: FixtureRepo, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """A step whose program does not exist in its directory, or on the PATH, is not run and the check is not judged.
+
+    Args:
+        repo: The repository.
+        capfd: The captured output.
+    """
+    steps = (
+        Step("path", ("no-such-program-x",), ("*.txt",)),
+        Step("relative", ("./bin/tool",), ("*.txt",), each=True),
+    )
+
+    assert _steps.run("x", ("*.txt",), steps) == Verdict.NOT_JUDGED
+    out = capfd.readouterr().out
+    assert "x: not judged, no-such-program-x is not found in ." in out
+    assert "x: not judged, ./bin/tool is not found in a" in out

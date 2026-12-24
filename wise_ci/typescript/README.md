@@ -5,7 +5,7 @@ Runs the org TypeScript standard over every tracked `*.ts`, `*.mts`, `*.cts` and
 [`prettier.json`](prettier.json), `tsc --noEmit` per tracked `tsconfig.json` with the standard's compiler options on
 the command line, `svelte-check --fail-on-warnings`, `knip` with [`knip.json`](knip.json), `vitest run` with Istanbul
 coverage at 100% of lines and branches per directory tracking a `vitest.config.*` or `vite.config.*` (a directory where
-`vitest` is not installed is skipped), and `npm audit` per tracked `package-lock.json`. Each tool's exit status is the
+`vitest` is not installed is not judged), and `npm audit` per tracked `package-lock.json`. Each tool's exit status is the
 verdict. The tools are the exact versions in [`package.json`](package.json) and its lock, installed once per user by
 `npm ci`; the repository's own dependencies are installed by `npm ci --ignore-scripts` per tracked `package-lock.json`,
 before eslint, svelte-check, knip and vitest, and its `tsconfig.json` supplies the paths and libraries.

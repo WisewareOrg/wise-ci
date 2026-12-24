@@ -1,6 +1,7 @@
 """Runs a language check's off-the-shelf tools over its tracked files; a tool's exit status is its verdict."""
 
 import os
+import shutil
 import subprocess
 import sys
 from collections.abc import Sequence
@@ -112,6 +113,22 @@ def _invocations(step: Step, selected: list[str]) -> list[str | None]:
     return [None] if selected else []
 
 
+def _found(program: str, cwd: Path | None, path: str) -> bool:
+    """Say whether a command's program exists, as a path from the run's directory or on the run's PATH.
+
+    Args:
+        program: The command's first word.
+        cwd: The run's directory, None for the working directory.
+        path: The run's PATH.
+
+    Returns:
+        Whether it exists.
+    """
+    if "/" in program:
+        return (cwd or Path()).joinpath(program).exists()
+    return shutil.which(program, path=path) is not None
+
+
 def _unreached(held: Sequence[str], anchor: str) -> list[str]:
     """List the files that lie in no directory tracking the anchor file, so no anchored step reached them.
 
@@ -149,7 +166,7 @@ def run(
 
     Returns:
         NOTHING_TO_JUDGE when no tracked file matches, FAILED when any tool exits non-zero, NOT_JUDGED when a file lies
-        under no anchor, else PASSED.
+        under no anchor or a step's program is missing where it runs, else PASSED.
     """
     held = files(globs)
     if not held:
@@ -157,7 +174,8 @@ def run(
         return Verdict.NOTHING_TO_JUDGE
     env, installed = _environment(tools, name if npm else None)
     subs = {"{pkg}": str(PACKAGE / name), "{npm}": installed, "{wheel}": str(_npm.wheel())}
-    failed = False
+    failed = missing = False
+    # Two matched files can give one command in one directory (`vite.config.*` beside `vitest.config.*`): it runs once.
     done: set[tuple[tuple[str, ...], Path | None]] = set()
     for step in steps:
         selected = files(step.globs) if step.globs else held
@@ -165,12 +183,17 @@ def run(
         for file in _invocations(step, selected):
             argv = _argv(step, selected, file, subs)
             cwd = Path(file).parent if file else None
-            if (key := (tuple(argv), cwd)) not in done:
-                done.add(key)
+            if (key := (tuple(argv), cwd)) in done:
+                continue
+            done.add(key)
+            if not _found(argv[0], cwd, env["PATH"]):
+                print(f"{name}: not judged, {argv[0]} is not found in {cwd or Path()}")
+                missing = True
+            else:
                 failed |= subprocess.run(argv, cwd=cwd, env=env, stderr=subprocess.STDOUT).returncode != 0
-    if failed:
-        return Verdict.FAILED
     unreached = _unreached(held, anchor) if anchor else []
     for file in unreached:
         print(f"{name}: not judged, no {anchor} at or above {file}")
-    return Verdict.NOT_JUDGED if unreached else Verdict.PASSED
+    if failed:
+        return Verdict.FAILED
+    return Verdict.NOT_JUDGED if missing or unreached else Verdict.PASSED
