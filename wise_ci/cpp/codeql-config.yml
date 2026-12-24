@@ -9,7 +9,8 @@ packs:
   - codeql/cert-c-coding-standards@2.63.0:rules/INT30-C/UnsignedIntegerOperationsWrapAround.ql
   - codeql/cpp-queries:JPL_C
 queries:
-  - uses: nasa/fprime/.github/codeql/fprime-queries@f22ce8f2f2943e641d454e9daa7f129e6c878d32
+  # The tag v4.4.2 is the commit f22ce8f2f2943e641d454e9daa7f129e6c878d32; the CodeQL CLI clones a branch or tag, not a commit.
+  - uses: nasa/fprime/.github/codeql/fprime-queries@v4.4.2
 query-filters:
   - exclude:
       id: /cpp\/fprime\/.*/
