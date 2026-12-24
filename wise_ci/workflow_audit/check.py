@@ -85,7 +85,7 @@ def _zizmor_command(*options: str, files: Sequence[str]) -> list[str]:
     """Write zizmor's command: offline, strict about its collection, with no repository configuration.
 
     Args:
-        options: The options after the fixed ones.
+        *options: The options after the fixed ones.
         files: The workflow files.
 
     Returns:
