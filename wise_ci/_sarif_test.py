@@ -237,15 +237,16 @@ class TestDropOutOfScope:
             pytest.param("test/b.cpp", SCOPED_RULE, False, id="a-scoped-rule-outside-the-files-is-dropped"),
             pytest.param("flight/a.cpp", SCOPED_RULE, True, id="a-scoped-rule-inside-the-files-is-kept"),
             pytest.param("test/b.cpp", "cpp/jsf/av-rule-3", True, id="another-rule-outside-the-files-is-kept"),
+            pytest.param(None, SCOPED_RULE, True, id="a-scoped-rule-with-no-location-is-kept"),
         ],
     )
     def test_only_a_result_of_the_scoped_rules_outside_the_files_is_dropped_and_counted(
-        self, uri: str, rule: str, kept: bool
+        self, uri: str | None, rule: str, kept: bool
     ) -> None:
         """A result goes only when its rule has the prefix and its file is not flight code.
 
         Args:
-            uri: The result's repository-relative path.
+            uri: The result's repository-relative path, none for a result with no location.
             rule: The result's `ruleId`.
             kept: Whether the result stays.
         """

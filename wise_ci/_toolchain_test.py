@@ -1070,6 +1070,7 @@ class TestManagers:
         [
             pytest.param(recipe("uv run --with x pytest -p xdist"), id="the-flag-belongs-to-pytest"),
             pytest.param(recipe("uvx ruff -p 3"), id="the-flag-belongs-to-the-tool-uvx-runs"),
+            pytest.param(recipe("uv tool run pytest -p xdist"), id="the-flag-belongs-to-the-tool-uv-tool-run-runs"),
             pytest.param(recipe("uv run -- python -p 3"), id="the-flag-is-after-the-double-dash"),
             pytest.param(
                 {"pyproject.toml": '[project]\nname = "x"\nrequires-python = ">=3.12"\n'},
