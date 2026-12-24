@@ -199,12 +199,23 @@ def _history(root: Path, gitleaks: Path) -> Part:
         for commit in found:
             if not _in_clone(root, commit):
                 return Part((f"not judged: commit {commit} is not in this clone",), Verdict.NOT_JUDGED)
-    options = [f"--log-opts={found.base}..{found.head}"] if found is not None else []
+    options: list[str] = []
+    scanned: tuple[str, ...] = ()
+    if found is not None:
+        span = f"{found.base}..{found.head}"
+        counted = subprocess.run(
+            ["git", "rev-list", "--count", span], cwd=root, capture_output=True, text=True, check=True
+        )
+        count = int(counted.stdout)
+        if count == 0:
+            return Part((f"not judged: {span} holds no commit",), Verdict.NOT_JUDGED)
+        options = [f"--log-opts={span}"]
+        scanned = (f"{span}: {count} commits scanned",)
     findings, lines = _gitleaks(gitleaks, ["git", "--config", str(SHIPPED), *options, "."], root)
     if findings is None:
         return Part(lines, Verdict.NOT_JUDGED)
     printed = tuple(f"{each.file}:{each.line}: {each.rule} in {each.commit}" for each in findings)
-    return Part(printed, Verdict.FAILED if printed else Verdict.PASSED)
+    return Part(printed or scanned, Verdict.FAILED if printed else Verdict.PASSED)
 
 
 def _allow_files(root: Path) -> list[str]:
@@ -246,10 +257,13 @@ def _text_at(root: Path, entry: Entry) -> str | None:
         entry: The fingerprint.
 
     Returns:
-        The text, or None when git does not hold the file at that commit.
+        The text, decoded with replacement, or None when the file is absent at that commit or from the working tree.
     """
     if not entry.commit:
-        return _text.decode(root / entry.file)
+        try:
+            return (root / entry.file).read_bytes().decode("utf-8", errors="replace")
+        except FileNotFoundError:
+            return None
     done = subprocess.run(["git", "show", f"{entry.commit}:{entry.file}"], cwd=root, capture_output=True, check=False)
     return done.stdout.decode("utf-8", errors="replace") if done.returncode == 0 else None
 
@@ -329,12 +343,14 @@ def _records_part(root: Path, gitleaks: Path) -> Part:
             for number in _records.unexplained(ignore, _records.Form.GITLEAKSIGNORE)
         ]
         for entry in _entries(ignore):
-            text = _text_at(root, entry)
-            if text is None:
+            if entry.commit and not _in_clone(root, entry.commit):
                 lines.append(f"not judged: commit {entry.commit} is not in this clone")
                 judged = False
                 continue
             records.append(_records.Record(IGNORE, entry.line, (entry.line,), (entry.rule,)))
+            text = _text_at(root, entry)
+            if text is None:
+                continue
             over = (
                 f"over {entry.file}'s text at {entry.commit}"
                 if entry.commit
