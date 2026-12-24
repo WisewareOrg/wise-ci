@@ -13,10 +13,11 @@ from typing import NamedTuple, cast
 
 import pytest
 
-from wise_ci import _config, _runner
+from wise_ci import _config, _runner, _testing
 from wise_ci._testing.repo import FixtureRepo, Link, compose
 from wise_ci._testing.sarif import document
 from wise_ci._testing.sarif import result as sarif_result
+from wise_ci.go import environment as go_environment
 
 PASSING_BODY = "return Verdict.PASSED"
 FAIL = "return Verdict.FAILED"
@@ -1037,6 +1038,140 @@ class TestRunner:
 
         expected = f"wise-ci: --codeql-matrix: cannot write GITHUB_OUTPUT {target}: {os.strerror(errno.ENOENT)}"
         assert expected in result.stderr, f"standard error was {result.stderr!r}"
+        assert result.status == 1, f"exit status {result.status}, expected 1"
+
+    GO_BUILD_FILES = {
+        "gosrc/go.mod": "module example.com/gosrc\n\ngo 1.26\n",
+        "gosrc/a.go": "// Package gosrc is a seed.\npackage gosrc\n",
+        "gosrc/sub/go.mod": "module example.com/gosrc/sub\n\ngo 1.26\n",
+        "gosrc/sub/b.go": "// Package sub is a seed.\npackage sub\n",
+    }
+
+    def put_mock_go_first_on_path(self) -> Path:
+        """Write the mock `go` and put its directory first on the `PATH`.
+
+        The mock appends one JSON line (its arguments after `go`, its working directory and the environment it was
+        started with, read from `/proc/self/environ`) to a record file, then exits with the status the file
+        `exit-status` in its working directory holds, or 0. It is reached only by a lookup on the `PATH`, as the
+        CodeQL tracer's wrapper is.
+
+        Returns:
+            The record file.
+        """
+        directory = self.package_dir.parent / "mock-go"
+        directory.mkdir()
+        record = directory / "record.jsonl"
+        mock = directory / "go"
+        mock.write_text(
+            f"#!{sys.executable}\n"
+            "import json, os, sys\nfrom pathlib import Path\n"
+            "raw = Path('/proc/self/environ').read_bytes().decode().split('\\0')\n"
+            "environment = dict(item.split('=', 1) for item in raw if item)\n"
+            f"with open({str(record)!r}, 'a') as handle:\n"
+            "    handle.write(json.dumps({'argv': ['go', *sys.argv[1:]], 'cwd': os.getcwd(), 'env': environment}) + '\\n')\n"
+            "status = Path('exit-status')\n"
+            "sys.exit(int(status.read_text()) if status.exists() else 0)\n"
+        )
+        mock.chmod(0o755)
+        self.monkeypatch.setenv("PATH", f"{directory}{os.pathsep}{os.environ['PATH']}")
+        return record
+
+    @staticmethod
+    def recorded_calls(record: Path) -> list[dict[str, object]]:
+        """Read the calls the mock `go` recorded.
+
+        Args:
+            record: The record file.
+
+        Returns:
+            Each call's `argv`, `cwd` and `env`, in order; none when the mock was never reached.
+        """
+        return [json.loads(line) for line in record.read_text().splitlines()] if record.exists() else []
+
+    def test_codeql_go_build_builds_each_module_from_its_own_directory_with_a_bare_go(self) -> None:
+        """Each module's call is `go build ./...` from its directory, in layout order, by a lookup on the `PATH`."""
+        self.repo.seed(self.GO_BUILD_FILES)
+        self.repo.commit()
+        record = self.put_mock_go_first_on_path()
+
+        result = self.run("--codeql-go-build")
+
+        calls = self.recorded_calls(record)
+        assert [call["argv"] for call in calls] == [["go", "build", "./..."]] * 2, f"calls were {calls}"
+        assert [Path(str(call["cwd"])).resolve() for call in calls] == [
+            (self.repo.root / "gosrc").resolve(),
+            (self.repo.root / "gosrc" / "sub").resolve(),
+        ], f"working directories were {[call['cwd'] for call in calls]}"
+        assert result.output.splitlines() == [
+            "codeql-go-build: gosrc: passed",
+            "codeql-go-build: gosrc/sub: passed",
+        ], f"standard output was {result.output!r}"
+        assert result.status == 0, f"exit status {result.status}, expected 0; standard error {result.stderr!r}"
+
+    def test_codeql_go_build_runs_under_the_go_environment_with_cgo_off_and_the_tracers_variables_kept(self) -> None:
+        """Each call's environment is `child_env()` over the caller's, plus `CGO_ENABLED=0`; `CODEQL_*` and `LD_PRELOAD` stay."""
+        self.repo.seed(self.GO_BUILD_FILES)
+        self.repo.commit()
+        record = self.put_mock_go_first_on_path()
+        caller = {"CODEQL_X": "1", "LD_PRELOAD": "/nonexistent/tracer.so", "GOFLAGS": "-tags=x"}
+        for name, value in caller.items():
+            self.monkeypatch.setenv(name, value)
+        self.monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+        expected = {**go_environment.child_env(), "CGO_ENABLED": "0"}
+
+        self.run("--codeql-go-build")
+
+        calls = self.recorded_calls(record)
+        environments = [cast("dict[str, str]", call["env"]) for call in calls]
+        assert len(environments) == 2, f"calls were {calls}"
+        assert [env == expected for env in environments] == [True, True], f"environments were {environments}"
+        assert [(env["CODEQL_X"], env["LD_PRELOAD"]) for env in environments] == [
+            ("1", "/nonexistent/tracer.so")
+        ] * 2, "the tracer's variables did not reach the child"
+
+    def test_a_module_that_fails_to_build_fails_the_run_after_every_module_is_built(self) -> None:
+        """The first module's call exits 2: its failure is named on standard error, the second is still built, exit 1."""
+        self.repo.seed(self.GO_BUILD_FILES)
+        self.repo.commit()
+        record = self.put_mock_go_first_on_path()
+        (self.repo.root / "gosrc" / "exit-status").write_text("2")
+
+        result = self.run("--codeql-go-build")
+
+        calls = self.recorded_calls(record)
+        assert len(calls) == 2, f"calls were {calls}"
+        assert result.output.splitlines() == ["codeql-go-build: gosrc/sub: passed"], (
+            f"standard output was {result.output!r}"
+        )
+        assert "codeql-go-build: gosrc: failed (exit 2)" in result.stderr.splitlines(), (
+            f"standard error was {result.stderr!r}"
+        )
+        assert result.status == 1, f"exit status {result.status}, expected 1"
+
+    def test_codeql_go_build_with_no_tracked_go_mod_exits_1_and_builds_nothing(self) -> None:
+        """No tracked `go.mod`: one line on standard error, no call, exit 1."""
+        record = self.put_mock_go_first_on_path()
+
+        result = self.run("--codeql-go-build")
+
+        line = "codeql-go-build: no tracked go.mod, so nothing is built for the analysis"
+        assert result.stderr.splitlines() == [line], f"standard error was {result.stderr!r}"
+        assert self.recorded_calls(record) == [], "a module was built"
+        assert result.status == 1, f"exit status {result.status}, expected 1"
+
+    def test_codeql_go_build_names_each_module_whose_go_cannot_be_started(self) -> None:
+        """With no `go` on the `PATH` every module reads `cannot start go` with the system's message; exit 1."""
+        self.repo.seed(self.GO_BUILD_FILES)
+        self.repo.commit()
+        self.monkeypatch.setenv("PATH", _testing.isolated_path(self.package_dir.parent / "git-only", ["git"]))
+
+        result = self.run("--codeql-go-build")
+
+        message = os.strerror(errno.ENOENT)
+        lines = result.stderr.splitlines()
+        for directory in ("gosrc", "gosrc/sub"):
+            line = f"codeql-go-build: {directory}: cannot start go: {message}"
+            assert line in lines, f"standard error was {result.stderr!r}"
         assert result.status == 1, f"exit status {result.status}, expected 1"
 
     DISCOVERY_ROWS = [
