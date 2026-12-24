@@ -462,8 +462,10 @@ class TestOwnLaunches:
 
         lines = section_lines(run, "tests")
         assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
-        assert lines[0] == f"not judged: {go_project.GO_MOD}: go test exited 2", f"tests was {lines!r}"
-        assert len(lines) >= 2, f"go's own text did not follow the line: {lines!r}"
+        assert lines == [
+            f"not judged: {go_project.GO_MOD}: go test exited 2",
+            "go: -race requires cgo; enable cgo by setting CGO_ENABLED=1",
+        ], f"tests was {lines!r}"
 
     def test_a_go_test_exiting_one_with_no_failed_test_is_not_judged_and_adds_nothing_to_the_other_parts(self) -> None:
         """A `TestMain` that overwrites its profile makes `go test` exit 1 with every package `ok`: nothing names a fault."""

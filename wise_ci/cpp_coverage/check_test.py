@@ -8,7 +8,9 @@ declarations or the tracked set has its own launch. The reach seeds are asserted
 `_coverage.describe` prints them, and gcovr's, gcov's and cppcheck's own numbers are those measured at the pins.
 """
 
+import errno
 import json
+import os
 import re
 import shlex
 import subprocess
@@ -1140,6 +1142,40 @@ class TestOwnLaunches:
         )
         assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
 
+    def test_an_object_emptied_after_the_run_is_not_judged_naming_it_and_readelfs_status(self) -> None:
+        """The command empties `clean.cpp.o` after the tests ran: readelf exits 1 over it, and the line names both."""
+        object_file = f"{cpp_project.BUILD}/CMakeFiles/cppsrc.dir/src/clean.cpp.o"
+        command = [
+            "sh",
+            "-c",
+            "cmake --build cppsrc/build && cd cppsrc/build && ctest --output-junit junit.xml"
+            f" && : > {object_file[len(cpp_project.BUILD) + 1 :]}",
+        ]
+
+        run = self.launch(command=command)
+
+        assert section_lines(run, "sanitizers") == [f"not judged: {object_file}: readelf exited 1"], (
+            f"sanitizers was:\n{run.output}"
+        )
+        assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
+
+    def test_a_database_naming_a_compiler_that_is_absent_makes_reach_not_judged_naming_the_query(self) -> None:
+        """Every entry names `/nonexistent/compiler/g++`: `reach` prints the line of the query that could not start."""
+        absent = "/nonexistent/compiler/g++"
+        self.repo.declare_key("cpp", "test", BUILD_AND_TEST)
+        self.compiled.stage({})
+        entries = _entries(self.repo.root / cpp_project.DATABASE)
+        for entry in entries:
+            entry["command"] = shlex.join([absent, *shlex.split(str(entry["command"]))[1:]])
+        _write_entries(self.repo.root / cpp_project.DATABASE, entries)
+
+        run = self.repo.launch(CHECK)
+
+        cause = str(FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), absent))
+        line = f"not judged: {absent}: {absent} -print-prog-name=readelf: {cause}"
+        assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
+        assert line in section_lines(run, "reach"), f"reach was:\n{run.output}"
+
     def test_the_test_command_runs_with_the_sanitizer_runtimes_preloaded_and_the_two_option_variables(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -1265,6 +1301,25 @@ class TestPostfix:
         printed = section_lines(run, "tests")
         line = f"{path}: a test file not named *_test"
         assert (line in printed) is fails, f"tests was:\n{run.output}"
+
+    def test_two_testcases_naming_one_such_file_print_its_line_once(self) -> None:
+        """Each report holds one case of the same tracked source not named `*_test`; `tests` names the file once."""
+        path = f"{GROUND}/src/widget.cpp"
+        reports = [
+            f"add_test(NAME postfix{number} COMMAND sh ${{CMAKE_SOURCE_DIR}}/test/gtest_mock.sh report{number}.xml "
+            f"${{CMAKE_SOURCE_DIR}}/src/widget.cpp Suite Case{number} completed)"
+            for number in (1, 2)
+        ]
+        files: dict[str, str | bytes] = {
+            GTEST_MOCK: GTEST_MOCK_TEXT,
+            path: "int fileValue() {\n    return 1;\n}\n",
+            **cmake(*reports),
+        }
+        self.compiled.stage(files)
+
+        run = self.repo.launch(CHECK)
+
+        assert section_lines(run, "tests") == [f"{path}: a test file not named *_test"], f"tests was:\n{run.output}"
 
 
 class TestGoogleTestSkips:
