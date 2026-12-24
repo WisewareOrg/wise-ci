@@ -211,12 +211,6 @@ class TestAudit:
         self.tmp_path = tmp_path
         self.repo = FixtureRepo(tmp_path / "repo")
 
-    def offline(self) -> None:
-        """Point both spellings of `HTTPS_PROXY` at a local port nothing listens on, for every later call."""
-        closed = f"http://127.0.0.1:{proxy.closed_port()}"
-        self.repo.env["HTTPS_PROXY"] = closed
-        self.repo.env["https_proxy"] = closed
-
     def launch(self, **env: str) -> Run:
         """Commit the repository and launch the check.
 
@@ -244,7 +238,7 @@ class TestAudit:
         """`npm ci --dry-run` exits 1 for a `package.json` the lock does not hold, which needs no registry."""
         self.repo.write("lacking/package.json", package("lacking", {LEFT_PAD: "1.3.0"}))
         self.repo.write("lacking/package-lock.json", lock("lacking"))
-        self.offline()
+        self.repo.offline()
 
         run = self.launch()
 
@@ -259,7 +253,7 @@ class TestAudit:
             "extra/package-lock.json",
             lock("extra", None, {f"node_modules/{LEFT_PAD}": {**LEFT_PAD_ENTRY, "extraneous": True}}),
         )
-        self.offline()
+        self.repo.offline()
 
         run = self.launch()
 
@@ -341,7 +335,7 @@ class TestAudit:
     def test_a_registry_that_cannot_be_reached_is_not_judged_in_advisories_naming_the_lock(self) -> None:
         """No advisory answer is no judgement: the line names the lock, and npm's own text follows it."""
         fixtures.build_valid(self.repo)
-        self.offline()
+        self.repo.offline()
 
         run = self.launch()
 

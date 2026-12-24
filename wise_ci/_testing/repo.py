@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from wise_ci import _runner, _testing
+from wise_ci._testing import proxy
 
 
 class Run(NamedTuple):
@@ -266,6 +267,12 @@ class FixtureRepo:
             self.run("git", "remote", "add", "origin", str(self._origin))
         self.run("git", "commit", "-q", "--allow-empty", "-m", "fixture")
         self.run("git", "push", "-q", "origin", "main")
+
+    def offline(self) -> None:
+        """Point both spellings of `HTTPS_PROXY` at a local port nothing listens on, for every later call."""
+        closed = f"http://127.0.0.1:{proxy.closed_port()}"
+        self.env["HTTPS_PROXY"] = closed
+        self.env["https_proxy"] = closed
 
     def launch(self, check: str, **env: str) -> Run:
         """Run one check as the runner does, from the root.

@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 from wise_ci import _testing
-from wise_ci._testing import advisories, proxy, wiring
+from wise_ci._testing import advisories, wiring
 from wise_ci._testing.repo import Executable, FixtureRepo, Run
 from wise_ci.python_audit import fixtures
 
@@ -183,12 +183,6 @@ class TestAudit:
         assert directory == ".", f"an extra is the root's, not {directory!r}"
         self.root_declaring(f"[project.optional-dependencies]\nweb = {json.dumps(list(pins))}\n\n{CUTOFF_TABLE}")
 
-    def offline(self) -> None:
-        """Point both spellings of `HTTPS_PROXY` at a local port nothing listens on, for every later call."""
-        closed = f"http://127.0.0.1:{proxy.closed_port()}"
-        self.repo.env["HTTPS_PROXY"] = closed
-        self.repo.env["https_proxy"] = closed
-
     def vulnerable_project(self, path: str) -> advisories.Vulnerability:
         """Write a locked uv project pinning the package the snapshot holds an advisory for.
 
@@ -215,7 +209,7 @@ class TestAudit:
         """The shared project and its lock, which holds no package, are judged with the network shut."""
         fixtures.build_valid(self.repo)
         self.repo.commit()
-        self.offline()
+        self.repo.offline()
 
         run = self.launch()
 
@@ -283,7 +277,7 @@ class TestAudit:
     def test_a_lock_holding_a_package_is_not_judged_with_the_network_shut(self) -> None:
         """pip-audit cannot reach its service, so the advisories part is not judged and prints pip-audit's own text."""
         self.project(".", pins=(CLEAN_PIN,))
-        self.offline()
+        self.repo.offline()
 
         run = self.launch()
 
@@ -346,7 +340,7 @@ class TestAudit:
     def test_a_project_with_no_lock_fails_committed_naming_the_project_and_the_lock_to_add(self) -> None:
         """A uv project whose workspace root has no tracked `uv.lock` fails `committed`."""
         self.project(".", lock=False)
-        self.offline()
+        self.repo.offline()
 
         run = self.launch()
 
@@ -359,7 +353,7 @@ class TestAudit:
         """A lock whose project is gone fails `committed`, whatever else the repository holds."""
         self.project("lonely")
         self.repo.remove("lonely/pyproject.toml")
-        self.offline()
+        self.repo.offline()
 
         run = self.launch()
 
@@ -373,7 +367,7 @@ class TestAudit:
         """A member is locked by its workspace root, so it needs no `uv.lock` beside it."""
         self.project("member", lock=False)
         self.project(".", workspace_members=("member",))
-        self.offline()
+        self.repo.offline()
 
         run = self.launch()
 
@@ -385,7 +379,7 @@ class TestAudit:
         self.project("member", lock=False)
         self.project(".", workspace_members=("member",))
         self.project("other", lock=False)
-        self.offline()
+        self.repo.offline()
 
         run = self.launch()
 
@@ -398,7 +392,7 @@ class TestAudit:
         """A tool-configuration-only `pyproject.toml` has nothing to lock, so it needs no lock."""
         fixtures.build_valid(self.repo)
         self.repo.write("tools/pyproject.toml", "[tool.ruff]\nline-length = 100\n")
-        self.offline()
+        self.repo.offline()
 
         run = self.launch()
 
@@ -421,7 +415,7 @@ class TestAudit:
         """With the network shut the same stale lock is not judged, and nothing says it failed."""
         self.project(".", pins=(CLEAN_PIN,))
         self.project(".", pins=(CLEAN_PIN, SECOND_CLEAN_PIN), lock=False)
-        self.offline()
+        self.repo.offline()
 
         run = self.launch(UV_CACHE_DIR=str(self.tmp_path / "cold-uv-cache"))
 
@@ -463,7 +457,7 @@ class TestAudit:
     def test_a_pyproject_that_is_not_valid_toml_is_not_judged_naming_uv(self) -> None:
         """`uv workspace dir` exits non-zero over it, so `committed` is not judged and prints uv's own text."""
         self.repo.write("pyproject.toml", "[project\nname = \n")
-        self.offline()
+        self.repo.offline()
 
         run = self.launch()
 
@@ -478,7 +472,7 @@ class TestAudit:
         """The probe of pip-audit's reach is vacuous over an empty lock, and `failed` is still right."""
         self.project(".")
         self.project(".", pins=(CLEAN_PIN,), lock=False)
-        self.offline()
+        self.repo.offline()
 
         run = self.launch(UV_CACHE_DIR=str(self.tmp_path / "cold-uv-cache"))
 

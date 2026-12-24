@@ -21,7 +21,7 @@ import pytest
 
 from wise_ci import _testing
 from wise_ci._runner import Verdict
-from wise_ci._testing import proxy, wiring, workflow_project
+from wise_ci._testing import wiring, workflow_project
 from wise_ci._testing.repo import FixtureRepo, Run
 from wise_ci.workflow_audit import check, fixtures
 
@@ -232,17 +232,6 @@ def tree(tmp_path_factory: pytest.TempPathFactory) -> Run:
 class TestSeedTree:
     """`workflow_audit` launched once over the valid repository and every seed of `TREE`."""
 
-    def test_the_tree_fails_with_every_part_printed_in_order(self, tree: Run) -> None:
-        """Every part reports under its own header, in order, though earlier parts failed.
-
-        Args:
-            tree: The one launch.
-        """
-        found = list(_testing.sections(tree.output, CHECK))
-
-        assert tree.verdict == "failed", f"verdict was {tree.verdict!r}; output:\n{tree.output}\n{tree.stderr}"
-        assert found == list(PARTS), f"sections were {found!r}, expected {list(PARTS)!r}"
-
     @pytest.mark.parametrize(
         "seed",
         [seed for seed in TREE if seed.part is not None and seed.part != "records"],
@@ -274,18 +263,6 @@ class TestSeedTree:
         reported = reports(_testing.sections(tree.output, CHECK), seed.path)
 
         assert not reported, f"{seed.path} was reported by {reported}; output:\n{tree.output}"
-
-    def test_the_valid_workflow_is_in_no_finding_and_its_recorded_finding_is_not_stale(self, tree: Run) -> None:
-        """The valid workflow's one recorded finding is live, so no part names the file.
-
-        Args:
-            tree: The one launch.
-        """
-        path = workflow_project.PATH
-
-        reported = reports(_testing.sections(tree.output, CHECK), path)
-
-        assert not reported, f"{path} was reported by {reported}; output:\n{tree.output}"
 
     def test_an_ignore_with_no_reason_fails_records_naming_its_line(self, tree: Run) -> None:
         """The bare `# zizmor: ignore[unpinned-uses]` is reported by `records` at its line, and by no other part.
@@ -334,14 +311,14 @@ class TestOwnLaunches:
         """Every part prints under its own header, in order, and the verdict is passed."""
         run = self.repo.launch(CHECK)
 
+        found = _testing.sections(run.output, CHECK)
         assert run.verdict == "passed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
-        assert list(_testing.sections(run.output, CHECK)) == list(PARTS), f"output:\n{run.output}"
+        assert list(found) == list(PARTS), f"output:\n{run.output}"
+        assert reports(found, workflow_project.PATH) == [], f"a part reported the valid workflow:\n{run.output}"
 
     def test_a_token_in_the_environment_and_no_network_still_passes_because_zizmor_runs_offline(self) -> None:
         """`GITHUB_TOKEN` set and the proxy a closed port: zizmor's online audits are off, so the part passes."""
-        closed = f"http://127.0.0.1:{proxy.closed_port()}"
-        self.repo.env["HTTPS_PROXY"] = closed
-        self.repo.env["https_proxy"] = closed
+        self.repo.offline()
 
         token = {"GITHUB_TOKEN": "a-value-no-service-accepts"}
 

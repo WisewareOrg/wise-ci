@@ -94,12 +94,6 @@ class TestAudit:
         elif tracked_sum is False:
             self.repo.write(f"{prefix}go.sum", sums, tracked=False)
 
-    def offline(self) -> None:
-        """Point both spellings of `HTTPS_PROXY` at a local port nothing listens on, for every later call."""
-        closed = f"http://127.0.0.1:{proxy.closed_port()}"
-        self.repo.env["HTTPS_PROXY"] = closed
-        self.repo.env["https_proxy"] = closed
-
     def launch(self, **env: str) -> Run:
         """Commit the repository and launch the check with the proxy directory as `GOPROXY`.
 
@@ -243,7 +237,7 @@ class TestAudit:
     def test_a_clean_module_is_not_judged_in_advisories_with_the_network_shut(self) -> None:
         """Without a network govulncheck cannot reach its database: the not-judged line names the module and the status, then its text."""
         fixtures.build_valid(self.repo)
-        self.offline()
+        self.repo.offline()
 
         run = self.launch()
 
