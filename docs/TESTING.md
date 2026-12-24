@@ -41,11 +41,10 @@ check.
 
 CI runs every pytest command through a `just` recipe, never the tool directly, so a broken recipe
 fails the CI step that calls it the same way it would fail a developer running it by hand. The
-pytest jobs of `ci.yml` sit outside the entry, since a gate cannot be the only judge of itself:
-`test-plain` runs
-`just test-plain`, every test in the tree with no coverage and nothing excluded, and `test` runs
-`just test`, the distribution's tests in parallel under pytest-xdist, measured by line and branch
-coverage and failing under 100%.
+`test-plain` job of `ci.yml` sits outside the entry, since a gate cannot be the only judge of itself: it runs
+`just test-plain`, every test in the tree with no coverage and nothing excluded. The entry's `python` check runs
+the suite again under coverage (`uv run --locked pytest --cov --cov-branch --cov-fail-under=100`), measured by line
+and branch and failing under 100%; `just test` runs the same measure in parallel.
 
 Coverage is measured over the `wise_ci` package: `source = ["wise_ci"]`, `include_namespace_packages`
 so a file no test imported reports at 0% rather than going unlisted, and `branch = true`. Test code and the `system/` tier are omitted from the measure (`omit` in `pyproject.toml`), so a stray `.py` file with no test fails the floor.
