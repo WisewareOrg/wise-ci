@@ -1276,3 +1276,25 @@ class TestManagers:
         found = self.managers("python", files)
 
         assert found == expected, f"managers was {found}"
+
+
+class TestSecondPin:
+    """`second_pin`: the one line every part prints for a pin that is not the one."""
+
+    @pytest.mark.parametrize(
+        ("pin", "line"),
+        [
+            pytest.param(Pin("Dockerfile", "golang", "1.26"), "Dockerfile: golang 1.26: a second pin", id="a-value"),
+            pytest.param(Pin("Dockerfile", "golang", ""), "Dockerfile: golang: a second pin", id="no-value"),
+        ],
+    )
+    def test_the_line_names_the_file_the_name_and_the_value_when_there_is_one(self, pin: Pin, line: str) -> None:
+        """An empty value drops the value and its space.
+
+        Args:
+            pin: The pin.
+            line: The expected line.
+        """
+        found = _toolchain.second_pin(pin)
+
+        assert found == line, f"second_pin was {found!r}"

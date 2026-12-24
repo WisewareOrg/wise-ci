@@ -137,6 +137,18 @@ class TestCommands(Reading):
 
         assert found == [("Dockerfile", 2, "run", ("a",)), ("Dockerfile", 3, "run", ("b",))], f"commands was {found}"
 
+    def test_a_script_of_another_shell_gives_no_command(self) -> None:
+        """A tracked extensionless `zsh` script is no shell file of the reader's, so `pip install x` is not read."""
+        found = self.read({"tool": "#!/usr/bin/env zsh\npip install x\n"})
+
+        assert found == [], f"commands was {found}"
+
+    def test_a_shebang_recipe_gives_no_command(self) -> None:
+        """A recipe whose body starts `#!/usr/bin/env bash` is a script of its own, so its lines are not read."""
+        found = self.read({"justfile": "build:\n    #!/usr/bin/env bash\n    pip install x\n"})
+
+        assert found == [], f"commands was {found}"
+
     def test_an_exec_form_run_gives_no_command(self) -> None:
         """`RUN ["npm", "install"]` is no shell text."""
         found = self.read({"Dockerfile": 'FROM node:24\nRUN ["npm", "install"]\n'})
@@ -283,6 +295,16 @@ class TestUnparsed(Reading):
             _commands.commands(self.repo.root)
 
         assert (raised.value.path, raised.value.line) == ("justfile", 2), f"Unparsed was {raised.value!r}"
+
+    def test_an_actions_expression_spanning_two_lines_raises_unparsed_at_the_steps_first_text_line(self) -> None:
+        """`${{ x` then `}}` on the next line cannot be replaced by a placeholder: `Unparsed(workflow, 6)`."""
+        steps = "      - run: |\n          echo ${{ x\n            }}\n"
+        self.repo.seed({WORKFLOW: workflow(steps)})
+
+        with pytest.raises(_commands.Unparsed) as raised:
+            _commands.commands(self.repo.root)
+
+        assert (raised.value.path, raised.value.line) == (WORKFLOW, 6), f"Unparsed was {raised.value!r}"
 
     def test_a_justfile_that_imports_the_recipes_file_raises_unparsed_at_its_first_line(self) -> None:
         """The recipe is in `other.just`, so it has no header in the justfile: `Unparsed("justfile", 1)`."""
