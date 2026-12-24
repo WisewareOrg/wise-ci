@@ -575,34 +575,44 @@ class TestOwnLaunches:
         assert written == ["a;b", "$(x)", "*"], f"the arguments were {written!r}; output:\n{run.output}\n{run.stderr}"
 
     @pytest.mark.parametrize(
-        ("command", "expected"),
+        ("command", "expected", "output"),
         [
-            pytest.param(["sh", "-c", "exit 3"], "failed: [cpp] test exited 3", id="exits-3"),
             pytest.param(
-                ["sh", "-c", "kill -TERM $$"], "failed: [cpp] test ended by signal SIGTERM", id="ends-by-sigterm"
+                ["sh", "-c", "echo the-commands-own-output; exit 3"],
+                "failed: [cpp] test exited 3",
+                "the-commands-own-output",
+                id="exits-3",
+            ),
+            pytest.param(
+                ["sh", "-c", "kill -TERM $$"], "failed: [cpp] test ended by signal SIGTERM", "", id="ends-by-sigterm"
             ),
             pytest.param(
                 ["no-such-command-for-cpp-test"],
                 "failed: [cpp] test cannot start: FileNotFoundError: "
                 "[Errno 2] No such file or directory: 'no-such-command-for-cpp-test'",
+                "",
                 id="cannot-start",
             ),
         ],
     )
     def test_a_command_that_does_not_succeed_fails_tests_with_the_status_the_signal_or_the_error_and_reads_nothing_else(
-        self, command: list[str], expected: str
+        self, command: list[str], expected: str, output: str
     ) -> None:
-        """`tests` prints the one line, the verdict is failed, and `skips` and `reach` print the not-read line whole.
+        """`tests` prints the one line, the verdict is failed, and `skips`, `system tier` and `reach` print the not-read line.
 
         Args:
             command: The `[cpp] test` command.
             expected: The line `tests` prints.
+            output: A line the command prints, which `tests` prints before `expected`, or "".
         """
         run = self.launch(command=command)
 
+        printed = section_lines(run, "tests")
         assert run.verdict == "failed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
-        assert expected in section_lines(run, "tests"), f"tests was:\n{run.output}"
+        assert expected in printed, f"tests was:\n{run.output}"
+        assert not output or output in printed[: printed.index(expected)], f"tests was:\n{run.output}"
         assert section_lines(run, "skips") == [NOT_READ], f"skips was:\n{run.output}"
+        assert section_lines(run, "system tier") == [NOT_READ], f"system tier was:\n{run.output}"
         assert section_lines(run, "reach") == [NOT_READ], f"reach was:\n{run.output}"
 
     def test_github_token_is_absent_from_a_test_while_the_runner_holds_one(self) -> None:
@@ -645,24 +655,107 @@ class TestOwnLaunches:
         assert run.verdict == "failed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
         assert "c::t: failed" in section_lines(run, "tests"), f"tests was:\n{run.output}"
 
-    @pytest.mark.parametrize("key", [pytest.param("test", id="no-test"), pytest.param("junit", id="no-junit")])
-    def test_a_missing_test_or_junit_key_is_not_judged_naming_it_and_stops_the_check(self, key: str) -> None:
-        """`tests` prints `not judged: wise-ci.toml has no [cpp] <key>`, and no later part is printed.
+    @pytest.mark.parametrize(
+        "keys",
+        [
+            pytest.param(("test",), id="no-test"),
+            pytest.param(("junit",), id="no-junit"),
+            pytest.param(("test", "junit"), id="neither-test-nor-junit"),
+        ],
+    )
+    def test_a_missing_test_or_junit_key_is_not_judged_naming_it_and_stops_the_check(
+        self, keys: tuple[str, ...]
+    ) -> None:
+        """`tests` prints `not judged: wise-ci.toml has no [cpp] <key>` for each, `test` first, and no later part prints.
 
         Args:
-            key: The key removed from `[cpp]`.
+            keys: The keys removed from `[cpp]`.
         """
         self.compiled.stage({})
         tables = tomllib.loads((self.repo.root / "wise-ci.toml").read_text(encoding="utf-8"))
-        del tables["cpp"][key]
+        for key in keys:
+            del tables["cpp"][key]
         self.repo.write("wise-ci.toml", render_toml(tables))
 
         run = self.repo.launch(CHECK)
 
         found = _testing.sections(run.output, CHECK)
         assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
-        assert section_lines(run, "tests") == [f"not judged: wise-ci.toml has no [cpp] {key}"], f"output:\n{run.output}"
+        assert section_lines(run, "tests") == [f"not judged: wise-ci.toml has no [cpp] {key}" for key in keys], (
+            f"output:\n{run.output}"
+        )
         assert list(found) == ["locations", "tests"], f"parts printed were {list(found)!r}"
+
+    def test_no_compile_commands_key_is_not_judged_under_reach_with_cpps_line(self) -> None:
+        """Without `[cpp] compile-commands`, `reach` prints the line `cpp` prints for it, and the other parts still run."""
+        self.compiled.stage({})
+        tables = tomllib.loads((self.repo.root / "wise-ci.toml").read_text(encoding="utf-8"))
+        del tables["cpp"]["compile-commands"]
+        self.repo.write("wise-ci.toml", render_toml(tables))
+
+        run = self.repo.launch(CHECK)
+
+        assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
+        assert section_lines(run, "reach") == ["not judged: wise-ci.toml has no [cpp] compile-commands"], (
+            f"output:\n{run.output}"
+        )
+
+    def test_a_listed_database_that_does_not_exist_is_not_judged_naming_it_and_the_cause(self) -> None:
+        """The second database is absent: `reach` prints `not judged: <database>: <cause>`, the cause the missing file."""
+        absent = f"{cpp_project.BUILD}/absent/compile_commands.json"
+        self.repo.declare_key("cpp", "compile-commands", [cpp_project.DATABASE, absent])
+        self.compiled.stage({})
+
+        run = self.repo.launch(CHECK)
+
+        printed = [line for line in section_lines(run, "reach") if line.startswith(f"not judged: {absent}: ")]
+        assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
+        assert len(printed) == 1, f"reach was:\n{run.output}"
+        assert "No such file or directory" in printed[0], f"the line was {printed[0]!r}"
+
+    def test_a_header_that_compiles_only_after_its_includers_include_is_not_judged_and_none_of_its_lines_print(
+        self,
+    ) -> None:
+        """The header uses `std::vector` and includes nothing: alone it does not compile, so `reach` names it only."""
+        header = f"{REACH}/Dependent.hpp"
+        files = {
+            header: guarded(
+                "REACH_DEPENDENT_HPP",
+                "inline int dependentValue() {",
+                "    return static_cast<int>(std::vector<int>(3).size());",
+                "}",
+            ),
+            f"{REACH}/dependent.cpp": lines(
+                "#include <vector>",
+                '#include "Dependent.hpp"',
+                "",
+                "int dependentUser() {",
+                "    return dependentValue();",
+                "}",
+            ),
+            **cmake("add_library(dependentseeds reach/dependent.cpp)"),
+        }
+
+        run = self.launch(files)
+
+        printed = section_lines(run, "reach")
+        assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
+        assert f"not judged: {header}: does not compile alone" in printed, f"reach was:\n{run.output}"
+        assert [line for line in printed if line.startswith(f"{header}:")] == [], f"reach was:\n{run.output}"
+
+    def test_an_exit_zero_run_with_no_junit_and_one_unparseable_googletest_report_reads_no_report_once(self) -> None:
+        """`tests` prints the not-read line once, `skips` prints nothing and the verdict is not judged."""
+        script = (
+            '#!/bin/sh\ndirectory="${GTEST_OUTPUT#xml:}"\nmkdir -p "$directory"\n'
+            f"printf '%s' '{NOT_XML}' > \"${{directory}}bad.xml\"\n"
+        )
+        run = self.launch({"cppsrc/test/bad_gtest.sh": script}, command=["sh", "cppsrc/test/bad_gtest.sh"])
+
+        assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
+        assert section_lines(run, "tests") == [
+            "not judged: the JUnit report is missing, does not parse or holds no test case"
+        ], f"tests was:\n{run.output}"
+        assert section_lines(run, "skips") == [], f"skips was:\n{run.output}"
 
     def test_a_gcda_an_earlier_run_left_does_not_make_a_line_its_deleted_test_reached_read_as_reached(self) -> None:
         """The earlier run's counts are merged into a `.gcda` unless the check deletes it, so the line stays unreached."""
@@ -779,15 +872,29 @@ class TestOwnLaunches:
         printed = section_lines(run, "reach")
         assert [line for line in expected if line not in printed] == [], f"reach was:\n{run.output}"
 
-    def test_a_compiler_answering_a_bare_name_for_readelf_makes_reach_not_judged_naming_the_cause(self) -> None:
-        """The database's compiler is a mock whose `-print-prog-name=readelf` prints `readelf`: `reach` prints B-D60's line."""
+    @pytest.mark.parametrize("second_only", [False, True], ids=["every-entry", "the-second-distinct-compiler-only"])
+    def test_a_compiler_answering_a_bare_name_for_readelf_makes_reach_not_judged_naming_the_cause(
+        self, second_only: bool
+    ) -> None:
+        """A mock compiler's `-print-prog-name=readelf` prints `readelf`: `reach` prints B-D60's line, for any compiler.
+
+        The valid project's database names two compilers, `cc` for the C source and `c++` for the rest; the mock is
+        either every entry's or the second compiler's alone, which a toolchain lookup run for the first compiler only
+        never asks.
+
+        Args:
+            second_only: Whether only the entries of the database's second distinct compiler name the mock.
+        """
         mock = compiler.install(self.tmp_path, readelf="readelf", machine="x86_64-conda-linux-gnu", version="15.2.0")
         self.repo.declare_key("cpp", "test", BUILD_AND_TEST)
         self.compiled.stage({})
         entries = _entries(self.repo.root / cpp_project.DATABASE)
+        distinct = list(dict.fromkeys(shlex.split(str(entry["command"]))[0] for entry in entries))
+        assert len(distinct) == 2, f"the database named {distinct!r}, not two compilers"
         for entry in entries:
             words = shlex.split(str(entry["command"]))
-            entry["command"] = shlex.join([str(mock), *words[1:]])
+            if not second_only or words[0] == distinct[1]:
+                entry["command"] = shlex.join([str(mock), *words[1:]])
         _write_entries(self.repo.root / cpp_project.DATABASE, entries)
 
         run = self.repo.launch(CHECK)
