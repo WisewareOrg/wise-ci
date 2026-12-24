@@ -12,7 +12,6 @@ TOOLS = (
     "aqua:koalaman/shellcheck",
     "aqua:mvdan/sh",
     "aqua:bats-core/bats-core",
-    "aqua:ast-grep/ast-grep",
     "aqua:BurntSushi/ripgrep",
 )
 _OPTIONAL = "require-double-brackets,check-extra-masked-returns,check-set-e-suppressed"
@@ -20,7 +19,7 @@ STEPS = (
     Step("shellcheck", ("shellcheck", "--norc", "-x", f"--enable={_OPTIONAL}", "{files}"), SCRIPTS),
     Step("shfmt", ("shfmt", "-d", "-i", "2", "-ci", "-bn", "{files}"), SCRIPTS),
     Step("bats", ("bats", "{files}"), ("*.bats",)),
-    Step("ast-grep, script length", ("ast-grep", "scan", "--config", "{pkg}/sgconfig.yml", "{files}"), SCRIPTS),
+    Step("script length", ("bash", "{pkg}/script-length.sh", "{files}"), SCRIPTS),
     _steps.LINE_LENGTH,
     _steps.UTF8,
 )
