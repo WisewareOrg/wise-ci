@@ -21,10 +21,14 @@ class Ecosystem(StrEnum):
     Attributes:
         PYPI: Python packages.
         GO: Go modules.
+        NPM: npm packages.
+        GIT: Git-hosted sources, as OSV spells them.
     """
 
     PYPI = "PyPI"
     GO = "Go"
+    NPM = "npm"
+    GIT = "GIT"
 
 
 class Record(NamedTuple):
@@ -51,12 +55,18 @@ class Config(NamedTuple):
         product_code: The `[tests] product-code` locations, `()` when absent.
         prepare: The `[environment] prepare` argv, or None when absent.
         not_exploitable: The `[[audit.not-exploitable]]` records, `()` when absent.
+        cpp_compile_commands: The `[cpp] compile-commands` paths, or None when absent.
+        cpp_test: The `[cpp] test` argv, or None when absent.
+        cpp_junit: The `[cpp] junit` path, or None when absent.
     """
 
     system: tuple[str, ...] | None
     product_code: tuple[str, ...]
     prepare: tuple[str, ...] | None
     not_exploitable: tuple[Record, ...]
+    cpp_compile_commands: tuple[str, ...] | None
+    cpp_test: tuple[str, ...] | None
+    cpp_junit: str | None
 
 
 def _tracked(root: Path) -> bool:
@@ -117,6 +127,26 @@ def _strings(table: dict[str, object], key: str, section: str) -> tuple[str, ...
     return tuple(value)
 
 
+def _string(table: dict[str, object], key: str, section: str) -> str | None:
+    """Take a string out of a table.
+
+    Args:
+        table: The table holding it.
+        key: The key.
+        section: The table's name, for the message.
+
+    Returns:
+        The string, or None when the key is absent.
+
+    Raises:
+        ConfigError: When the value is not a string.
+    """
+    value = table.get(key)
+    if value is not None and not isinstance(value, str):
+        raise ConfigError(f"[{section}] {key} must be a string")
+    return value
+
+
 def _records(audit: dict[str, object]) -> tuple[Record, ...]:
     """Read the `[[audit.not-exploitable]]` entries.
 
@@ -165,7 +195,7 @@ def read(root: Path) -> Config | None:
 
     Raises:
         ConfigError: When the file does not decode or parse, holds an unknown table or key, a value of the wrong
-            type or an empty `prepare`.
+            type or an empty `prepare`, `[cpp] test` or `[cpp] compile-commands`.
     """
     if not _tracked(root):
         return None
@@ -176,16 +206,28 @@ def read(root: Path) -> Config | None:
     except tomllib.TOMLDecodeError as error:
         raise ConfigError(f"{FILE} does not parse: {error}") from error
     for name in data:
-        if name not in ("audit", "environment", "tests"):
+        if name not in ("audit", "cpp", "environment", "tests"):
             raise ConfigError(f"unknown key {name!r}")
     environment = _table(data, "environment", {"prepare"})
     tests = _table(data, "tests", {"system", "product-code"})
     audit = _table(data, "audit", {"not-exploitable"})
+    cpp = _table(data, "cpp", {"compile-commands", "test", "junit"})
     prepare = _strings(environment, "prepare", "environment")
     if prepare is not None and not prepare:
         raise ConfigError("[environment] prepare must not be empty")
+    compile_commands = _strings(cpp, "compile-commands", "cpp")
+    test = _strings(cpp, "test", "cpp")
+    for key, value in (("compile-commands", compile_commands), ("test", test)):
+        if value is not None and not value:
+            raise ConfigError(f"[cpp] {key} must not be empty")
     return Config(
-        _strings(tests, "system", "tests"), _strings(tests, "product-code", "tests") or (), prepare, _records(audit)
+        _strings(tests, "system", "tests"),
+        _strings(tests, "product-code", "tests") or (),
+        prepare,
+        _records(audit),
+        compile_commands,
+        test,
+        _string(cpp, "junit", "cpp"),
     )
 
 
