@@ -1067,16 +1067,22 @@ class TestRunner:
         path.write_text(text)
         return path
 
-    def run_codeql_sarif(self, cwd: Path | None = None) -> RunResult:
+    def run_codeql_sarif(self, cwd: Path | None = None, package: str | None = None) -> RunResult:
         """Run `--codeql-sarif` with `RUNNER_TEMP` naming the case's directory.
 
         Args:
             cwd: Where the run starts, the root when None.
+            package: The package to walk, the case's mock package when None.
 
         Returns:
             The run.
         """
-        return self.run("--codeql-sarif", cwd=cwd, env={"RUNNER_TEMP": str(self.package_dir.parent / "runner-temp")})
+        return self.run(
+            "--codeql-sarif",
+            cwd=cwd,
+            package=package,
+            env={"RUNNER_TEMP": str(self.package_dir.parent / "runner-temp")},
+        )
 
     @pytest.mark.parametrize("from_subdirectory", [False, True], ids=["relative-uri", "file-uri-from-a-subdirectory"])
     def test_the_codeql_sarif_option_drops_results_in_untracked_files(self, from_subdirectory: bool) -> None:
@@ -1229,6 +1235,7 @@ class TestRunner:
         cpp_project.assert_toolchain()
         self.repo.commit()
         cpp_project.Compiled(self.repo).prepare()
+        self.capfd.readouterr()
         _testing.set_environ(self.monkeypatch, self.repo.env)
         extracted = [
             name
@@ -1247,7 +1254,7 @@ class TestRunner:
         ]
         path = self.write_sarif(json.dumps(sarif), "cpp")
 
-        result = self.run_codeql_sarif()
+        result = self.run_codeql_sarif(package=_runner.PACKAGE)
 
         kept = sorted(
             (found["ruleId"], found["locations"][0]["physicalLocation"]["artifactLocation"]["uri"])
