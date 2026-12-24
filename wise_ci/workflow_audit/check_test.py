@@ -48,7 +48,8 @@ class Seed(NamedTuple):
         path: The seed's workflow file.
         text: The seed's text.
         part: The part whose section holds the marker, or None for a file no part reports.
-        marker: A text only that part's section holds for this seed; the seed's path when no marker is the tool's.
+        marker: A text only that part's section holds for this seed; a whole line when `whole`.
+        whole: Whether the marker is a line the check words itself.
     """
 
     rule: str
@@ -56,6 +57,7 @@ class Seed(NamedTuple):
     text: str
     part: str | None
     marker: str
+    whole: bool = False
 
 
 def workflow(job: str, *, top: str = "permissions: {}\n", defaults: str | None = DEFAULTS) -> str:
@@ -102,6 +104,19 @@ def lines_of(run: Run, part: str) -> list[str]:
         The section's non-empty lines.
     """
     return [line for line in _testing.sections(run.output, CHECK).get(part, "").splitlines() if line]
+
+
+def holds(section: str, seed: Seed) -> bool:
+    """Say whether a section holds a seed's marker, as a whole line when the check words it.
+
+    Args:
+        section: One part's section.
+        seed: The seed.
+
+    Returns:
+        True when the marker is there.
+    """
+    return seed.marker in section.splitlines() if seed.whole else seed.marker in section
 
 
 def line_of(text: str, needle: str) -> int:
@@ -163,19 +178,33 @@ PWSH_AND_BASH = workflow(
     f"    defaults:\n      run:\n        shell: bash\n{STEPS}", defaults="defaults:\n  run:\n    shell: pwsh\n"
 )
 
+
+def shell_seed(name: str, text: str, finding: str) -> Seed:
+    """Write a seed of the shell declaration: the line it reports is the `run:` step's, whole.
+
+    Args:
+        name: The seed's file name.
+        text: The seed's text.
+        finding: What follows the line's `<path>:<line>: `, without the rule.
+
+    Returns:
+        The seed.
+    """
+    path = seed_path(name)
+    return Seed("SH-12", path, text, "shell declaration", f"{path}:{line_of(text, '- run:')}: {finding} (SH-12)", True)
+
+
 TREE = (
     Seed("SEC-1", seed_path("undocumented.yml"), UNDOCUMENTED, "zizmor", "undocumented-permissions"),
     Seed("SEC-1", seed_path("excessive.yml"), EXCESSIVE, "zizmor", "excessive-permissions"),
     Seed("workflow audit", seed_path("tagged.yml"), TAGGED, "zizmor", "unpinned-uses"),
     Seed("workflow audit", seed_path("undefined.yml"), UNDEFINED, "actionlint", 'undefined variable "nothere"'),
     Seed("SH-6", seed_path("unquoted.yml"), UNQUOTED, "actionlint", "SC2086"),
-    Seed("SH-12", seed_path("undeclared.yml"), SHELL_FREE, "shell declaration", seed_path("undeclared.yml")),
-    Seed("SH-12", seed_path("job_sh.yml"), JOB_SH, "shell declaration", seed_path("job_sh.yml")),
-    Seed("SH-12", seed_path("step_sh.yml"), STEP_SH, "shell declaration", seed_path("step_sh.yml")),
-    Seed("SH-12", seed_path("step_bash_e.yml"), STEP_BASH_E, "shell declaration", seed_path("step_bash_e.yml")),
-    Seed(
-        "SH-12", seed_path("undeclared_yaml.yaml"), SHELL_FREE, "shell declaration", seed_path("undeclared_yaml.yaml")
-    ),
+    shell_seed("undeclared.yml", SHELL_FREE, "no shell is declared"),
+    shell_seed("job_sh.yml", JOB_SH, "shell sh is not bash"),
+    shell_seed("step_sh.yml", STEP_SH, "shell sh is not bash"),
+    shell_seed("step_bash_e.yml", STEP_BASH_E, "shell bash -e {0} is not bash"),
+    shell_seed("undeclared_yaml.yaml", SHELL_FREE, "no shell is declared"),
     Seed("SH-12", seed_path("step_bash_alone.yml"), STEP_BASH_ALONE, None, seed_path("step_bash_alone.yml")),
     Seed("SH-12", seed_path("pwsh_and_bash.yml"), PWSH_AND_BASH, None, seed_path("pwsh_and_bash.yml")),
     Seed("COD-3", seed_path("bare_ignore.yml"), BARE_IGNORE, "records", seed_path("bare_ignore.yml")),
@@ -228,9 +257,9 @@ class TestSeedTree:
         """
         found = _testing.sections(tree.output, CHECK)
 
-        assert seed.marker in found[seed.part or ""], f"{seed.part}'s section lacks {seed.marker!r}: {found!r}"
+        assert holds(found[seed.part or ""], seed), f"{seed.part}'s section lacks {seed.marker!r}: {found!r}"
         for part in PARTS:
-            assert part == seed.part or seed.marker not in found[part], f"{part}'s section holds {seed.marker!r}"
+            assert part == seed.part or not holds(found[part], seed), f"{part}'s section holds {seed.marker!r}"
 
     @pytest.mark.parametrize(
         "seed", [seed for seed in TREE if seed.part is None], ids=lambda seed: Path(seed.path).name
@@ -269,7 +298,7 @@ class TestSeedTree:
 
         records = lines_of(tree, "records")
 
-        assert any(found.startswith(f"{path}:{line}:") for found in records), f"records' section was {records!r}"
+        assert f"{path}:{line}: # zizmor: ignore has no reason" in records, f"records' section was {records!r}"
         for part in PARTS[:-1]:
             assert path not in lines_of(tree, part), f"{part}'s section names {path}"
 
@@ -375,7 +404,9 @@ class TestOwnLaunches:
 
         section = _testing.sections(run.output, CHECK)["shell declaration"]
         assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
-        assert path in section, f"shell declaration's section was {section!r}"
+        assert f"not judged: {path}: does not load as a YAML mapping" in section.splitlines(), (
+            f"shell declaration's section was {section!r}"
+        )
 
     def test_a_workflow_that_is_not_tracked_is_nothing_to_judge(self, tmp_path: Path) -> None:
         """A repository whose only workflow is untracked holds nothing to judge.
@@ -504,7 +535,7 @@ class TestStatusTable:
 
         found = _testing.sections(capfd.readouterr().out, CHECK)
         assert verdict == Verdict.NOT_JUDGED, f"verdict was {verdict!r}, expected NOT_JUDGED"
-        assert any(line.startswith("not judged: zizmor exited 15") for line in found["records"].splitlines()), (
+        assert "not judged: zizmor exited 15 over the rerun without ignores" in found["records"].splitlines(), (
             f"records' section was {found['records']!r}"
         )
 

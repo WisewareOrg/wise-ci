@@ -11,7 +11,8 @@ from wise_ci._records import Form, Record, Stale, stale, unexplained
 # form -> a file's text holding three records, and the lines of the two without a reason: a reason, bare, and with
 # ` -- ` and nothing after. The YAML and TOML-like texts hold an apostrophe that Python's tokenizer rejects, since
 # their forms are read from files that are not Python. The `.gitleaksignore` text holds three fingerprints: one under
-# a `#` line with a reason, one with no `#` line directly above it, and one under a bare `#`.
+# a `#` line holding a reason in plain words (no ` -- ` is needed), one with no `#` line directly above it, and one
+# under a bare `#`.
 THREE_RECORDS = {
     Form.NOQA: (
         "A = 1  # noqa: S101 -- a reason\nB = 1  # noqa: S101\nC = 1  # noqa: S101 -- \n",
@@ -34,7 +35,7 @@ THREE_RECORDS = {
         (2, 3),
     ),
     Form.GITLEAKSIGNORE: (
-        "# a test key -- the documented example\n"
+        "# the documented example key\n"
         "src/a.txt:aws-access-token:1\n"
         "src/b.txt:aws-access-token:2\n"
         "#\n"
