@@ -226,7 +226,6 @@ class NothingToJudge:
         run = self.bare.launch(self.CHECK)
 
         assert run.verdict == "nothing to judge", f"verdict was {run.verdict!r}; output:\n{run.output}"
-        assert _testing.sections(run.output, self.CHECK) == {}, f"a part ran; output:\n{run.output}"
         expected = "" if self.NOTHING_LINE is None else f"{self.NOTHING_LINE}\n"
         assert run.output == expected, f"standard output was {run.output!r}, expected {expected!r}"
 
