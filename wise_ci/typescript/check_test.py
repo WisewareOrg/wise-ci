@@ -982,6 +982,7 @@ MAIN = [
         src(COMPONENT, '<script lang="ts">', "  const label = 'x';", "</script>", "", "<p>{@debug label}</p>"),
         "svelte/no-at-debug-tags",
         suffix="svelte",
+        also=("svelte",),
     ),
 ]
 UNDOCUMENTED = [
