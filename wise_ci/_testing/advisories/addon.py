@@ -1,7 +1,8 @@
 """A mitmdump addon that answers each advisory service from the snapshot beside it; never shipped.
 
 A request to an advisory path of an intercepted host is answered from `<host>/<path>` in this directory, or refused
-with a 404 when no file is there; it is never forwarded. A path ending `.gz` is answered from the file without that
+with a 404 when no file is there; it is never forwarded. A POST is answered from the one file of its path, whatever its
+body holds. A path ending `.gz` is answered from the file without that
 suffix, gzipped on the fly, so the snapshot holds plain JSON. Every other request is forwarded untouched. With the
 `capture` option set to a directory, the addon answers nothing: it forwards advisory requests to the live service
 and writes each answer to `<capture>/<host>/<path>`, which is how the snapshot is renewed.
@@ -18,6 +19,7 @@ SNAPSHOT = Path(__file__).resolve().parent
 ADVISORY_PATHS = {
     "pypi.org": re.compile(r"/pypi/[^/]+/[^/]+/json"),
     "vuln.go.dev": re.compile(r"/(index/(db|modules)|ID/[^/]+)\.json\.gz"),
+    "registry.npmjs.org": re.compile(r"/-/npm/v1/security/(advisories/bulk|audits(/quick)?)"),
 }
 GZIP = ".gz"
 

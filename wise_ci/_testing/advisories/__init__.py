@@ -18,6 +18,9 @@ PYTHON_PACKAGE = "requests"
 PYTHON_VERSION = "2.19.1"
 GO_PACKAGE, GO_VERSION = go_proxy.VULNERABLE
 GO_ADVISORY = "GO-2022-1059"
+NPM_PACKAGE = "minimist"
+NPM_VERSION = "1.2.5"
+NPM_INTEGRITY = "sha512-FM9nNUYrRBAELZQT3xeZQ7fmMOBg6nWNmJKTcgsJeaLstP/UODVpGsr5OhXhhXg6f+qtJ8uiZ+PUxkDWcgIXLw=="
 
 
 class Vulnerability(NamedTuple):
@@ -81,3 +84,43 @@ def go_module(repo: FixtureRepo, directory: str) -> Vulnerability:
     )
     record = json.loads((SNAPSHOT / "vuln.go.dev" / "ID" / f"{GO_ADVISORY}.json").read_text(encoding="utf-8"))
     return Vulnerability(GO_PACKAGE, GO_VERSION, record["id"], frozenset(record["aliases"]))
+
+
+def npm_lock(repo: FixtureRepo, directory: str) -> Vulnerability:
+    """Write an npm project holding the package the snapshot holds an advisory for, as a development dependency.
+
+    Args:
+        repo: The repository to write into.
+        directory: The project's directory under the repository's root; `.` for the root.
+
+    Returns:
+        The advisory the locked package carries, read from the snapshot.
+    """
+    prefix = "" if directory == "." else f"{directory}/"
+    name = "vulnerable" if directory == "." else directory.replace("/", "-")
+    repo.write(
+        f"{prefix}package.json",
+        json.dumps(
+            {"name": name, "version": "0.0.0", "private": True, "devDependencies": {NPM_PACKAGE: NPM_VERSION}}, indent=2
+        )
+        + "\n",
+    )
+    root = {"name": name, "version": "0.0.0", "devDependencies": {NPM_PACKAGE: NPM_VERSION}}
+    entry = {
+        "version": NPM_VERSION,
+        "resolved": f"https://registry.npmjs.org/{NPM_PACKAGE}/-/{NPM_PACKAGE}-{NPM_VERSION}.tgz",
+        "integrity": NPM_INTEGRITY,
+        "dev": True,
+        "license": "MIT",
+    }
+    lock = {
+        "name": name,
+        "version": "0.0.0",
+        "lockfileVersion": 3,
+        "requires": True,
+        "packages": {"": root, f"node_modules/{NPM_PACKAGE}": entry},
+    }
+    repo.write(f"{prefix}package-lock.json", json.dumps(lock, indent=2) + "\n")
+    answer = SNAPSHOT / "registry.npmjs.org" / "-" / "npm" / "v1" / "security" / "advisories" / "bulk"
+    first = json.loads(answer.read_text(encoding="utf-8"))[NPM_PACKAGE][0]
+    return Vulnerability(NPM_PACKAGE, NPM_VERSION, first["url"].rsplit("/", 1)[1], frozenset())
