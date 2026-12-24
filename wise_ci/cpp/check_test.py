@@ -17,11 +17,10 @@ from typing import NamedTuple
 
 import pytest
 
-from wise_ci import _runner, _testing, _text
+from wise_ci import _testing, _text
 from wise_ci._runner import Verdict
 from wise_ci._sarif import Review, SarifError, Scope
 from wise_ci._testing import cpp_project, wiring
-from wise_ci._testing.package_copy import package_copy
 from wise_ci._testing.repo import FixtureRepo, Run, render_toml
 from wise_ci.cpp import check, fixtures
 
@@ -1652,27 +1651,28 @@ class TestOwnLaunches:
         assert len(found) > 1, f"clang-tidy's own text did not come before the line:\n{run.output}"
 
     def test_a_misspelt_custom_matcher_in_the_shipped_configuration_makes_tidy_not_judged_printing_clang_tidys_line(
-        self,
+        self, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
     ) -> None:
-        """A package copy whose `clang-tidy.yml` holds a misspelt matcher: the `[clang-tidy-config]` line is printed."""
-        parent = self.directory / "scratch"
-        configuration = package_copy(parent) / "cpp" / "clang-tidy.yml"
-        original = configuration.read_text(encoding="utf-8")
+        """A copy of `clang-tidy.yml` with a misspelt matcher stands in for the shipped one: its error line is printed.
+
+        Args:
+            monkeypatch: The case's patcher.
+            capfd: Captures what the check prints, at the descriptor.
+        """
+        original = check.TIDY_SETTINGS.read_text(encoding="utf-8")
+        configuration = self.directory / "clang-tidy.yml"
         configuration.write_text(original.replace("realFloatingPointType", "realFloatingPointTypo"), encoding="utf-8")
         assert configuration.read_text(encoding="utf-8") != original, "the shipped matcher was not found to misspell"
+        monkeypatch.setattr(check, "TIDY_SETTINGS", configuration)
+        monkeypatch.chdir(self.repo.root)
+        _testing.set_environ(monkeypatch, self.repo.env)
 
-        done = subprocess.run(
-            _runner.child_argv(_runner.PACKAGE, CHECK),
-            cwd=self.repo.root,
-            env={**self.repo.env, "PYTHONPATH": str(parent)},
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        verdict = check.main()
 
-        run = Run(_runner.words(done.returncode), done.stdout, done.stderr)
-        self.assert_verdict(run, "not judged")
-        assert any(line.endswith("[clang-tidy-config]") for line in section_lines(run, "tidy")), f"tidy:\n{run.output}"
+        printed = capfd.readouterr().out
+        tidy = _testing.sections(printed, CHECK).get("tidy", "").strip("\n").splitlines()
+        assert verdict == Verdict.NOT_JUDGED, f"verdict was {verdict!r}; output:\n{printed}"
+        assert any(line.endswith("[clang-tidy-config]") for line in tidy), f"tidy:\n{printed}"
 
     def test_a_source_in_the_first_database_only_fails_for_the_second_naming_it_and_the_database(self) -> None:
         """Two declared databases, the second the first less one entry: the dropped source fails for the second."""
