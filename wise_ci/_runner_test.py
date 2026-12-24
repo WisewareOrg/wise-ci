@@ -15,9 +15,12 @@ import pytest
 import yaml
 
 from wise_ci import _config, _runner, _testing
+from wise_ci._testing import cpp_project
+from wise_ci._testing.package_copy import package_copy, run_in_copy
 from wise_ci._testing.repo import FixtureRepo, Link, compose
 from wise_ci._testing.sarif import document
 from wise_ci._testing.sarif import result as sarif_result
+from wise_ci.cpp import fixtures
 from wise_ci.go import environment as go_environment
 
 PASSING_BODY = "return Verdict.PASSED"
@@ -61,6 +64,28 @@ PRINT_PREPARED_MARKER = f'print("prepared=" + str(Path("{MARKER_FILE}").exists()
 
 
 A_CONFIG = "queries:\n  - uses: codeql/example\npaths-ignore:\n  - gen\n"
+RAISING_HOOK = (
+    "def sarif_review(root, sarif):\n"
+    "    from wise_ci._sarif import SarifError\n"
+    "    raise SarifError({path!r}, 'cause')\n"
+)
+CPP_FACTS = """import json
+import sys
+from pathlib import Path
+
+import yaml
+
+from wise_ci import _runner
+
+check = next(found for found in _runner.discover("wise_ci").checks if found.name == "cpp")
+shipped = yaml.safe_load((check.path / "codeql-config.yml").read_text(encoding="utf-8"))
+files = sorted(check.file_set(Path(sys.argv[1])))
+print(json.dumps({"shipped": shipped, "files": files, "directory": str(check.path)}))
+"""
+RUN_RUNNER = "import sys\n\nfrom wise_ci import _runner\n\nsys.exit(_runner.main(sys.argv[1:]))\n"
+EXTRACTED = "cpp/diagnostics/successfully-extracted-files"
+NOT_EXTRACTED_SOURCE = f"{cpp_project.DIRECTORY}/src/clean.c"
+FPRIME_RULE = "wise-ci/fprime/implicit-this"
 
 
 class RunResult(NamedTuple):
@@ -157,6 +182,7 @@ class TestRunner:
         codeql: dict[str, str] | None = None,
         file_set: list[str] | None = None,
         readme: bool = True,
+        sarif_review: str | None = None,
     ) -> None:
         """Write a valid mock check whose `main` runs one line.
 
@@ -167,6 +193,7 @@ class TestRunner:
             codeql: The `CODEQL` declaration, or None for none.
             file_set: The paths `file_set(root)` returns when `codeql` is declared and the file exists under the root.
             readme: Whether the check has its README.
+            sarif_review: The source of a `sarif_review` function written after `file_set`, or None for none.
         """
         text = MOCK_HEADER
         if github_api is not None:
@@ -176,6 +203,8 @@ class TestRunner:
                 f"\nCODEQL = {codeql!r}\n\n\ndef file_set(root):\n"
                 f"    return [path for path in {file_set or []!r} if (root / path).is_file()]\n"
             )
+        if sarif_review is not None:
+            text += f"\n\n{sarif_review}"
         text += f"\n\ndef main():\n    {body}\n"
         tree = {f"{name}/__init__.py": INIT, f"{name}/check.py": text}
         if readme:
@@ -502,6 +531,68 @@ class TestRunner:
         result = self.run("--codeql-matrix")
 
         assert result.output.splitlines()[1] == 'config={"c": ""}', f"output was {result.output!r}"
+
+    def test_the_real_cpp_check_from_a_package_copy_ships_its_configuration_and_its_queries_pack(self) -> None:
+        """The copy under the root's ignored `.venv` gives `c-cpp`; its `config` is the shipped file plus the pack."""
+        self.repo.write(".gitignore", ".venv/\n")
+        self.repo.write("tracked.c", "")
+        self.repo.commit()
+        self.repo.write("untracked.c", "", tracked=False)
+        site = self.repo.root / ".venv" / "lib" / "site-packages"
+        package_copy(site)
+        found = run_in_copy(site, CPP_FACTS, str(self.repo.root))
+        assert found.returncode == 0, f"reading the copy's cpp check exited {found.returncode}: {found.stderr[-500:]!r}"
+        facts = json.loads(found.stdout)
+        pack = Path(facts["directory"]).resolve() / "queries"
+
+        run = run_in_copy(site, RUN_RUNNER, "--codeql-matrix")
+
+        lines = run.stdout.splitlines()
+        assert run.returncode == 0, f"exit status {run.returncode}, standard error {run.stderr!r}"
+        assert {"language": "c-cpp", "build-mode": "none"} in json.loads(lines[0].removeprefix("matrix="))["include"], (
+            f"output was {lines}"
+        )
+        queries = [*facts["shipped"]["queries"], {"uses": f"./{pack.relative_to(self.repo.root.resolve()).as_posix()}"}]
+        expected = {
+            **{key: value for key, value in facts["shipped"].items() if key != "paths"},
+            "queries": queries,
+            "paths": facts["files"],
+        }
+        config = yaml.safe_load(json.loads(lines[1].removeprefix("config="))["c-cpp"])
+        assert config == expected, f"c-cpp's configuration was {config}, expected {expected}"
+        assert facts["files"] == ["tracked.c"], f"the check's file set was {facts['files']}"
+
+    def test_a_check_shipping_a_queries_pack_outside_the_root_is_refused(self) -> None:
+        """A check with a file and a `queries/` directory outside the repository root fails the matrix, naming it."""
+        self.repo.write("x.q", "")
+        self.add_check("q_lang", PASSING_BODY, codeql={"language": "q", "build-mode": "none"}, file_set=["x.q"])
+        self.write_tree({"q_lang/codeql-config.yml": A_CONFIG, "q_lang/queries/qlpack.yml": "name: q\n"})
+
+        result = self.run("--codeql-matrix")
+
+        assert result.stderr == "wise-ci: q_lang: queries/ is outside the repository root\n", (
+            f"standard error was {result.stderr!r}"
+        )
+        assert result.status == 1, f"exit status {result.status}, expected 1"
+
+    @pytest.mark.parametrize("real", [False, True], ids=["a-mock-with-no-file", "the-real-package-with-no-c-file"])
+    def test_a_check_with_no_file_is_not_composed_so_its_queries_pack_is_not_read(self, real: bool) -> None:
+        """A check whose file set is empty has no leg and no key, though its `queries/` is outside the root.
+
+        Args:
+            real: Whether the package is the real `wise_ci` over a repository tracking no C or C++ file.
+        """
+        if real:
+            self.repo.write("module.py", "")
+            self.repo.commit()
+        else:
+            self.add_check("q_lang", PASSING_BODY, codeql={"language": "q", "build-mode": "none"}, file_set=[])
+            self.write_tree({"q_lang/codeql-config.yml": A_CONFIG, "q_lang/queries/qlpack.yml": "name: q\n"})
+
+        result = self.run("--codeql-matrix", package=_runner.PACKAGE if real else None)
+
+        assert result.status == 0, f"exit status {result.status}, standard error {result.stderr!r}"
+        assert not {"q", "c-cpp"} & set(self.config(result)), f"config keys were {sorted(self.config(result))}"
 
     def test_the_codeql_matrix_reads_each_file_set_from_the_root_whatever_the_start(self) -> None:
         """Started in a subdirectory, `--codeql-matrix` lists the same legs as from the root."""
@@ -1057,6 +1148,94 @@ class TestRunner:
             assert "no check declares" not in named[0], f"{path} was refused as no check's: {named}"
         assert result.status == 1, f"exit status {result.status}, expected 1"
 
+    def test_a_check_with_no_review_hook_has_only_its_untracked_results_dropped(self) -> None:
+        """A check that declares `CODEQL` and no `sarif_review` gets `drop_untracked` alone, and one count line."""
+        self.repo.write("src/tracked.py", "x\n")
+        self.repo.write("src/untracked.py", "x\n", tracked=False)
+        self.add_check("a_lang", PASSING_BODY, codeql={"language": "a", "build-mode": "none"}, file_set=[])
+        kept = sarif_result("src/tracked.py", "kept")
+        path = self.write_sarif(json.dumps(document([kept, sarif_result("src/untracked.py", "gone")])), "a")
+
+        result = self.run_codeql_sarif()
+
+        assert json.loads(path.read_text()) == document([kept]), f"the rewritten file was {path.read_text()!r}"
+        assert result.output.splitlines() == [f"codeql-sarif: {path}: 1 results in untracked files dropped"], (
+            f"standard output was {result.output!r}"
+        )
+        assert result.status == 0, f"exit status {result.status}, expected 0"
+
+    @pytest.mark.parametrize(
+        ("raised", "line"),
+        [
+            pytest.param("the-path", "codeql-sarif: the-path: cause\n", id="row-9-a-refusal-with-a-path"),
+            pytest.param(None, "codeql-sarif: cause\n", id="row-15-a-refusal-with-no-path"),
+        ],
+    )
+    def test_a_review_hooks_refusal_is_printed_and_leaves_the_file_as_it_was(
+        self, raised: str | None, line: str
+    ) -> None:
+        """The hook's `SarifError` reaches standard error as its words, with its path only when it has one.
+
+        Args:
+            raised: The path the hook's `SarifError` holds, or None.
+            line: The one line standard error is.
+        """
+        self.add_check(
+            "a_lang",
+            PASSING_BODY,
+            codeql={"language": "a", "build-mode": "none"},
+            file_set=[],
+            sarif_review=RAISING_HOOK.format(path=raised),
+        )
+        text = json.dumps(document([]))
+        path = self.write_sarif(text, "a")
+
+        result = self.run_codeql_sarif()
+
+        assert result.stderr == line, f"standard error was {result.stderr!r}"
+        assert path.read_text() == text, f"the file became {path.read_text()!r}"
+        assert result.status == 1, f"exit status {result.status}, expected 1"
+
+    def test_the_cpp_hook_drops_flight_results_outside_flight_code_and_adds_the_unextracted_file(self) -> None:
+        """Over the prepared builder, an F´ result in test code goes, the flight unit's stays, a file is unextracted."""
+        fixtures.build_valid(self.repo)
+        cpp_project.assert_toolchain()
+        self.repo.commit()
+        cpp_project.Compiled(self.repo).prepare()
+        _testing.set_environ(self.monkeypatch, self.repo.env)
+        extracted = [
+            name
+            for name in cpp_project.FILES
+            if name.endswith((".c", ".cpp", ".h", ".hpp")) and name != NOT_EXTRACTED_SOURCE
+        ]
+        sarif = document(
+            [
+                sarif_result(cpp_project.FLIGHT_UNIT, FPRIME_RULE),
+                sarif_result(f"{cpp_project.DIRECTORY}/test/foo_test.cpp", FPRIME_RULE),
+            ]
+        )
+        sarif["runs"][0]["invocations"][0]["toolExecutionNotifications"] = [
+            {"descriptor": {"id": EXTRACTED}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": name}}}]}
+            for name in extracted
+        ]
+        path = self.write_sarif(json.dumps(sarif), "cpp")
+
+        result = self.run_codeql_sarif()
+
+        kept = sorted(
+            (found["ruleId"], found["locations"][0]["physicalLocation"]["artifactLocation"]["uri"])
+            for found in json.loads(path.read_text())["runs"][0]["results"]
+        )
+        assert kept == sorted(
+            [(FPRIME_RULE, cpp_project.FLIGHT_UNIT), ("wise-ci/cpp/not-extracted", NOT_EXTRACTED_SOURCE)]
+        ), f"the results were {kept}"
+        assert result.output.splitlines() == [
+            f"codeql-sarif: {path}: 0 results in untracked files dropped",
+            f"codeql-sarif: {path}: 1 results outside wise-ci/fprime/ scope dropped",
+            f"codeql-sarif: {path}: 1 files not analysed",
+        ], f"standard output was {result.output!r}"
+        assert result.status == 0, f"exit status {result.status}, standard error {result.stderr!r}"
+
     @pytest.mark.parametrize(
         "runner_temp",
         [pytest.param(None, id="unset"), pytest.param("", id="empty")],
@@ -1352,6 +1531,27 @@ class TestRunner:
             {"noquery": "codeql-config.yml without CODEQL"},
             id="row-15-codeql-config-without-codeql",
         ),
+        pytest.param(
+            {
+                "badhook/__init__.py": INIT,
+                "badhook/check.py": f"{VALID_CHECK}\nCODEQL = {{'language': 'x', 'build-mode': 'none'}}\n"
+                "\n\ndef file_set(root):\n    return []\n\n\nsarif_review = 'x'\n",
+                "badhook/README.md": README,
+            },
+            {},
+            {"badhook": "sarif_review is not callable"},
+            id="row-16-a-hook-that-is-not-callable",
+        ),
+        pytest.param(
+            {
+                "nocodeql/__init__.py": INIT,
+                "nocodeql/check.py": f"{VALID_CHECK}\n\ndef sarif_review(root, sarif):\n    return None\n",
+                "nocodeql/README.md": README,
+            },
+            {},
+            {"nocodeql": "sarif_review without CODEQL"},
+            id="row-17-a-hook-with-no-codeql",
+        ),
         pytest.param({"eol.py": ""}, {}, {"eol.py": "not a check directory"}, id="row-12-module-file"),
         pytest.param(
             {
@@ -1454,3 +1654,23 @@ class TestCodeqlConfig:
         found = self.compose("paths:\n  - x\n", ["b.l", "a.l"])
 
         assert found == {"paths": ["a.l", "b.l"]}, f"codeql_config returned {found!r}"
+
+    def test_a_check_directory_holding_queries_gets_one_more_entry_naming_it_from_the_root(self) -> None:
+        """The shipped `queries` entries are followed by `uses: ./<the directory relative to the root>/queries`."""
+        self.check_dir = self.root / "site" / "lang"
+        (self.check_dir / "queries").mkdir(parents=True)
+
+        found = self.compose(A_CONFIG, ["a.l"])
+
+        shipped = yaml.safe_load(A_CONFIG)
+        expected = {**shipped, "queries": [*shipped["queries"], {"uses": "./site/lang/queries"}], "paths": ["a.l"]}
+        assert found == expected, f"codeql_config returned {found!r}"
+
+    def test_a_check_directory_holding_no_queries_keeps_the_shipped_entries(self) -> None:
+        """No `queries/` beside the check leaves `queries` as shipped."""
+        self.check_dir = self.root / "site" / "lang"
+        self.check_dir.mkdir(parents=True)
+
+        found = self.compose(A_CONFIG, ["a.l"])
+
+        assert found == {**yaml.safe_load(A_CONFIG), "paths": ["a.l"]}, f"codeql_config returned {found!r}"

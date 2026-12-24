@@ -10,6 +10,9 @@ from wise_ci import _sarif
 from wise_ci._testing.sarif import document, result
 
 TRACKED = frozenset({"src/a.py", "src/b.py", "a b.py"})
+NOT_EXTRACTED = "wise-ci/cpp/not-extracted"
+SCOPED_RULE = "wise-ci/fprime/implicit-this"
+FLIGHT_FILES = frozenset({"flight/a.cpp"})
 
 
 class TestLoad:
@@ -164,3 +167,91 @@ class TestDropUntracked:
 
         assert dropped == (0 if kept else 1), f"{dropped} results were dropped for {located}"
         assert sarif == document([result(located)] if kept else []), f"the document was {sarif}"
+
+
+class TestAddNotAnalysed:
+    """`_sarif.add_not_analysed` over constructed documents, observed as the mapping and the count it returns."""
+
+    def entry(self, path: str) -> "_sarif.NotAnalysed":
+        """Build the entry for one file.
+
+        Args:
+            path: The file's repository-relative path.
+
+        Returns:
+            The entry, its message the design's words.
+        """
+        return _sarif.NotAnalysed(path, NOT_EXTRACTED, f"{path} was not analysed: CodeQL did not extract it")
+
+    def test_one_entry_adds_one_result_at_line_1_and_one_error_rule_the_result_points_at(self) -> None:
+        """The result is at line 1; the driver gains an `error` rule, with no security tag, which it points at."""
+        sarif = document([])
+
+        added = _sarif.add_not_analysed(sarif, files=[self.entry("a.cpp")])
+
+        run = sarif["runs"][0]
+        rules = run["tool"]["driver"]["rules"]
+        (found,) = run["results"]
+        location = found["locations"][0]["physicalLocation"]
+        assert added == 1, f"{added} was returned, expected 1"
+        assert (found["ruleId"], found["message"]["text"]) == (NOT_EXTRACTED, self.entry("a.cpp").message), (
+            f"result {found}"
+        )
+        assert (location["artifactLocation"]["uri"], location["region"]["startLine"]) == ("a.cpp", 1), f"at {location}"
+        assert rules[found["rule"]["index"]]["id"] == NOT_EXTRACTED, f"the result points at {found['rule']} in {rules}"
+        assert rules[found["rule"]["index"]]["properties"]["problem.severity"] == "error", f"the rule is {rules}"
+        assert "security" not in rules[found["rule"]["index"]]["properties"].get("tags", []), f"the rule is {rules}"
+        assert "extensions" not in run["tool"], f"the tool was {run['tool']}"
+
+    def test_two_entries_of_one_rule_add_one_rule_and_two_results(self) -> None:
+        """The rule is appended once, however many files carry it."""
+        sarif = document([])
+        before = len(sarif["runs"][0]["tool"]["driver"]["rules"])
+
+        added = _sarif.add_not_analysed(sarif, files=[self.entry("a.cpp"), self.entry("b.cpp")])
+
+        run = sarif["runs"][0]
+        rules = run["tool"]["driver"]["rules"]
+        assert added == 2, f"{added} was returned, expected 2"
+        assert [found["id"] for found in rules].count(NOT_EXTRACTED) == 1 and len(rules) == before + 1, f"rules {rules}"
+        assert len(run["results"]) == 2, f"results {run['results']}"
+        assert {found["rule"]["index"] for found in run["results"]} == {len(rules) - 1}, f"results {run['results']}"
+
+    def test_an_empty_collection_changes_nothing(self) -> None:
+        """No entry leaves the document as it was and returns 0."""
+        sarif = document([result("a.cpp")])
+        before = copy.deepcopy(sarif)
+
+        added = _sarif.add_not_analysed(sarif, files=[])
+
+        assert added == 0, f"{added} was returned, expected 0"
+        assert sarif == before, f"the document was {sarif}"
+
+
+class TestDropOutOfScope:
+    """`_sarif.drop_out_of_scope` over constructed documents, observed as the mapping and the count it returns."""
+
+    @pytest.mark.parametrize(
+        ("uri", "rule", "kept"),
+        [
+            pytest.param("test/b.cpp", SCOPED_RULE, False, id="a-scoped-rule-outside-the-files-is-dropped"),
+            pytest.param("flight/a.cpp", SCOPED_RULE, True, id="a-scoped-rule-inside-the-files-is-kept"),
+            pytest.param("test/b.cpp", "cpp/jsf/av-rule-3", True, id="another-rule-outside-the-files-is-kept"),
+        ],
+    )
+    def test_only_a_result_of_the_scoped_rules_outside_the_files_is_dropped_and_counted(
+        self, uri: str, rule: str, kept: bool
+    ) -> None:
+        """A result goes only when its rule has the prefix and its file is not flight code.
+
+        Args:
+            uri: The result's repository-relative path.
+            rule: The result's `ruleId`.
+            kept: Whether the result stays.
+        """
+        sarif = document([result(uri, rule)])
+
+        dropped = _sarif.drop_out_of_scope(sarif, scope=_sarif.Scope("wise-ci/fprime/", FLIGHT_FILES))
+
+        assert dropped == (0 if kept else 1), f"{dropped} results were dropped for {rule} at {uri}"
+        assert sarif == document([result(uri, rule)] if kept else []), f"the document was {sarif}"

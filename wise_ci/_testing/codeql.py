@@ -60,7 +60,9 @@ SEEDS: dict[str, str] = {
     "cert/flp32.cpp": "#include <cmath>\ndouble inverse(double x) { return std::acos(x); }\n",
     "cert/int32_add.cpp": "int add(int a, int b) { return a + b; }\n",
     "cert/int32_mul.cpp": "int multiply(int a, int b) { return a * b; }\n",
-    "cert/int32_div.cpp": "int divide(int a, int b) {\n    if (b == 0) {\n        return 0;\n    }\n    return a / b;\n}\n",
+    "cert/int32_div.cpp": (
+        "int divide(int a, int b) {\n    if (b == 0) {\n        return 0;\n    }\n    return a / b;\n}\n"
+    ),
     "cert/int32_guarded.cpp": (
         "int add(int a, int b) {\n"
         "    if (a > -1000 && a < 1000 && b > -1000 && b < 1000) {\n"

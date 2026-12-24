@@ -4,8 +4,9 @@
 one run holding the `cpp/baseline/expected-extracted-files` and `cpp/diagnostics/successfully-extracted-files`
 notifications and the five `wise-ci/` results. The review reads the tracked C and C++ files of a repository root.
 
-`TestQuerySet`, `TestJplSuite` and `TestWiseCiQueries` run the real CodeQL CLI from the root `mise.toml`'s bundle over one
-session database of the seed tree (`_testing/codeql.py`), under the suite the shipped `codeql-config.yml` resolves to.
+`TestQuerySet`, `TestJplSuite` and `TestWiseCiQueries` run the real CodeQL CLI from the root `mise.toml`'s bundle
+over one session database of the seed tree (`_testing/codeql.py`), under the suite the shipped
+`codeql-config.yml` resolves to.
 They are the only classes that fetch it, and the plain job deselects them by name.
 """
 
