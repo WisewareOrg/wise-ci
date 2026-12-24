@@ -1,10 +1,10 @@
-"""Specifies `typescript`: the Node toolchain is pinned once, one Prettier floor holds, and the shipped tools judge every project.
+"""Specifies `typescript`: the Node toolchain is pinned once, one Prettier floor holds, shipped tools judge projects.
 
 The parts run in the order `toolchain`, `floor`, `install`, `format`, `lint`, `types`, `svelte`, `line length`,
 `utf-8` and `exports`, each under a `typescript: <name>` header. Every shipped tool runs once per project from the
 project's directory under the shipped settings, so a tool's own finding is read by its marker (a rule ID, a diagnostic
-code, a diff header) beside the file's path, and a line wise-ci prints is read whole. The seed tree holds every seed that
-changes one file or one project, each in its own file or project, and is launched once; a row that changes the
+code, a diff header) beside the file's path, and a line wise-ci prints is read whole. The seed tree holds every seed
+that changes one file or one project, each in its own file or project, and is launched once; a row that changes the
 environment, a repository file or the tracked set at the root has its own launch.
 """
 
@@ -42,7 +42,9 @@ BASE_TSCONFIG = {
 }
 
 
-def project(directory: str, files: Mapping[str, str], tsconfig: Mapping[str, object] | None = None) -> dict[str, str]:
+def project(
+    directory: str, files: Mapping[str, str | bytes], tsconfig: Mapping[str, object] | None = None
+) -> dict[str, str | bytes]:
     """Write the files of one seed project: no dependency, an empty lock and a `tsconfig.json`.
 
     Args:
@@ -157,16 +159,19 @@ class Seed(NamedTuple):
         suffix: The file's suffix.
         fails: Whether the part reports the file; False for a neighbour that must pass.
         also: Other parts that print a finding of the same defect, since the defect is itself theirs.
+        finding: The one JSON object the part's only line for the file holds after its leading timestamp, or None
+            where the marker alone is read.
     """
 
     rule: str
     unit: str
-    text: str
+    text: str | bytes
     part: str
     marker: str
     suffix: str = "ts"
     fails: bool = True
     also: tuple[str, ...] = ()
+    finding: Mapping[str, object] | None = None
 
     @property
     def path(self) -> str:
@@ -456,7 +461,8 @@ CORE = [
             "const flag = Math.random() > 0.5;",
             "if (flag)",
             "  console.log(",
-            "    'a message so long that it cannot stay on the line of the statement that prints it, so Prettier breaks it',",
+            "    'a message so long that it cannot stay on the line of the statement that prints it, "
+            "so Prettier breaks it',",
             "  );",
             "export {};",
         ),
@@ -1401,14 +1407,50 @@ TYPES = [
 
 
 TYPES.append(TypeSeed("vite.config", src("export default { name: 'vite' };"), "TS9037", fails=False))
+
+
+def svelte_finding(
+    kind: str, unit: str, start: tuple[int, int], end: tuple[int, int], message: str, code: int | str, source: str
+) -> Mapping[str, object]:
+    """Write the object svelte-check's `machine-verbose` output holds for one finding, every key.
+
+    Args:
+        kind: `ERROR` or `WARNING`.
+        unit: The component's stem.
+        start: The line and character the finding starts at.
+        end: The line and character it ends at.
+        message: The message.
+        code: The diagnostic code.
+        source: The tool that found it.
+
+    Returns:
+        The object.
+    """
+    found: dict[str, object] = {
+        "type": kind,
+        "filename": f"src/{unit}.svelte",
+        "start": {"line": start[0], "character": start[1]},
+        "end": {"line": end[0], "character": end[1]},
+        "message": message,
+        "code": code,
+    }
+    if source == "svelte":
+        found["codeDescription"] = {"href": f"https://svelte.dev/docs/svelte/compiler-warnings#{code}"}
+    found["source"] = source
+    return found
+
+
 SVELTE = [
     Seed(
         "TS-4",
         "svelteerror",
         src(COMPONENT, '<script lang="ts">', "  const label: string = 1;", "</script>", "", "<p>{label}</p>"),
         "svelte",
-        "ERROR",
+        "src/svelteerror.svelte",
         "svelte",
+        finding=svelte_finding(
+            "ERROR", "svelteerror", (2, 8), (2, 13), "Type 'number' is not assignable to type 'string'.", 2322, "ts"
+        ),
     ),
     Seed(
         "TS-4",
@@ -1423,9 +1465,18 @@ SVELTE = [
             "<p>{label}</p>",
         ),
         "svelte",
-        "WARNING",
+        "src/sveltewarning.svelte",
         "svelte",
         also=("lint",),
+        finding=svelte_finding(
+            "WARNING",
+            "sveltewarning",
+            (5, 0),
+            (5, 19),
+            "`<img>` element should have an alt attribute\nhttps://svelte.dev/e/a11y_missing_attribute",
+            "a11y_missing_attribute",
+            "svelte",
+        ),
     ),
     Seed(
         "TS-3",
@@ -1440,14 +1491,25 @@ SVELTE = [
             "<p>{first}</p>",
         ),
         "svelte",
-        "ERROR",
+        "src/sveltestrict.svelte",
         "svelte",
+        finding=svelte_finding(
+            "ERROR",
+            "sveltestrict",
+            (3, 8),
+            (3, 13),
+            "Type 'string | undefined' is not assignable to type 'string'.\n"
+            "  Type 'undefined' is not assignable to type 'string'.",
+            2322,
+            "ts",
+        ),
     ),
 ]
+LONG_LINE_TEXT = src("// " + "a" * 117 + " b", "export {};")
 LONG_LINE = Seed(
     "LANG-7",
     "longline",
-    src("// " + "a" * 117 + " b", "export {};"),
+    LONG_LINE_TEXT,
     "line length",
     "longer than 120 characters (LANG-7)",
 )
@@ -1467,7 +1529,14 @@ def width_line(length: int) -> str:
     return head + "d" * (length - len(head) - len(tail)) + tail
 
 
-def format_seed(unit: str, text: str | bytes, suffix: str = "ts", marker: str = "[warn]", **kwargs: object) -> Seed:
+def format_seed(
+    unit: str,
+    text: str | bytes,
+    suffix: str = "ts",
+    marker: str = "[warn]",
+    fails: bool = True,
+    also: tuple[str, ...] = (),
+) -> Seed:
     """Make a seed that `format` reports.
 
     Args:
@@ -1475,12 +1544,13 @@ def format_seed(unit: str, text: str | bytes, suffix: str = "ts", marker: str = 
         text: The file's text.
         suffix: The file's suffix.
         marker: What the finding holds.
-        **kwargs: Any other field of the seed.
+        fails: Whether the part reports the file.
+        also: Other parts that print a finding of the same defect.
 
     Returns:
         The seed.
     """
-    return Seed("TS-2", unit, text, "format", marker, suffix, **kwargs)  # type: ignore[arg-type]
+    return Seed("TS-2", unit, text, "format", marker, suffix, fails=fails, also=also)
 
 
 FORMAT = [
@@ -1687,7 +1757,7 @@ class TestSeedTree:
 
     @pytest.mark.parametrize("seed", SEEDS, ids=lambda seed: f"{seed.rule}-{seed.unit}")
     def test_a_seed_is_reported_with_its_marker_in_its_own_part_and_in_no_other(self, run: Run, seed: Seed) -> None:
-        """The seed's file has a line holding its marker in its part, or none for a neighbour, and no other part names it.
+        """The seed's file has a line holding its marker in its part (none for a neighbour), and no other part names it.
 
         Args:
             run: The run.
@@ -1701,6 +1771,9 @@ class TestSeedTree:
 
         if seed.fails:
             assert holding, f"{seed.part} held no {seed.marker!r} line for {seed.local}:\n{run.output}"
+            if seed.finding is not None:
+                kept = [json.loads(re.sub(r"^\d+ ", "", line, count=1)) for line in found]
+                assert kept == [seed.finding], f"{seed.part} held {kept!r} for {seed.local}"
         else:
             assert holding == [], f"{seed.part} reported {seed.local}: {holding!r}"
         assert elsewhere == [], f"{seed.local} was also named in {elsewhere!r}"
@@ -1709,7 +1782,7 @@ class TestSeedTree:
     def test_a_type_seed_fails_types_with_its_diagnostic_in_its_own_project_only(
         self, run: Run, seed: TypeSeed
     ) -> None:
-        """The project whose code breaks one option has an error of its code under its file in `types`, and nowhere else.
+        """The project whose code breaks one option has an error of its code under its file in `types` and nowhere else.
 
         Args:
             run: The run.
@@ -1748,7 +1821,7 @@ class TestSeedTree:
         Args:
             run: The run.
         """
-        line = f"{LONG_LINE.path}:{at(LONG_LINE.text, 'aaaa')}: longer than 120 characters (LANG-7)"
+        line = f"{LONG_LINE.path}:{at(LONG_LINE_TEXT, 'aaaa')}: longer than 120 characters (LANG-7)"
 
         assert line in section_lines(run, "line length"), f"line length was:\n{run.output}"
 
@@ -1765,7 +1838,7 @@ class TestSeedTree:
     def test_an_export_nothing_uses_fails_exports_with_its_file_line_and_name_whole(
         self, run: Run, path: str, needle: str, name: str
     ) -> None:
-        """Each unused export of the exports project prints `<file>:<line>: <name> is exported and no other module uses it`.
+        """Each unused export prints `<file>:<line>: <name> is exported and no other module uses it`.
 
         Args:
             run: The run.
@@ -1891,7 +1964,7 @@ class TestOwnLaunches:
         )
 
     def test_an_editorconfig_with_another_indent_changes_nothing(self) -> None:
-        """`--no-editorconfig`: a root `.editorconfig` asking for four-space indents leaves the two-space project passing."""
+        """`--no-editorconfig`: a root `.editorconfig` asking for four-space indents leaves the project passing."""
         run = self.launch({".editorconfig": "root = true\n\n[*]\nindent_style = space\nindent_size = 4\n"})
 
         assert run.verdict == "passed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
@@ -1915,8 +1988,8 @@ class TestOwnLaunches:
 
     def test_a_project_knip_json_ignoring_a_file_leaves_both_its_findings_reported(self) -> None:
         """`--config` the shipped file: a project `knip.json` ignoring the seed's file hides neither export finding."""
-        files = project(
-            EXPORTS_SEED_DIRECTORY, {"src/unused.ts": EXPORTS_SEED_TEXT, "src/index.ts": EXPORTS_SEED_ENTRY}
+        files: dict[str, str | bytes | None] = dict(
+            project(EXPORTS_SEED_DIRECTORY, {"src/unused.ts": EXPORTS_SEED_TEXT, "src/index.ts": EXPORTS_SEED_ENTRY})
         )
         files[f"{EXPORTS_SEED_DIRECTORY}/knip.json"] = json.dumps({"ignore": ["src/unused.ts"]})
 

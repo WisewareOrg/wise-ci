@@ -1,10 +1,11 @@
-"""Specifies `typescript_coverage`: every statement and branch of a project's product code is reached by a passing, unskipped test.
+"""Specifies `typescript_coverage`: every statement and branch of product code is reached by a passing, unskipped test.
 
 The parts run in the order `locations`, `install`, `tests`, `skips`, `system tier`, `reach`, each under a
-`typescript_coverage: <name>` header. A clean part prints nothing but npm's own text under `install`. The measured run is
-the project's own Vitest with istanbul imposed, over every tracked `*.test.ts` file outside the stated system locations,
-and test code is told by name, so a file a path word names test code is outside the population. Each launch holds one
-family of seeds, each in its own file and each named under its own part: a reach tree, a skips tree and a tests tree.
+`typescript_coverage: <name>` header. A clean part prints nothing but npm's own text under `install`. The measured run
+is the project's own Vitest with istanbul imposed, over every tracked `*.test.ts` file outside the stated system
+locations, and test code is told by name, so a file a path word names test code is outside the population. Each
+launch holds one family of seeds, each in its own file and each named under its own part: a reach tree, a skips tree
+and a tests tree.
 """
 
 import json
@@ -381,7 +382,7 @@ class TestReachTree:
         assert named == [], f"the file was named: {named!r}"
 
     def test_a_failing_spec_file_does_not_run_and_tests_names_none_of_its_cases(self, run: Run) -> None:
-        """A `*.spec.ts` file is not a measured test, whatever Vitest's default include says: `tests` holds no line for it.
+        """A `*.spec.ts` file is not a measured test, whatever Vitest's default include says: `tests` holds no line.
 
         Args:
             run: The run.
@@ -620,7 +621,7 @@ class TestOwnLaunches:
         return self.repo.launch(CHECK, **env)
 
     def test_the_valid_project_passes_with_every_part_run_and_nothing_printed_beside_npms_text(self) -> None:
-        """Two Vitest projects, one run measuring both: every statement and branch is reached, and nothing is skipped."""
+        """Two Vitest projects, one run measuring both: every statement and branch is reached and nothing is skipped."""
         run = self.repo.launch(CHECK)
 
         found = _testing.sections(run.output, CHECK)

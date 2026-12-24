@@ -1,4 +1,4 @@
-"""Specifies `typescript_audit`: every npm project has a committed, current lock, installs by `npm ci`, and holds no advisory.
+"""Specifies `typescript_audit`: every npm project has a committed, current lock, installs by `npm ci`, has no advisory.
 
 The parts run in the order `committed`, `current`, `advisories`, `installs`, each under a `typescript_audit: <name>`
 header, and a clean part prints nothing. A lock is named by its path. Every npm child runs from a temporary copy of the
@@ -221,7 +221,7 @@ class TestCommittedTree:
 
 
 class TestAudit:
-    """`typescript_audit` over a repository of minimal npm projects, committed and launched through the runner's child."""
+    """`typescript_audit` over a repository of minimal npm projects, committed and launched through the runner."""
 
     @pytest.fixture(autouse=True)
     def setup(self, tmp_path: Path) -> None:
@@ -301,7 +301,7 @@ class TestAudit:
         ], f"current was {section_lines(run, 'current')!r}"
 
     def test_a_workflow_steps_npm_install_fails_installs_naming_its_file_line_and_command(self) -> None:
-        """`_commands` reads the step; `installs.fails` judges it; the line is `<path>:<line>: <command>: installs without npm ci (TS-7)`."""
+        """`_commands` reads, `installs.fails` judges: `<path>:<line>: <command>: installs without npm ci`."""
         fixtures.build_valid(self.repo)
         text = "name: ci\non: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npm install\n"
         self.repo.write(WORKFLOW, text)
@@ -407,7 +407,7 @@ class TestAudit:
         assert section_lines(run, "advisories") == [line], f"advisories was {section_lines(run, 'advisories')!r}"
 
     def test_a_path_with_no_node_still_judges_by_the_wheels_npm(self) -> None:
-        """A repository's Node is not needed to judge a lock: over a `PATH` of `git` and `mise` alone the check passes."""
+        """A repository's Node is not needed to judge a lock: over a `PATH` of `git` and `mise` alone it passes."""
         fixtures.build_valid(self.repo)
         path = _testing.isolated_path(self.tmp_path / "no-node", ["git", "mise"])
 

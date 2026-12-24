@@ -6,10 +6,10 @@ import shutil
 from pathlib import Path
 
 import pytest
-from wise_ci.typescript.projects import Project
 
 from wise_ci._testing.repo import FixtureRepo, Untracked
 from wise_ci.typescript import projects
+from wise_ci.typescript.projects import Project
 
 PACKAGE = '{"name": "p", "version": "0.0.0", "private": true}\n'
 TSCONFIG = "{}\n"
@@ -39,7 +39,7 @@ class TestLayout:
         self.repo.commit()
 
     def test_a_project_is_the_directory_of_the_nearest_package_json_holding_a_tsconfig(self) -> None:
-        """Each file of the set, whatever its suffix, belongs to the project of the `package.json` and `tsconfig.json` above it."""
+        """Each file of the set, whatever its suffix, belongs to the project of the `package.json` above it."""
         files = ("a/c.cts", "a/m.mts", "a/s.svelte", "a/t.ts")
         self.repo.seed({"a/package.json": PACKAGE, "a/tsconfig.json": TSCONFIG, "a/notes.txt": "x\n"})
         self.repo.seed({path: MODULE for path in files})
