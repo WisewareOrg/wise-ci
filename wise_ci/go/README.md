@@ -1,14 +1,29 @@
 # go
 
 Runs the org Go standard over each tracked Go module, from the module's own directory, with `GOTOOLCHAIN=local` and
-`GOFLAGS=-mod=readonly`: `golangci-lint run --config golangci.yml ./...` (linters, `gofmt` and `gci`),
-`govulncheck -scan symbol ./...`, `go test -race ./...` and `go mod tidy -diff`. Each tool's exit status is the verdict.
-The Go toolchain is the repository's own, from the root mise file; the tools are pinned in
-[`../_tools/mise.toml`](../_tools/mise.toml). A repository tracking no `.go` file has nothing to judge, and a tracked
-`.go` file under no `go.mod` is reached by none of these, so the check reports it not judged.
+`GOFLAGS=-mod=readonly`. Each tool's exit status is the verdict, and the tools are pinned in
+[`../_tools/mise.toml`](../_tools/mise.toml). The Go toolchain is the repository's own, from the root mise file. A
+repository tracking no `.go` file has nothing to judge, and a tracked `.go` file under no `go.mod` is reached by none of
+these, so the check reports it not judged.
 
-Not decided by a tool's exit status, and so not run: Go coverage (`go test` has no threshold flag), vulnerabilities
-`govulncheck` reports below symbol level (its exit status counts only the called ones), and the toolchain pin.
+| Step | Command | Holds |
+|---|---|---|
+| golangci-lint | `golangci-lint run --config golangci.yml ./...` (linters, gosec, `gofmt`, `gci`) | GO-5, COD-3, LANG-6 and the lint rules |
+| govulncheck | `govulncheck -scan symbol ./...` | GO-5, the called symbols |
+| govulncheck package | `govulncheck -scan package ./...` | GO-5, a vulnerability in an imported package |
+| govulncheck module | `govulncheck -scan module` | GO-5, a vulnerability in a required module |
+| go test, coverage | `go test -race -covermode=atomic -coverpkg=./... -coverprofile=<file> ./...`, then `go-test-coverage --config go-test-coverage.yml` | GO-6, GO-8, LANG-5 |
+| go mod tidy | `go mod tidy -diff` | GO-7 |
+
+`go-test-coverage` fails a file, a package or the total under 100% of statements. Its configuration leaves out a file whose
+path names it test code (`mock`, `mocks`, `test`, `tests`, `testing`, `fixture`, `fixtures` as a word, the module path
+trimmed). `go test` alone reports a percentage and has no threshold flag. Considered: `go-test-coverage`
+(`vladopajic/go-test-coverage`, one binary, a YAML file of thresholds and exclusions, exit status is the verdict);
+`gotestsum` and `gocover-cobertura` (they convert and summarise, neither fails under a threshold); `octocov` (reads the
+GitHub API); an `awk` over `go tool cover -func` (code that reads a tool's output).
+
+Not run, since no tool's exit status decides it: the `#nosec` that suppresses no finding (needs a diff of two gosec runs),
+the system-test locations, the toolchain pin and a test in a file not named `_test.go`.
 
 ```sh
 uv run --locked wise-ci go
