@@ -4,7 +4,7 @@ import os
 import re
 import shutil
 import subprocess
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import NamedTuple
 
@@ -163,7 +163,7 @@ def record_children(monkeypatch: pytest.MonkeyPatch, *, run: bool = False) -> li
             return real(args, **kwargs)
         return subprocess.CompletedProcess(args, 0)
 
-    real = subprocess.run
+    real: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run
     monkeypatch.setattr(subprocess, "run", record)
     return children
 
