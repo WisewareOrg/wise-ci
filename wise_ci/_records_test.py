@@ -8,13 +8,38 @@ import pytest
 
 from wise_ci._records import Form, Record, Stale, stale, unexplained
 
-# form -> a file's text holding three records on lines 1 to 3: with a reason, bare, and with ` -- ` and nothing after.
+# form -> a file's text holding three records, and the lines of the two without a reason: a reason, bare, and with
+# ` -- ` and nothing after. The YAML and TOML-like texts hold an apostrophe that Python's tokenizer rejects, since
+# their forms are read from files that are not Python. The `.gitleaksignore` text holds three fingerprints: one under
+# a `#` line with a reason, one with no `#` line directly above it, and one under a bare `#`.
 THREE_RECORDS = {
-    Form.NOQA: "A = 1  # noqa: S101 -- a reason\nB = 1  # noqa: S101\nC = 1  # noqa: S101 -- \n",
+    Form.NOQA: (
+        "A = 1  # noqa: S101 -- a reason\nB = 1  # noqa: S101\nC = 1  # noqa: S101 -- \n",
+        (2, 3),
+    ),
     Form.TY_IGNORE: (
         "A = 1  # ty: ignore[invalid-assignment] -- a reason\n"
         "B = 1  # ty: ignore[invalid-assignment]\n"
-        "C = 1  # ty: ignore[invalid-assignment] -- \n"
+        "C = 1  # ty: ignore[invalid-assignment] -- \n",
+        (2, 3),
+    ),
+    Form.ZIZMOR: (
+        "a: it's  # zizmor: ignore[unpinned-uses] -- a reason\n"
+        "b: it's  # zizmor: ignore[unpinned-uses]\n"
+        "c: it's  # zizmor: ignore[unpinned-uses] -- \n",
+        (2, 3),
+    ),
+    Form.GITLEAKS_ALLOW: (
+        "a = it's  # gitleaks:allow -- a reason\nb = it's  # gitleaks:allow\nc = it's  # gitleaks:allow -- \n",
+        (2, 3),
+    ),
+    Form.GITLEAKSIGNORE: (
+        "# a test key -- the documented example\n"
+        "src/a.txt:aws-access-token:1\n"
+        "src/b.txt:aws-access-token:2\n"
+        "#\n"
+        "src/c.txt:aws-access-token:3\n",
+        (3, 5),
     ),
 }
 
@@ -24,14 +49,16 @@ class TestUnexplained:
 
     @pytest.mark.parametrize("form", THREE_RECORDS, ids=lambda form: form.name)
     def test_a_record_with_no_reason_is_reported_by_its_line(self, form: Form) -> None:
-        """Of three records, the one with a reason passes; the bare one and the one with nothing after ` -- ` fail.
+        """Of three records, the one with a reason passes; the other two are reported by their lines.
 
         Args:
             form: The record form the file's text holds.
         """
-        found = unexplained(THREE_RECORDS[form], form)
+        text, expected = THREE_RECORDS[form]
 
-        assert found == (2, 3), f"unexplained({form.name}) was {found}, expected the bare line 2 and the empty line 3"
+        found = unexplained(text, form)
+
+        assert found == expected, f"unexplained({form.name}) was {found}, expected the lines {expected}"
 
     @pytest.mark.parametrize(
         ("form", "text"),
