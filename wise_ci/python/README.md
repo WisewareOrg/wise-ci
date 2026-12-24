@@ -9,8 +9,13 @@ same versions; why they ride the one pin is
 
 - interrogate runs at `--fail-under 100 -vv --omit-covered-files`, and pydoclint with the Google style, type hints in
   signatures and not in docstrings, return types unchecked, short docstrings checked, `__init__`
-  docstrings allowed and `Raises` sections not checked; both receive `git ls-files '*.py'`, so every tracked Python file is in scope.
-- ruff and ty honour `.gitignore`. ruff reads the repository's own `[tool.ruff]`, which
+  docstrings allowed and `Raises` sections not checked.
+- Every tool receives the tracked Python files by path, so a tracked file under a gitignored path is judged.
+  The set is `wise_ci/python/file_set.py`'s: each tracked `.py` and `.pyi` file, and each tracked file with no
+  suffix that is Python by its first line (`python`, `python3`, `python3.N` or `python3.Nt` through `env` or
+  directly, or `uv` with `--script`) or by a PEP 723 `# /// script` block. interrogate receives the `.py` and
+  `.pyi` members alone, since it refuses any other path, and prints `no .py or .pyi file to read` where
+  there is none. ruff reads the repository's own `[tool.ruff]`, which
   [`../python_floor/README.md`](../python_floor/README.md) holds to the floor. ty runs on
   its default rules against `./.venv`.
 

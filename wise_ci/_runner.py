@@ -18,6 +18,7 @@ from wise_ci import _config, _sarif
 PACKAGE = "wise_ci"
 _PROG = "wise-ci"
 SARIF_DIRECTORY = "codeql-sarif"
+SARIF_STEMS = {"c-cpp": "cpp", "javascript-typescript": "javascript"}
 
 
 class Verdict(IntEnum):
@@ -51,7 +52,7 @@ class Check(NamedTuple):
     path: Path
     github_api: bool
     codeql: Mapping[str, str] | None
-    file_set: Callable[[], Collection[object]] | None
+    file_set: Callable[[Path], Collection[str]] | None
 
 
 class Reported(NamedTuple):
@@ -368,7 +369,11 @@ def _codeql_sarif(checks: Sequence[Check], root: Path) -> int:
         print("codeql-sarif: RUNNER_TEMP is not set; this option runs in the CodeQL analysis job", file=sys.stderr)
         return 1
     languages = {"actions"}
-    languages.update(check.codeql["language"].split("-")[0] for check in checks if check.codeql is not None)
+    languages.update(
+        SARIF_STEMS.get(check.codeql["language"], check.codeql["language"])
+        for check in checks
+        if check.codeql is not None
+    )
     tracked = frozenset(_tracked_paths(root))
     status = 0
     for path in sorted((Path(temp) / SARIF_DIRECTORY).glob("*.sarif")):
@@ -424,7 +429,7 @@ def codeql_legs(checks: Sequence[Check], root: Path) -> tuple[dict[str, str], ..
     include = [
         dict(check.codeql)
         for check in checks
-        if check.codeql is not None and check.file_set is not None and check.file_set()
+        if check.codeql is not None and check.file_set is not None and check.file_set(root)
     ]
     return (*include, {"language": "actions", "build-mode": "none"})
 
