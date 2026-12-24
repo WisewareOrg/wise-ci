@@ -11,7 +11,6 @@ launched once, and a row that edits `wise-ci.toml`, the tracked set or the envir
 """
 
 import os
-import re
 import shutil
 import subprocess
 from pathlib import Path
