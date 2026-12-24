@@ -1,4 +1,4 @@
-"""Specifies the dependency lists of C and C++ compiles: their reading, F´'s mark, the host entry and the header unit."""
+"""Specifies the dependency lists of C and C++ compiles: their reading, F´'s mark, the host entry, the header unit."""
 
 from pathlib import Path
 
@@ -374,3 +374,68 @@ class TestHeader:
         found = deps.header(header, self.host())
 
         assert found is None, f"header returned {found!r}"
+
+
+class TestLists:
+    """`lists(entries)` over the pinned compiler: each entry preprocessed in its directory for its dependency list."""
+
+    @pytest.fixture(autouse=True)
+    def setup(self, tmp_path: Path) -> None:
+        """Keep the case's temporary directory, where each source is written, and the entries' directory under it.
+
+        Args:
+            tmp_path: The case's temporary directory.
+        """
+        self.root = tmp_path
+        self.build = tmp_path / "build"
+        (self.build / "inc").mkdir(parents=True)
+
+    def entry(self, source: Path, *flags: str) -> Entry:
+        """Make the entry that compiles a source, as a recorded compile writes it.
+
+        Args:
+            source: The source the entry compiles.
+            *flags: Arguments placed before the object and the source.
+
+        Returns:
+            An entry whose directory is `build`, whose arguments name the standard, leave out the compiler's predefined
+            header so a list holds only what a case writes, then the flags, an object and `-c` and the source.
+        """
+        return Entry(
+            self.build,
+            source,
+            (COMPILER, "-std=c++17", "-ffreestanding", *flags, "-o", str(self.root / "a.o"), "-c", str(source)),
+        )
+
+    def test_an_entry_is_preprocessed_in_its_directory_for_its_source_and_headers_and_writes_no_object(self) -> None:
+        """A relative `-I inc` resolves only from the entry's directory, and the entry's own object is not written."""
+        (self.build / "inc" / "b.hpp").write_text("#define B 1\n", encoding="utf-8")
+        source = self.root / "a.cpp"
+        source.write_text('#include "b.hpp"\n', encoding="utf-8")
+
+        found = deps.lists([self.entry(source, "-I", "inc")])
+
+        assert found == {source: (source, Path("inc/b.hpp"))}, f"lists returned {found!r}"
+        assert not (self.root / "a.o").exists(), "the entry's own object was written"
+
+    def test_a_source_two_entries_compile_keeps_the_first_entrys_list(self) -> None:
+        """Two entries for one source differ by a `-D` that selects different headers: the mapping holds the first's."""
+        (self.root / "first.hpp").write_text("#define FIRST 1\n", encoding="utf-8")
+        (self.root / "second.hpp").write_text("#define SECOND 1\n", encoding="utf-8")
+        source = self.root / "a.cpp"
+        source.write_text('#ifdef PICK\n#include "first.hpp"\n#else\n#include "second.hpp"\n#endif\n', encoding="utf-8")
+
+        found = deps.lists([self.entry(source, "-DPICK"), self.entry(source)])
+
+        assert found == {source: (source, self.root / "first.hpp")}, f"lists returned {found!r}"
+
+    def test_an_entry_whose_preprocess_fails_leaves_its_source_out_beside_one_that_does_not(self) -> None:
+        """A source including a file no search path holds is not in the mapping, and the entry beside it is."""
+        bad = self.root / "bad.cpp"
+        bad.write_text('#include "absent.hpp"\n', encoding="utf-8")
+        good = self.root / "good.cpp"
+        good.write_text("int good();\n", encoding="utf-8")
+
+        found = deps.lists([self.entry(bad), self.entry(good)])
+
+        assert found == {good: (good,)}, f"lists returned {found!r}"

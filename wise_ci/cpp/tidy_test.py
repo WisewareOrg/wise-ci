@@ -74,16 +74,7 @@ class TestRead:
         assert found.warnings == (tidy.TidyWarning("b.cpp", 2, 19, "use nullptr", "modernize-use-nullptr"),), (
             f"read returned {found!r}"
         )
-        assert found.errors == () and found.config_errors == (), f"read returned {found!r}"
-
-    def test_an_error_line_is_one_of_the_errors(self) -> None:
-        """A front-end error is kept, as the line, beside the warning of the same run."""
-        found = self.read("tidy-error.txt")
-
-        assert found.errors == (
-            "a.cpp:5:19: error: use of undeclared identifier 'missing_symbol' [clang-diagnostic-error]",
-        ), f"read returned {found!r}"
-        assert [warning.check for warning in found.warnings] == ["modernize-use-nullptr"], f"read returned {found!r}"
+        assert found.config_errors == (), f"read returned {found!r}"
 
     def test_a_line_ending_in_clang_tidy_config_is_a_configuration_error(self) -> None:
         """A malformed custom matcher is reported by a line ending `[clang-tidy-config]`, which is kept whole."""
@@ -97,4 +88,4 @@ class TestRead:
         """`Suppressed 1 warnings (1 with check filters).` is no warning and no error."""
         found = self.read("tidy-warning.txt")
 
-        assert len(found.warnings) == 1 and found.errors == (), f"read returned {found!r}"
+        assert len(found.warnings) == 1, f"read returned {found!r}"

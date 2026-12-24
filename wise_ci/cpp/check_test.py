@@ -305,6 +305,14 @@ WARNING_SEEDS = (
         "",
         ("-I{root}/" + f"{GROUND}/fprime", "-std=gnu++17"),
     ),
+    Seed(
+        f"{FLIGHT}/std17_test.cpp",
+        flight(*FLIGHT_BODY),
+        "warnings",
+        "-std=c++17",
+        "",
+        ("-I{root}/" + f"{GROUND}/fprime", "-std=c++17"),
+    ),
     Seed(f"{FLIGHT}/std14.cpp", flight(*FLIGHT_BODY), "warnings", None, "", FLIGHT_ARGS),
     Seed(
         f"{SEEDS}/relative.cpp",
@@ -853,7 +861,7 @@ STALE_ROWS = (
     ),
 )
 TIDY_MORE = (
-    tidy_seed("Null.hpp", NULL_HEADER, "modernize-use-nullptr", "NULL"),
+    tidy_seed("Null.hpp", NULL_HEADER, "modernize-use-nullptr", "= NULL"),
     tidy_seed(
         "uses_null.cpp",
         lines(
@@ -1114,7 +1122,11 @@ class TestSeedTree:
         Args:
             run: The run.
         """
-        named = [line for line in run.output.splitlines() if line.startswith(f"{GROUND}/") and "/seeds/" not in line]
+        named = [
+            line
+            for line in run.output.splitlines()
+            if line.startswith(f"{GROUND}/") and "/seeds/" not in line and not line.startswith(f"{FLIGHT}/")
+        ]
 
         assert named == [], f"the valid project's files were reported: {named!r}"
 
@@ -1342,7 +1354,7 @@ class TestOwnLaunches:
     def test_a_second_compiler_pin_fails_toolchain_naming_the_file_the_name_and_the_value(
         self, path: str, text: str, line: str
     ) -> None:
-        """Each reader of a second compiler pin, through its one wiring row, prints the pin's line whole and nothing else.
+        """Each reader of a second compiler pin, through its wiring row, prints the pin's line whole and nothing else.
 
         Args:
             path: The file that holds the second pin.
@@ -1450,8 +1462,10 @@ class TestOwnLaunches:
 
         run = self.project.launch(CHECK, {path: text}, {path: FLIGHT_ARGS})
 
+        found = section_lines(run, "tidy")
         self.assert_verdict(run, "not judged")
-        assert any(NOT_JUDGED in line and path in line for line in section_lines(run, "tidy")), f"tidy:\n{run.output}"
+        assert found[-1:] == [f"{NOT_JUDGED}clang-tidy exited 1: {path}"], f"tidy:\n{run.output}"
+        assert len(found) > 1, f"clang-tidy's own text did not come before the line:\n{run.output}"
 
     def test_a_misspelt_custom_matcher_in_the_shipped_configuration_makes_tidy_not_judged_printing_clang_tidys_line(
         self,
@@ -1598,15 +1612,36 @@ class TestOwnLaunches:
         assert found, f"warnings held no line naming {wrapper}, 15.3.0 and {pin}:\n{run.output}"
 
 
+RERUN_UNIT = f"{FLIGHT}/rerun.cpp"
+RERUN_TEXT = lines(
+    *CSTDDEF,
+    "int* seedRerun() {",
+    f"    int* pointer = NULL;  // NOLINT(modernize-use-nullptr) {RECORD}",
+    "    return pointer;",
+    "}",
+)
+
+
 class TestStatusTable:
-    """A tool's error status is not judged, never a pass: the tool's answer is mocked, everything else real."""
+    """A tool's error status is not judged, never a pass: the tool's answer is mocked, everything else real.
+
+    The project holds one flight unit with a record, so `tidy` reruns it to find the records that suppress nothing.
+    """
 
     @pytest.mark.parametrize(
-        ("tool", "part", "arguments", "words"),
+        ("tool", "part", "status", "arguments", "words", "line"),
         [
-            pytest.param("clang-format", "format", (), ("clang-format", "2"), id="clang-format-exits-2"),
-            pytest.param("doxygen", "docs", (), ("doxygen", "2"), id="doxygen-exits-2"),
-            pytest.param("clang-tidy", "tidy", ("--vfsoverlay",), ("clang-tidy",), id="the-stale-record-rerun-errors"),
+            pytest.param("clang-format", "format", 2, (), ("clang-format", "2"), None, id="clang-format-exits-2"),
+            pytest.param("doxygen", "docs", 2, (), ("doxygen", "2"), None, id="doxygen-exits-2"),
+            pytest.param(
+                "clang-tidy",
+                "tidy",
+                1,
+                ("--vfsoverlay",),
+                ("clang-tidy",),
+                f"not judged: clang-tidy exited 1: {RERUN_UNIT}",
+                id="the-stale-record-rerun-exits-1",
+            ),
         ],
     )
     def test_a_status_the_table_does_not_read_makes_its_part_not_judged_naming_the_tool(
@@ -1616,10 +1651,12 @@ class TestStatusTable:
         capfd: pytest.CaptureFixture[str],
         tool: str,
         part: str,
+        status: int,
         arguments: tuple[str, ...],
         words: tuple[str, ...],
+        line: str | None,
     ) -> None:
-        """The tool exits 2 (the stale-record rerun prints an `error:` line): the part prints a not-judged line, no pass.
+        """The tool exits non-zero (the stale-record rerun, 1): the part prints a not-judged line, no pass.
 
         Args:
             tmp_path: The case's temporary directory.
@@ -1627,18 +1664,19 @@ class TestStatusTable:
             capfd: Captures what the check prints, at the descriptor.
             tool: The tool whose answer is mocked.
             part: The part that runs it.
+            status: The status the mocked call answers.
             arguments: A word the call to mock holds, none for every call of the tool.
             words: What the part's not-judged line holds, lower-cased.
+            line: The one line the part prints whole, or None where the tool's words are its own.
         """
         repo = FixtureRepo(tmp_path / "repo")
         fixtures.build_valid(repo)
-        cpp_project.assert_toolchain()
-        repo.commit()
-        cpp_project.Compiled(repo).prepare()
+        compiled = cpp_project.Compiled(repo)
+        compiled.stage({RERUN_UNIT: RERUN_TEXT})
+        compiled.extend([compiled.entry(RERUN_UNIT, FLIGHT_ARGS)])
         monkeypatch.chdir(repo.root)
         _testing.set_environ(monkeypatch, repo.env)
         real = cast("Callable[..., subprocess.CompletedProcess[str]]", subprocess.run)
-        rerun = "error: seeded failure [clang-diagnostic-error]" if tool == "clang-tidy" else ""
 
         def answer(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
             """Answer the one call under test; pass every other call through.
@@ -1652,7 +1690,7 @@ class TestStatusTable:
             """
             held = all(any(word.startswith(argument) for word in args) for argument in arguments)
             if Path(str(args[0])).name == tool and held:
-                return subprocess.CompletedProcess(args, 1 if rerun else 2, rerun, "")
+                return subprocess.CompletedProcess(args, status, "", "")
             return real(args, **kwargs)
 
         monkeypatch.setattr(subprocess, "run", answer)
@@ -1660,9 +1698,10 @@ class TestStatusTable:
         verdict = check.main()
 
         printed = capfd.readouterr().out.splitlines()
-        lines_of_part = [line for line in printed if line.startswith(NOT_JUDGED)]
+        lines_of_part = [text for text in printed if text.startswith(NOT_JUDGED)]
         assert verdict == Verdict.NOT_JUDGED, f"verdict was {verdict!r}; output:\n{printed}"
-        assert any(all(word in line.lower() for word in words) for line in lines_of_part), f"{part} printed {printed}"
+        assert any(all(word in text.lower() for word in words) for text in lines_of_part), f"{part} printed {printed}"
+        assert line is None or line in lines_of_part, f"{part} printed {printed}"
         assert not any("passed" in text for text in printed), f"a pass was printed: {printed}"
 
 
