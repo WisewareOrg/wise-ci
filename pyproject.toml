@@ -24,8 +24,6 @@ build-backend = "uv_build"
 
 [tool.uv]
 default-groups = ["test"]
-python-downloads = "never"
-python-preference = "only-system"
 
 [tool.uv.build-backend]
 module-root = ""
