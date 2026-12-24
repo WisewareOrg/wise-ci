@@ -529,6 +529,7 @@ class TestTestsTree:
 
         assert run.verdict == "failed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
         assert expected in section_lines(run, "tests"), f"tests was:\n{run.output}"
+        assert "vitest wrote no readable coverage report" not in run.output, f"output was:\n{run.output}"
 
     def test_a_test_file_that_does_not_load_fails_tests_naming_the_file_alone(self, run: Run) -> None:
         """A file whose import fails has no failed assertion, so its line is `<file>: failed`, whole.
@@ -566,6 +567,26 @@ BRACKET_SYSTEM = src(
     "});",
 )
 BRACKET_TARGET = src("export function one(): number {", "  return 1;", "}")
+
+
+def including(node: tuple[str, ...] = (), dom: tuple[str, ...] = ()) -> str:
+    """Write the shared project's Vitest configuration with more test-file globs in its two projects.
+
+    The shared configuration names only its two test files, so a seed test file it does not name would run no test
+    and prove nothing.
+
+    Args:
+        node: Globs to add to the `node` project's `include`, as paths under the project.
+        dom: Globs to add to the `dom` project's `include`.
+
+    Returns:
+        The configuration's text.
+    """
+    text = typescript_project.VITEST_CONFIG_TEXT
+    for named, added in (("'src/clean.test.ts'", node), ("'src/Card.test.ts'", dom)):
+        assert text.count(named) == 1, f"the shared configuration no longer names {named} once"
+        text = text.replace(named, ", ".join([named, *(f"'{glob}'" for glob in added)]))
+    return text
 
 
 class TestOwnLaunches:
@@ -609,16 +630,22 @@ class TestOwnLaunches:
         assert printed == [], f"parts that printed: {printed!r}"
 
     def test_a_projects_own_coverage_configuration_governs_nothing(self) -> None:
-        """A `provider: 'v8'` and an `exclude` of a file in the project's configuration: the file is still measured."""
+        """A `provider: 'v8'`, an `exclude` of a file and `skipFull` in the project's configuration govern nothing.
+
+        The excluded file is still measured, and the fully reached files are still reported, so `reach` holds
+        exactly the one unreached line.
+        """
         config = typescript_project.VITEST_CONFIG_TEXT.replace(
-            "  test: {\n", "  test: {\n    coverage: { provider: 'v8', exclude: ['src/extra.ts'] },\n", 1
+            "  test: {\n",
+            "  test: {\n    coverage: { provider: 'v8', exclude: ['src/extra.ts'], skipFull: true },\n",
+            1,
         )
         assert "provider: 'v8'" in config, "the configuration was not changed"
 
         run = self.launch({f"{SRC}/vitest.config.ts": config, f"{SRC}/src/extra.ts": EXTRA})
 
         expected = f"{SRC}/src/extra.ts:{at(EXTRA, 'return 6')}: line not reached"
-        assert expected in section_lines(run, "reach"), f"reach was:\n{run.output}"
+        assert section_lines(run, "reach") == [expected], f"reach was:\n{run.output}"
 
     def test_a_project_that_does_not_declare_coverage_istanbul_is_not_judged_naming_the_package(self) -> None:
         """No `@vitest/coverage-istanbul` in the project: the check is not judged and no later part prints."""
@@ -642,7 +669,13 @@ class TestOwnLaunches:
 
     def test_a_stated_location_file_a_measured_test_runs_fails_the_system_tier(self) -> None:
         """A module under `tssrc/e2e/` that a measured test imports and calls ran in the measured run."""
-        run = self.launch({f"{SRC}/e2e/tier.ts": TIER, f"{SRC}/src/tier.test.ts": TIER_TEST})
+        run = self.launch(
+            {
+                f"{SRC}/vitest.config.ts": including(node=("src/tier.test.ts",)),
+                f"{SRC}/e2e/tier.ts": TIER,
+                f"{SRC}/src/tier.test.ts": TIER_TEST,
+            }
+        )
 
         expected = f"{SRC}/e2e/tier.ts: a system-tier file ran in the measured run"
         assert run.verdict == "failed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
@@ -678,7 +711,10 @@ class TestOwnLaunches:
 
     def test_github_token_is_absent_from_a_test_while_the_runner_holds_one(self) -> None:
         """The runner's `GITHUB_TOKEN` is dropped from every child, so a test that fails on it passes."""
-        run = self.launch({f"{SRC}/src/token.test.ts": TOKEN_TEST}, **RUNNER_ENVIRONMENT)
+        run = self.launch(
+            {f"{SRC}/vitest.config.ts": including(node=("src/token.test.ts",)), f"{SRC}/src/token.test.ts": TOKEN_TEST},
+            **RUNNER_ENVIRONMENT,
+        )
 
         assert run.verdict == "passed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
         assert section_lines(run, "tests") == [], f"tests was:\n{run.output}"
@@ -690,6 +726,7 @@ class TestOwnLaunches:
 
         run = self.launch(
             {
+                f"{SRC}/vitest.config.ts": including(node=("src/a*.test.ts",)),
                 system: BRACKET_SYSTEM,
                 f"{SRC}/src/a1.ts": BRACKET_TARGET,
                 f"{SRC}/src/a1.test.ts": passing_test("a1", "one", "one()"),
@@ -714,7 +751,11 @@ class TestOwnLaunches:
         self.repo.declare_key("tests", "product-code", [f"{SRC}/mocks"])
 
         run = self.launch(
-            {f"{SRC}/mocks/Card.svelte": MOCK_PRODUCT, f"{SRC}/src/mocks.test.ts": mount_test("Card", "../mocks")}
+            {
+                f"{SRC}/vitest.config.ts": including(dom=("src/mocks.test.ts",)),
+                f"{SRC}/mocks/Card.svelte": MOCK_PRODUCT,
+                f"{SRC}/src/mocks.test.ts": mount_test("Card", "../mocks"),
+            }
         )
 
         expected = f"{SRC}/mocks/Card.svelte:{at(MOCK_PRODUCT, 'return 9')}: line not reached"
