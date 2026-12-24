@@ -8,6 +8,7 @@ part: a reach tree, a tests tree and a skips tree. A build failure in any packag
 `-coverpkg=./...` compiles every package into each, so a build failure has its own launch.
 """
 
+import re
 from pathlib import Path
 
 import pytest
@@ -22,6 +23,7 @@ PARTS = ("locations", "tests", "skips", "system tier", "reach")
 GOSRC = go_project.DIRECTORY
 IMPORT = go_project.MODULE_PATH
 RUNNER_ENVIRONMENT = {"GITHUB_TOKEN": "the-runners-value"}
+WISE_LINE = re.compile(rf"not judged: .+|{re.escape(go_project.MODULE_PATH)}/\S+: (?:\S+: failed|failed|build failed)")
 ABSENT = "absent from the coverage report (not built or not loaded in the measured run)"
 
 
@@ -80,17 +82,36 @@ def section_lines(run: Run, part: str) -> list[str]:
     return _testing.sections(run.output, CHECK).get(part, "").strip("\n").splitlines()
 
 
-def assert_line_then_text(run: Run, part: str, line: str) -> None:
-    """Assert a part holds a line whole and at least one line after it, the tool's own text.
+def wise_lines(run: Run, part: str = "tests") -> list[str]:
+    """Pick the lines wise-ci wrote in a part, never go's own text.
 
     Args:
         run: The run.
         part: The part's name.
-        line: The line.
+
+    Returns:
+        The part's `<package>: <Test>: failed`, `<package>: failed`, `<package>: build failed` and not-judged lines, in
+        the order printed.
+    """
+    return [line for line in section_lines(run, part) if WISE_LINE.fullmatch(line)]
+
+
+def lines_with_nothing_after(run: Run, part: str = "tests") -> list[str]:
+    """Find wise-ci's lines in a part that no line of the tool's own text follows.
+
+    Args:
+        run: The run.
+        part: The part's name.
+
+    Returns:
+        Each such line.
     """
     lines = section_lines(run, part)
-    assert line in lines, f"{part} held no line {line!r}; it was:\n{run.output}"
-    assert lines.index(line) + 1 < len(lines), f"nothing followed {line!r} in {part}: {lines!r}"
+    return [
+        line
+        for place, line in enumerate(lines)
+        if WISE_LINE.fullmatch(line) and (place + 1 == len(lines) or WISE_LINE.fullmatch(lines[place + 1]))
+    ]
 
 
 UNREACHED = go_file(
@@ -304,34 +325,29 @@ class TestTestsTree:
         repo.commit()
         return repo.launch(CHECK)
 
-    @pytest.mark.parametrize(
-        "line",
-        [
-            pytest.param(f"{IMPORT}/failing: TestFails: failed", id="a-failing-test"),
-            pytest.param(f"{IMPORT}/subfail: TestParent/child: failed", id="a-failing-subtest"),
-            pytest.param(f"{IMPORT}/subfail: TestParent: failed", id="the-parent-of-a-failing-subtest"),
-            pytest.param(f"{IMPORT}/racy: TestRace: failed", id="a-data-race"),
-        ],
-    )
-    def test_a_failed_test_fails_tests_naming_the_package_and_the_test_then_its_output(
-        self, run: Run, line: str
-    ) -> None:
-        """One line per `fail` event, whole, then that test's own output.
+    def test_tests_holds_each_failed_test_and_package_once_in_the_order_go_reports_them(self, run: Run) -> None:
+        """One line per `fail` event, whole: a package with a failed test adds no `<package>: failed` of its own.
 
         Args:
             run: The run.
-            line: The line `tests` prints for the failed test.
         """
+        expected = [
+            f"{IMPORT}/failing: TestFails: failed",
+            f"{IMPORT}/mainexit: failed",
+            f"{IMPORT}/racy: TestRace: failed",
+            f"{IMPORT}/subfail: TestParent/child: failed",
+            f"{IMPORT}/subfail: TestParent: failed",
+        ]
         assert run.verdict == "failed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
-        assert_line_then_text(run, "tests", line)
+        assert wise_lines(run) == expected, f"tests was:\n{run.output}"
 
-    def test_a_package_that_fails_with_no_test_failing_fails_tests_naming_the_package(self, run: Run) -> None:
-        """A `TestMain` that exits 1 after every test passed: the package's own `fail` event is named.
+    def test_each_failure_line_is_followed_by_the_tools_own_text(self, run: Run) -> None:
+        """A test's line is followed by its output events, and a package's by the package's own output.
 
         Args:
             run: The run.
         """
-        assert_line_then_text(run, "tests", f"{IMPORT}/mainexit: failed")
+        assert lines_with_nothing_after(run) == [], f"lines with no text after them:\n{run.output}"
 
 
 class TestSkipsTree:
@@ -469,22 +485,38 @@ class TestOwnLaunches:
         assert run.verdict == "failed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
         assert expected in section_lines(run, "reach"), f"reach was:\n{run.output}"
 
-    def test_a_go_mod_that_go_list_cannot_read_is_not_judged_naming_the_module_and_the_status(self) -> None:
-        """`go list` exits 1 over it: the not-judged line names the `go.mod` and the status."""
-        run = self.launch({"broken/go.mod": "this is not a go.mod {\n", "broken/main.go": go_file("broken")})
+    def test_a_go_mod_that_go_list_cannot_read_is_not_judged_under_tests_and_adds_nothing_to_the_other_parts(
+        self,
+    ) -> None:
+        """`go list` exits 1 over it: the line is in `tests`, another module is still judged, and nothing is absent."""
+        run = self.launch(
+            {
+                "broken/go.mod": "this is not a go.mod {\n",
+                "broken/main.go": go_file("broken"),
+                "skipmod/go.mod": f"module example.com/skipmod\n\ngo {go_project.pin(go_project.GO_PIN)}\n",
+                "skipmod/skipmod.go": go_file("skipmod"),
+                "skipmod/skipmod_test.go": test_file(
+                    "skipmod", 'func TestSkipped(t *testing.T) {\n\tt.Skip("skipped")\n}\n'
+                ),
+            }
+        )
 
-        line = "not judged: broken/go.mod: go list exited 1"
+        named = [
+            line for part in ("skips", "system tier", "reach") for line in section_lines(run, part) if "broken/" in line
+        ]
         assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
-        assert line in run.output.splitlines(), f"output was:\n{run.output}"
+        assert "not judged: broken/go.mod: go list exited 1" in wise_lines(run), f"tests was:\n{run.output}"
+        assert "example.com/skipmod: TestSkipped: skipped" in section_lines(run, "skips"), f"skips was:\n{run.output}"
+        assert named == [], f"the module whose list failed was named: {named!r}"
 
-    def test_a_package_that_does_not_build_fails_tests_naming_the_package_and_the_compiler_error(self) -> None:
-        """A build failure in one package stops every test binary, so it has its own launch."""
+    def test_a_package_that_does_not_build_fails_tests_with_one_build_failed_line_then_the_compilers_text(self) -> None:
+        """A build failure stops every test binary, yet `tests` names the broken package once, suffix and all."""
         run = self.launch({f"{GOSRC}/broken/broken.go": BUILD_BROKEN})
 
-        lines = section_lines(run, "tests")
         assert run.verdict == "failed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
-        assert f"{IMPORT}/broken: build failed" in lines, f"tests was:\n{run.output}"
-        assert any(f"{GOSRC}/broken/broken.go" in line or "broken.go" in line for line in lines), (
+        assert wise_lines(run) == [f"{IMPORT}/broken: build failed"], f"tests was:\n{run.output}"
+        assert lines_with_nothing_after(run) == [], f"nothing followed the line:\n{run.output}"
+        assert any("broken.go" in line for line in section_lines(run, "tests")), (
             f"the compiler's error did not name the file:\n{run.output}"
         )
 

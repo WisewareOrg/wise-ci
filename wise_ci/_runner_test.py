@@ -1088,24 +1088,48 @@ class TestRunner:
         """
         return [json.loads(line) for line in record.read_text().splitlines()] if record.exists() else []
 
-    def test_codeql_go_build_builds_each_module_from_its_own_directory_with_a_bare_go(self) -> None:
-        """Each module's call is `go build ./...` from its directory, in layout order, by a lookup on the `PATH`."""
-        self.repo.seed(self.GO_BUILD_FILES)
+    @pytest.mark.parametrize(
+        ("files", "directories", "printed"),
+        [
+            pytest.param(
+                GO_BUILD_FILES,
+                ["gosrc", "gosrc/sub"],
+                ["codeql-go-build: gosrc: passed", "codeql-go-build: gosrc/sub: passed"],
+                id="two-nested-modules",
+            ),
+            pytest.param(
+                {
+                    "go.mod": "module example.com/root\n\ngo 1.26\n",
+                    "a.go": "// Package root is a seed.\npackage root\n",
+                },
+                ["."],
+                ["codeql-go-build: .: passed"],
+                id="the-root-module",
+            ),
+        ],
+    )
+    def test_codeql_go_build_builds_each_module_from_its_own_directory_with_a_bare_go(
+        self, files: dict[str, str], directories: list[str], printed: list[str]
+    ) -> None:
+        """Each module's call is `go build ./...` from its directory, in layout order, by a lookup on the `PATH`.
+
+        Args:
+            files: The files the repository tracks.
+            directories: Each module's directory, in the order `layout` gives them.
+            printed: The lines standard output holds.
+        """
+        self.repo.seed(files)
         self.repo.commit()
         record = self.put_mock_go_first_on_path()
 
         result = self.run("--codeql-go-build")
 
         calls = self.recorded_calls(record)
-        assert [call["argv"] for call in calls] == [["go", "build", "./..."]] * 2, f"calls were {calls}"
+        assert [call["argv"] for call in calls] == [["go", "build", "./..."]] * len(directories), f"calls were {calls}"
         assert [Path(str(call["cwd"])).resolve() for call in calls] == [
-            (self.repo.root / "gosrc").resolve(),
-            (self.repo.root / "gosrc" / "sub").resolve(),
+            (self.repo.root / directory).resolve() for directory in directories
         ], f"working directories were {[call['cwd'] for call in calls]}"
-        assert result.output.splitlines() == [
-            "codeql-go-build: gosrc: passed",
-            "codeql-go-build: gosrc/sub: passed",
-        ], f"standard output was {result.output!r}"
+        assert result.output.splitlines() == printed, f"standard output was {result.output!r}"
         assert result.status == 0, f"exit status {result.status}, expected 0; standard error {result.stderr!r}"
 
     def test_codeql_go_build_runs_under_the_go_environment_with_cgo_off_and_the_tracers_variables_kept(self) -> None:
