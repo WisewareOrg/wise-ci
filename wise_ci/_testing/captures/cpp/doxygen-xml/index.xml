@@ -1,0 +1,24 @@
+<?xml version='1.0' encoding='UTF-8' standalone='no'?>
+<doxygenindex xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="index.xsd" version="1.18.0" xml:lang="en-US">
+  <compound refid="structBareCompound" kind="struct"><name>BareCompound</name>
+  </compound>
+  <compound refid="structDocumented" kind="struct"><name>Documented</name>
+    <member refid="structDocumented_1a6b02963abb3b1c84040f779b995e9c22" kind="variable"><name>ok</name></member>
+    <member refid="structDocumented_1a5e21865e1011800d26ef3f5cc605f8f6" kind="variable"><name>bareMember</name></member>
+  </compound>
+  <compound refid="structOutsideBare" kind="struct"><name>OutsideBare</name>
+  </compound>
+  <compound refid="seed_8hpp" kind="file"><name>seed.hpp</name>
+    <member refid="seed_8hpp_1a7dae1270b9f323383fd77c3160a9927d" kind="enum"><name>Colour</name></member>
+    <member refid="seed_8hpp_1a7dae1270b9f323383fd77c3160a9927daf80f9a890089d211842d59625e561f88" kind="enumvalue"><name>RED</name></member>
+    <member refid="seed_8hpp_1a7dae1270b9f323383fd77c3160a9927daa60bd322f93178d68184e30e162571ca" kind="enumvalue"><name>GREEN</name></member>
+    <member refid="seed_8hpp_1af6ef2daab0439c454532782cf5d9ad0d" kind="function"><name>briefOnly</name></member>
+    <member refid="seed_8hpp_1a0be612d691789f026bcd460ab23c209a" kind="function"><name>detailedOnly</name></member>
+  </compound>
+  <compound refid="other_8hpp" kind="file"><name>other.hpp</name>
+  </compound>
+  <compound refid="dir_d44c64559bbebec7f509842c48db8b23" kind="dir"><name>include</name>
+  </compound>
+  <compound refid="dir_c1d4644b987a6b7985830a0b6a8b3530" kind="dir"><name>other</name>
+  </compound>
+</doxygenindex>

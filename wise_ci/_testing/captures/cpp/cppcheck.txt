@@ -1,0 +1,2 @@
+a.cpp	3	nullPointer	Null pointer dereference: p
+a.cpp	1	unusedFunction	The function 'unusedHelper' is never used.
