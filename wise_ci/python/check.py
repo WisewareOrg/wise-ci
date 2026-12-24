@@ -26,6 +26,7 @@ STEPS = (
     Step("pytest", (sys.executable, "-c", _COVERAGE, "{pkg}/coverage.toml"), LOCK, each=True),
     # After the tests, whose `uv run --locked` syncs the environment ty reads.
     Step("ty", ("ty", "check", "--config-file", "{pkg}/ty.toml", "--python", ".venv")),
+    _steps.UTF8,
     Step("uv lock", ("uv", "lock", "--check"), LOCK, each=True),
     Step("pip-audit", ("bash", "-c", _AUDIT), LOCK, each=True),
 )

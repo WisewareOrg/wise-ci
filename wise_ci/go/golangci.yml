@@ -4,7 +4,7 @@ run:
   relative-path-mode: gitroot
 linters:
   default: standard
-  enable: [gosec, gocyclo, godoclint, nolintlint, godot, containedctx, recvcheck, revive]
+  enable: [gosec, gocyclo, godoclint, nolintlint, godot, containedctx, recvcheck, revive, depguard]
   settings:
     gosec:
       includes: []
@@ -30,6 +30,13 @@ linters:
         - name: indent-error-flow
         - name: var-naming
         - name: exported
+    depguard:
+      rules:
+        test-file-name:
+          files: ["!$test"]
+          deny:
+            - pkg: testing
+              desc: A test is in a file named *_test.go, the only files go test runs.
     errcheck:
       check-blank: true
     staticcheck:

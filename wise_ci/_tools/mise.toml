@@ -18,3 +18,7 @@ lockfile = true
 "conda:cppcheck" = "2.23.0"
 "conda:clang-tools" = "23.1.7"
 "pipx:fprime-fpp" = "3.4.0"
+"aqua:ast-grep/ast-grep" = "0.51.4"
+"pipx:lizard" = "1.26.2"
+"aqua:BurntSushi/ripgrep" = "16.0.0"
+"aqua:jqlang/jq" = "1.8.2"

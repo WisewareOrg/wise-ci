@@ -26,6 +26,7 @@ def _in_project(tool: str) -> tuple[str, ...]:
 
 
 PROJECT = (":(glob)**/tsconfig.json",)
+TOOLS = ("aqua:BurntSushi/ripgrep",)
 LOCK = (":(glob)**/package-lock.json",)
 VITEST = (":(glob)**/vitest.config.*", ":(glob)**/vite.config.*")
 _NPM = ("node", "{wheel}/lib/node_modules/npm/bin/npm-cli.js")
@@ -60,6 +61,8 @@ STEPS = (
     Step("knip", ("knip", "--config", "{pkg}/knip.json", "--include", "exports,nsExports,types,nsTypes"), LOCK),
     Step("vitest", ("./node_modules/.bin/vitest", "run", *_COVERAGE), VITEST, each=True),
     Step("npm audit", (*_NPM, "audit", "--package-lock-only"), LOCK, each=True),
+    _steps.LINE_LENGTH,
+    _steps.UTF8,
 )
 
-main = partial(_steps.run, NAME, GLOBS, STEPS, npm=True, anchor="tsconfig.json")
+main = partial(_steps.run, NAME, GLOBS, STEPS, TOOLS, npm=True, anchor="tsconfig.json")

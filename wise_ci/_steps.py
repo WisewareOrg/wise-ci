@@ -38,6 +38,24 @@ class Step(NamedTuple):
     each: bool = False
 
 
+# rg exits 0 on a match, 1 on none and 2 on its own error, so only 1 passes.
+LINE_LENGTH = Step(
+    "line length",
+    (
+        "bash",
+        "-c",
+        "rg -nHP '^(?!.{0,120}$)(?!.{0,120}[^ \\t]+$)' -- \"$@\"; [ $? -eq 1 ]",
+        "_",
+        "{files}",
+    ),
+)
+_DECODE = (
+    'status=0; for f; do iconv -f UTF-8 -t UTF-8 -o /dev/null "$f" || { echo "$f: not UTF-8"; status=1; }; done; '
+    "exit $status"
+)
+UTF8 = Step("utf-8", ("bash", "-c", _DECODE, "_", "{files}"))
+
+
 def files(globs: Sequence[str]) -> list[str]:
     """List the tracked files matching git pathspecs.
 

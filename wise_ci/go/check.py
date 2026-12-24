@@ -30,6 +30,7 @@ STEPS = (
         each=True,
     ),
     Step("go mod tidy", (*_LOCAL, "go", "mod", "tidy", "-diff"), MODULE, each=True),
+    _steps.UTF8,
 )
 
 main = partial(_steps.run, NAME, GLOBS, STEPS, TOOLS, anchor="go.mod")

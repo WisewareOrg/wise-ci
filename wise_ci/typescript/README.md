@@ -9,7 +9,8 @@ component's script too; a second `tsc` run adds `declaration` and `isolatedDecla
 repository's own,
 `knip` with [`knip.json`](knip.json), `vitest run` with Istanbul
 coverage at 100% of lines and branches per directory tracking a `vitest.config.*` or `vite.config.*` (a directory where
-`vitest` is not installed is not judged), and `npm audit` per tracked `package-lock.json`. Each tool's exit status is the
+`vitest` is not installed is not judged), and `npm audit` per tracked `package-lock.json`, then a line-length search and a UTF-8 decode over the tracked files (below).
+Each tool's exit status is the
 verdict. The tools are the exact versions in [`package.json`](package.json) and its lock, installed once per user by
 `npm ci`; the repository's own dependencies are installed by `npm ci --ignore-scripts` per tracked `package-lock.json`,
 before eslint, svelte-check, knip and vitest, and its `tsconfig.json` supplies the paths and libraries.
@@ -18,7 +19,12 @@ A repository tracking none of the suffixes has nothing to judge, and a file unde
 Not decided by a tool's exit status, and so not run: the exported-declaration rules (TS-5 export lists, the
 type-in-signature rule), the TS-11 diagnostics of a `*.config.*` file other than the default export TS-1 excepts, the
 `package-lock.json` at each workspace root and the install commands (TS-7), a test file not named `*.test.ts` (Vitest's
-own `include` is the repository's), the line-length count and the toolchain pin.
+own `include` is the repository's), and the toolchain pin.
+
+The line-length search (LANG-7) is `rg -nHP '^(?!.{0,120}$)(?!.{0,120}[^ \t]+$)'` over the tracked files, which counts code
+points and reads a line as fine when it is at most 120 or ends in one item holding no space or tab with at most 120
+before it; a match fails the step, a search error fails it too, and `rg` is pinned in
+[`../_tools/mise.toml`](../_tools/mise.toml). The decode (LANG-10) runs `iconv -f UTF-8 -t UTF-8` on each file and names a file it rejects.
 
 ```sh
 uv run --locked wise-ci typescript

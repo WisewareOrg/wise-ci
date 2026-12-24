@@ -1,0 +1,7 @@
+id: script-length
+language: bash
+severity: error
+message: A script of more than 100 lines (SH-3); every line counts, comments and blank lines included.
+rule:
+  kind: program
+  regex: '\A(?:[^\n]*\n){101}'

@@ -8,7 +8,7 @@ and the code it tests reads unreached), under coverage.py with
 excluded; no `source` or `omit`, so a repository's own `[tool.coverage]` is not read), reported over every tracked `.py`
 file whose path does not name test code or is stated as product code ([`product_coverage.py`](product_coverage.py)), then `ty check`
 ([`ty.toml`](ty.toml)) against `./.venv`, which that run has synced, then `uv lock --check` and `pip-audit` over
-`uv export`. Each tool's exit status is the verdict. The Python tools are the
+`uv export`, and a UTF-8 decode of every tracked `.py` file (LANG-10), which names a file `iconv` rejects. Each tool's exit status is the verdict. The Python tools are the
 `==` pins of the distribution; uv comes from the repository's mise file. A repository tracking no `.py` file has
 nothing to
 judge, and a tracked `.py` file under no `uv.lock` is reached by the lock steps, so the check reports it not judged.
