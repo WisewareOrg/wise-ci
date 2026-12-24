@@ -537,16 +537,16 @@ class TestCodeScanning:
         if read == "analysis":
             self.give_analyses({**analysis(101, ACTIONS_LEG, ref=self.ref), "environment": "not json"})
             self.give_alerts()
-            url = f"{API}/analyses?ref={self.ref}&per_page=100"
+            fragment = "/analyses"
         else:
             self.give_legs(ACTIONS_LEG)
             self.give_alerts(alert())
             self.give_instances(6, {**instance(ACTIONS_LEG), "environment": "not json"})
-            url = f"{API}/alerts/6/instances?ref={self.ref}"
+            fragment = "/alerts/6/instances"
 
         run = self.run()
 
-        self.assert_not_judged_naming(run, url, "not JSON")
+        self.assert_not_judged_naming(run, self.calls_to(fragment)[0], "not JSON")
 
     def test_no_analysis_found_is_not_judged(self) -> None:
         """The analyses endpoint answering 404 is not judged, where it was once nothing to judge."""
