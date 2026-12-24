@@ -41,16 +41,30 @@ class ToolsError(Exception):
         self.cause = cause
 
 
-def _ask(command: list[str]) -> str:
+def _ask(compiler: str, command: list[str]) -> str:
     """Run a command and read its standard output.
 
     Args:
+        compiler: The compiler as the database wrote it, for the error.
         command: The command and its arguments.
 
     Returns:
         Its standard output, stripped.
+
+    Raises:
+        ToolsError: The command cannot start, exits non-zero or prints nothing.
     """
-    return subprocess.run(command, capture_output=True, text=True, check=False).stdout.strip()
+    tried = " ".join(command)
+    try:
+        done = subprocess.run(command, capture_output=True, text=True, check=False)
+    except OSError as error:
+        raise ToolsError(compiler, tried, str(error)) from error
+    if done.returncode != 0:
+        raise ToolsError(compiler, tried, f"exited {done.returncode}")
+    answer = done.stdout.strip()
+    if not answer:
+        raise ToolsError(compiler, tried, "printed nothing")
+    return answer
 
 
 def find(compiler: str) -> Tools:
@@ -63,20 +77,20 @@ def find(compiler: str) -> Tools:
         The toolchain directory's `<machine>-gcov` and `<machine>-readelf`.
 
     Raises:
-        ToolsError: The compiler answered a bare name for readelf, a tool is no file, or gcov's version differs.
+        ToolsError: A query fails, the compiler answered a bare name for readelf, a tool is no file, or gcov's
+            version differs.
     """
-    answer = _ask([compiler, "-print-prog-name=readelf"])
+    answer = _ask(compiler, [compiler, "-print-prog-name=readelf"])
     if "/" not in answer:
         raise ToolsError(compiler, answer, "the compiler answered a bare name for readelf, not a path")
     directory = Path(os.path.realpath(answer)).parent
-    machine = _ask([compiler, "-dumpmachine"])
+    machine = _ask(compiler, [compiler, "-dumpmachine"])
     tools = Tools(directory / f"{machine}-gcov", directory / f"{machine}-readelf")
     for tool in tools:
         if not tool.is_file():
             raise ToolsError(compiler, str(tool), "no such file")
-    version = _ask([compiler, "-dumpfullversion"])
-    banner = _ask([str(tools.gcov), "--version"]).splitlines()
-    found = banner[0].split()[-1] if banner and banner[0].split() else ""
-    if found != version:
-        raise ToolsError(compiler, str(tools.gcov), f"gcov {found} does not match the compiler's {version}")
+    version = _ask(compiler, [compiler, "-dumpfullversion"])
+    banner = _ask(compiler, [str(tools.gcov), "--version"]).splitlines()[0].split()
+    if banner[-1] != version:
+        raise ToolsError(compiler, str(tools.gcov), f"gcov {banner[-1]} does not match the compiler's {version}")
     return tools
