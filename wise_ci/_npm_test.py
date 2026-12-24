@@ -13,6 +13,19 @@ from wise_ci import _cache, _npm, _testing
 from wise_ci._runner import Verdict
 
 
+TRANSPORT_VARIABLES = (
+    "HTTPS_PROXY",
+    "HTTP_PROXY",
+    "NO_PROXY",
+    "https_proxy",
+    "http_proxy",
+    "no_proxy",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+    "NODE_EXTRA_CA_CERTS",
+)
+
+
 class TestNpm:
     """The install over manifests the case writes, against a cold cache and an offline npm."""
 
@@ -38,6 +51,8 @@ class TestNpm:
         (home / ".npmrc").write_text("offline=true\n")
         monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
         monkeypatch.setenv("HOME", str(home))
+        for name in TRANSPORT_VARIABLES:
+            monkeypatch.delenv(name, raising=False)
         yield
 
     def manifest(self, path: Path, packages: tuple[str, ...] = ()) -> Path:
@@ -149,6 +164,20 @@ class TestNpm:
         environment = _npm.child_env()
 
         assert environment == expected, f"child_env() was {environment}, expected {expected}"
+
+    @pytest.mark.parametrize("name", TRANSPORT_VARIABLES)
+    def test_child_env_passes_each_transport_variable_the_caller_sets(self, name: str) -> None:
+        """Each proxy and certificate variable the caller sets reaches the child, so npm reaches its registry.
+
+        Args:
+            name: The variable, set in the caller's environment.
+        """
+        self.monkeypatch.setenv(name, "value-from-the-caller")
+        self.monkeypatch.setenv("PATH", "/usr/bin")
+
+        environment = _npm.child_env()
+
+        assert environment.get(name) == "value-from-the-caller", f"{name} did not reach the child: {environment}"
 
     def test_the_install_lands_under_its_checks_name(self) -> None:
         """The install lands under the check's name and the lock's key."""
