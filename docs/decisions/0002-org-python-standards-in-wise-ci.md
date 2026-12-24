@@ -27,12 +27,13 @@ repository with no local entry point, so they drift. The constraints:
   wise-ci, and a consuming repository takes `check-python` as a `tool.uv.sources` git dependency,
   which brings the same pins into its venv. It passes, running no tool, in a repository that tracks
   no Python.
-- **Configuration ships inside `check-python`.** The settings of ruff, interrogate, pydoclint and ty
-  are files passed to each tool, so a repository's own configuration cannot change the verdict. A
+- **Configuration ships inside `check-python`.** The settings of ruff, interrogate, pydoclint, ty and
+  coverage.py are files passed to each tool, so a repository's own configuration of those tools cannot
+  change the verdict. A
   repository that wants its editor to read the ruff rules points its `[tool.ruff]` at the shipped
   file with `extend`, and holds no second list.
-- **Scope is every tracked `.py` file, with no exclusions.** interrogate and pydoclint receive
-  `git ls-files '*.py'`; ruff and ty honour `.gitignore`.
+- **Scope is every tracked `.py` file, with no exclusions.** ruff, interrogate and pydoclint receive
+  `git ls-files '*.py'`; ty checks the project, and skips what `.gitignore` names.
 - **The type checker is ty**, on its default rules. It is beta
   (`0.0.x`, "breaking changes, including to diagnostics, between any two versions"), so a Renovate
   bump can change what a repository reports.
