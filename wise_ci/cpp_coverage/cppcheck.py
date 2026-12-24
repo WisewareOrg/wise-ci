@@ -46,8 +46,6 @@ def common(runs: Sequence[tuple[Unused, ...]]) -> tuple[Unused, ...]:
     Returns:
         The functions every run reports, keyed by file and line, in path then line order.
     """
-    if not runs:
-        return ()
     keys = set.intersection(*({(entry.file, entry.line) for entry in run} for run in runs))
     return tuple(
         sorted({(entry.file, entry.line): entry for entry in runs[0] if (entry.file, entry.line) in keys}.values())

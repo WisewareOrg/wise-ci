@@ -13,7 +13,6 @@ import re
 import subprocess
 import sys
 import tempfile
-import xml.etree.ElementTree as ET
 from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -257,10 +256,7 @@ def _docs_part(tree: Tree, doxygen: Path) -> Part:
         status = _tool_part("doxygen", done)
         if status.verdict is Verdict.NOT_JUDGED:
             return status
-        try:
-            found = docs.undocumented(output / "xml", files)
-        except (OSError, ET.ParseError) as error:
-            return Part((*status.lines, f"not judged: doxygen: no readable XML: {error}"), Verdict.NOT_JUDGED)
+        found = docs.undocumented(output / "xml", files)
     return Part(
         (*status.lines, *found), Verdict.FAILED if status.verdict is Verdict.FAILED or found else Verdict.PASSED
     )
@@ -483,10 +479,7 @@ class _Warnings:
             command = warnings.argv(entry, directory / "unit.o", sarif, listing, self.tree.directories, flight)
             if unit is not None:
                 command += ["-x", "c++", "-fsyntax-only", "-"]
-            try:
-                done = _run(command, entry.directory, unit)
-            except OSError as error:
-                return Outcome((f"not judged: {label}: {error}",), Verdict.NOT_JUDGED)
+            done = _run(command, entry.directory, unit)
             found = warnings.results(sarif)
         if found is None:
             line = f"not judged: {label}: no readable SARIF report, the compiler exited {done.returncode}"
@@ -713,12 +706,9 @@ def _search_list(compiler: str, directory: Path) -> tuple[Path, ...]:
         directory: The directory to run in.
 
     Returns:
-        The directories, which clang-tidy takes as `-isystem`; none when the compiler cannot be asked.
+        The directories, which clang-tidy takes as `-isystem`.
     """
-    try:
-        done = _run([compiler, "-E", "-x", "c++", "-v", "/dev/null"], directory)
-    except OSError:
-        return ()
+    done = _run([compiler, "-E", "-x", "c++", "-v", "/dev/null"], directory)
     return tidy.search_list(done.stdout)
 
 
@@ -840,11 +830,7 @@ class _Tidy:
         Returns:
             Whether the run could be judged.
         """
-        try:
-            done = _run(self.command(unit, *options), unit.entry.directory)
-        except OSError as error:
-            self.record((f"not judged: {unit.label}: {error}",), Verdict.NOT_JUDGED)
-            return False
+        done = _run(self.command(unit, *options), unit.entry.directory)
         read = tidy.read(done.stdout)
         if done.returncode != 0:
             text = tuple(done.stdout.splitlines())
