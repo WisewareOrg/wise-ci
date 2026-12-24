@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="(empty)"
+	tests="3"
+	failures="1"
+	disabled="0"
+	skipped="1"
+	hostname=""
+	time="0"
+	timestamp="2026-12-23T18:03:38"
+	>
+	<testcase name="disc_S.Pass" classname="disc_S.Pass" time="0.00271716" status="run">
+		<properties/>
+		<system-out>[       OK ] S.Pass (0 ms)
+</system-out>
+	</testcase>
+	<testcase name="disc_S.Skip" classname="disc_S.Skip" time="0.00235169" status="notrun">
+		<skipped message="SKIP_REGULAR_EXPRESSION_MATCHED"/>
+		<properties/>
+		<system-out>[  SKIPPED ] S.Skip (0 ms)
+</system-out>
+	</testcase>
+	<testcase name="whole_bad" classname="whole_bad" time="0.00161507" status="fail">
+		<failure message="Failed"/>
+		<properties/>
+		<system-out>/work/proj/bad.cpp:2: Failure
+</system-out>
+	</testcase>
+</testsuite>

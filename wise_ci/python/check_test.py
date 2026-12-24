@@ -20,6 +20,7 @@ from typing import NamedTuple
 
 import pytest
 
+from wise_ci import _testing
 from wise_ci._runner import Verdict
 from wise_ci._testing import python_project
 from wise_ci._testing.repo import FixtureRepo, Run
@@ -407,22 +408,6 @@ COPIES = {
 }
 
 
-def sections(run: Run) -> dict[str, str]:
-    """Map each header's part name to the output between it and the next header.
-
-    Args:
-        run: The launched check.
-
-    Returns:
-        The section text by part name.
-    """
-    headers = list(HEADER.finditer(run.output))
-    return {
-        m.group(1): run.output[m.end() : headers[i + 1].start() if i + 1 < len(headers) else len(run.output)]
-        for i, m in enumerate(headers)
-    }
-
-
 @pytest.fixture(scope="class")
 def tree(tmp_path_factory: pytest.TempPathFactory) -> Run:
     """Build and commit the valid repository with every seed, and launch the check once.
@@ -467,7 +452,9 @@ class TestSeedTree:
             tree: The one launch.
         """
         assert tree.verdict == "failed", f"verdict was {tree.verdict!r}, expected 'failed'; output:\n{tree.output}"
-        assert list(sections(tree)) == list(PARTS), f"sections were {list(sections(tree))!r}, expected {list(PARTS)!r}"
+        assert list(_testing.sections(tree.output, "python")) == list(PARTS), (
+            f"sections were {list(_testing.sections(tree.output, 'python'))!r}, expected {list(PARTS)!r}"
+        )
 
     @pytest.mark.parametrize("seed", TREE, ids=lambda seed: f"{seed.rule}-{seed.part}-{seed.path}")
     def test_a_seed_is_reported_in_its_own_section_alone(self, tree: Run, seed: Seed) -> None:
@@ -477,7 +464,7 @@ class TestSeedTree:
             tree: The one launch.
             seed: The row.
         """
-        found = sections(tree)
+        found = _testing.sections(tree.output, "python")
 
         assert seed.marker in found[seed.part], f"{seed.part}'s section lacks {seed.marker!r}: {found[seed.part]!r}"
         assert reported_in(seed.part, found[seed.part], seed.path), (
@@ -494,7 +481,11 @@ class TestSeedTree:
         """
         path = "seed_not_utf8.py"
 
-        named = [part for part, section in sections(tree).items() if part != "utf-8" and path in section]
+        named = [
+            part
+            for part, section in _testing.sections(tree.output, "python").items()
+            if part != "utf-8" and path in section
+        ]
 
         assert not named, f"{path} was named by {named}; output:\n{tree.output}"
 
@@ -508,7 +499,11 @@ class TestSeedTree:
         """
         path = VALID_VARIANTS[variant][0]
 
-        reported = [part for part, section in sections(tree).items() if reported_in(part, section, path)]
+        reported = [
+            part
+            for part, section in _testing.sections(tree.output, "python").items()
+            if reported_in(part, section, path)
+        ]
 
         assert not reported, f"{path} was reported by {reported}; output:\n{tree.output}"
 
@@ -541,7 +536,7 @@ class TestPython:
 
         run = self.repo.launch("python")
 
-        found = sections(run)
+        found = _testing.sections(run.output, "python")
         assert run.verdict == "failed", f"verdict was {run.verdict!r}, expected 'failed'; output:\n{run.output}"
         assert list(found) == list(PARTS), f"sections were {list(found)!r}, expected every part in order"
         assert found["toolchain"].strip().splitlines() == [".python-version: not one X.Y.Z line"], f"toolchain: {found}"
@@ -562,7 +557,7 @@ class TestPython:
 
         run = self.repo.launch("python")
 
-        found = sections(run)
+        found = _testing.sections(run.output, "python")
         assert run.verdict == "failed", f"verdict was {run.verdict!r}, expected 'failed'; output:\n{run.output}"
         assert marker in found[part], f"{part}'s section lacks its marker: {found[part]!r}"
         assert reported_in(part, found[part], name), f"{part}'s section has no finding of {name}: {found[part]!r}"
@@ -574,7 +569,7 @@ class TestPython:
 
         run = self.repo.launch("python")
 
-        found = sections(run)
+        found = _testing.sections(run.output, "python")
         assert run.verdict == "failed", f"verdict was {run.verdict!r}, expected 'failed'; output:\n{run.output}"
         assert "F401" in found["ruff check"], f"ruff check's section was {found['ruff check']!r}"
         assert reported_in("ruff check", found["ruff check"], "nested/seed.py"), f"ruff check: {found['ruff check']!r}"
@@ -589,7 +584,7 @@ class TestPython:
 
         run = self.repo.launch("python")
 
-        found = sections(run)
+        found = _testing.sections(run.output, "python")
         assert run.verdict == "failed", f"verdict was {run.verdict!r}, expected 'failed'; output:\n{run.output}"
         assert list(found) == list(PARTS), f"sections were {list(found)!r}, expected every part in order"
         assert LINE_LENGTH_DIFFERS in found["floor"].splitlines(), f"floor's section was {found['floor']!r}"
@@ -604,7 +599,7 @@ class TestPython:
 
         run = self.repo.launch("python")
 
-        found = sections(run)
+        found = _testing.sections(run.output, "python")
         assert run.verdict == "not judged", f"verdict was {run.verdict!r}, expected 'not judged'; output:\n{run.output}"
         assert "not judged: ruff exited 2" in found["ruff check"].splitlines(), f"ruff check: {found['ruff check']!r}"
         assert "not judged: ruff exited 2" in found["ruff format"].splitlines(), (
@@ -618,7 +613,7 @@ class TestPython:
 
         run = self.repo.launch("python")
 
-        found = sections(run)
+        found = _testing.sections(run.output, "python")
         assert run.verdict == "not judged", f"verdict was {run.verdict!r}, expected 'not judged'; output:\n{run.output}"
         assert found["toolchain"].strip() == "not judged: mise.toml: does not parse", (
             f"toolchain: {found['toolchain']!r}"
@@ -632,7 +627,7 @@ class TestPython:
         run = self.repo.launch("python")
 
         assert run.verdict == "not judged", f"verdict was {run.verdict!r}, expected 'not judged'"
-        found = sections(run)
+        found = _testing.sections(run.output, "python")
         assert list(found) == list(PARTS), f"sections were {list(found)!r}, expected every part in order"
         assert NOT_JUDGED_LINE in found["ty"].splitlines(), f"ty's section was {found['ty']!r}"
         for part in PARTS:
@@ -658,8 +653,8 @@ class TestPython:
         run = self.repo.launch("python")
 
         assert run.verdict == "passed", f"verdict was {run.verdict!r}, expected 'passed'; output:\n{run.output}"
-        assert sections(run)["interrogate"].strip() == "no .py or .pyi file to read", (
-            f"interrogate's section was {sections(run)['interrogate']!r}"
+        assert _testing.sections(run.output, "python")["interrogate"].strip() == "no .py or .pyi file to read", (
+            f"interrogate's section was {_testing.sections(run.output, 'python')['interrogate']!r}"
         )
 
     def test_the_floor_runs_for_a_repository_whose_only_python_is_a_script(self) -> None:
@@ -675,7 +670,9 @@ class TestPython:
         run = self.repo.launch("python")
 
         assert run.verdict == "failed", f"verdict was {run.verdict!r}, expected 'failed'; output:\n{run.output}"
-        assert LINE_LENGTH_DIFFERS in sections(run)["floor"].splitlines(), f"floor's section was {sections(run)!r}"
+        assert LINE_LENGTH_DIFFERS in _testing.sections(run.output, "python")["floor"].splitlines(), (
+            f"floor's section was {_testing.sections(run.output, 'python')!r}"
+        )
 
     @pytest.mark.parametrize("part", list(SEEDS))
     def test_a_tracked_file_under_a_gitignored_path_is_still_reported(self, part: str) -> None:
@@ -693,7 +690,7 @@ class TestPython:
 
         run = self.repo.launch("python")
 
-        found = sections(run)
+        found = _testing.sections(run.output, "python")
         assert run.verdict == "failed", f"verdict was {run.verdict!r}, expected 'failed'; output:\n{run.output}"
         assert marker in found[part], f"{part}'s section was {found[part]!r}"
         assert reported_in(part, found[part], f"ignored/{name}"), f"{part}'s section has no finding: {found[part]!r}"

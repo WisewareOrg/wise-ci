@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from wise_ci import _config
+from wise_ci._runner import Verdict
 from wise_ci._testing.repo import FixtureRepo, Untracked
 
 
@@ -47,12 +48,35 @@ class TestConfig:
             self.read(text)
         return str(refused.value)
 
-    def test_a_valid_environment_table_is_read_as_written(self) -> None:
-        """An `[environment]` table's `prepare` is returned as the tuple written."""
-        config = self.read('[environment]\nprepare = ["just", "build"]\n')
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            pytest.param(
+                '[environment]\nprepare = ["just", "build"]\n',
+                {"prepare": ("just", "build"), "system": None, "product_code": ()},
+                id="environment",
+            ),
+            pytest.param(
+                '[tests]\nsystem = ["tests/system"]\nproduct-code = ["wisebench/fixtures"]\n',
+                {"prepare": None, "system": ("tests/system",), "product_code": ("wisebench/fixtures",)},
+                id="tests",
+            ),
+        ],
+    )
+    def test_a_valid_table_is_read_as_written_and_every_absent_key_is_none(
+        self, text: str, expected: dict[str, object]
+    ) -> None:
+        """A valid table's keys are returned as written, and every key it does not state is absent.
+
+        Args:
+            text: The file's content, one table.
+            expected: Each field the reader returns.
+        """
+        config = self.read(text)
 
         assert config is not None, "a tracked valid file was read as no file"
-        assert config.prepare == ("just", "build"), f"prepare was {config.prepare!r}"
+        found = {"prepare": config.prepare, "system": config.system, "product_code": config.product_code}
+        assert found == expected, f"the fields were {found!r}, expected {expected!r}"
 
     @pytest.mark.parametrize(
         "untracked",
@@ -91,10 +115,11 @@ class TestConfig:
         [
             pytest.param("bogus = 1\n", "bogus", id="top-level"),
             pytest.param('[environment]\nprepare = ["just"]\nbogus = 1\n', "bogus", id="environment"),
+            pytest.param('[tests]\nsystem = ["a"]\nbogus = 1\n', "bogus", id="tests"),
         ],
     )
     def test_an_unknown_key_is_refused_naming_it(self, text: str, key: str) -> None:
-        """An unknown key at the top level or in `[environment]` raises `ConfigError` naming the key.
+        """An unknown key at the top level, in `[environment]` or in `[tests]` raises `ConfigError` naming the key.
 
         Args:
             text: The file's content.
@@ -105,30 +130,113 @@ class TestConfig:
         assert key in message, f"the message did not name {key}: {message!r}"
 
     @pytest.mark.parametrize(
-        "prepare",
+        ("text", "key"),
         [
-            pytest.param('"just build"', id="a-string"),
-            pytest.param("[1]", id="a-list-of-numbers"),
+            pytest.param('[environment]\nprepare = "just build"\n', "prepare", id="prepare-a-string"),
+            pytest.param("[environment]\nprepare = [1]\n", "prepare", id="prepare-a-list-of-numbers"),
+            pytest.param('[tests]\nsystem = "tests"\n', "system", id="system-a-string"),
+            pytest.param('[tests]\nproduct-code = "wisebench"\n', "product-code", id="product-code-a-string"),
+            pytest.param("[tests]\nproduct-code = [1]\n", "product-code", id="product-code-a-list-of-numbers"),
+            pytest.param("environment = 1\n", "environment", id="environment-an-integer"),
+            pytest.param("tests = 1\n", "tests", id="tests-an-integer"),
         ],
     )
-    def test_a_prepare_of_the_wrong_type_is_refused_naming_the_key(self, prepare: str) -> None:
-        """A `prepare` that is not a list of strings raises `ConfigError` naming `prepare`.
+    def test_a_value_of_the_wrong_type_is_refused_naming_the_key(self, text: str, key: str) -> None:
+        """A key of the wrong type, or a table given as a number, raises `ConfigError` naming the key.
 
         Args:
-            prepare: The TOML value given to `prepare`.
+            text: The file's content.
+            key: The key or table at fault.
         """
-        message = self.refusal(f"[environment]\nprepare = {prepare}\n")
+        message = self.refusal(text)
 
-        assert "prepare" in message, f"the message did not name prepare: {message!r}"
-
-    def test_a_table_given_as_a_value_is_refused_naming_the_key(self) -> None:
-        """An `environment` given as a number rather than a table raises `ConfigError` naming `environment`."""
-        message = self.refusal("environment = 1\n")
-
-        assert "environment" in message, f"the message did not name environment: {message!r}"
+        assert key in message, f"the message did not name {key}: {message!r}"
 
     def test_an_empty_prepare_is_refused_naming_the_key(self) -> None:
         """An empty `prepare` list raises `ConfigError` naming `prepare`."""
         message = self.refusal("[environment]\nprepare = []\n")
 
         assert "prepare" in message, f"the message did not name prepare: {message!r}"
+
+    def test_an_empty_system_list_is_valid_and_states_no_system_tier(self) -> None:
+        """`[tests] system = []` is read as an empty tuple, not as absent."""
+        config = self.read("[tests]\nsystem = []\n")
+
+        assert config is not None, "a tracked valid file was read as no file"
+        assert config.system == (), f"system was {config.system!r}"
+
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            pytest.param(
+                '[tests]\nsystem = ["tests/system"]\nproduct-code = ["wisebench/fixtures", "a.py"]\n',
+                ("wisebench/fixtures", "a.py"),
+                id="stated-beside-system",
+            ),
+            pytest.param('[tests]\nsystem = ["tests/system"]\n', (), id="absent-is-empty"),
+        ],
+    )
+    def test_product_code_is_the_stated_locations_in_order_or_empty(self, text: str, expected: tuple[str, ...]) -> None:
+        """`[tests] product-code` is returned as written, and as an empty tuple when not stated.
+
+        Args:
+            text: The file's content.
+            expected: The `product_code` field.
+        """
+        config = self.read(text)
+
+        assert config is not None, "a tracked valid file was read as no file"
+        assert config.product_code == expected, f"product_code was {config.product_code!r}"
+
+
+class TestLoad:
+    """`_config.load`: the reader every check calls, over a committed fixture repository."""
+
+    @pytest.fixture(autouse=True)
+    def setup(self, tmp_path: Path) -> None:
+        """Build the committed fixture repository.
+
+        Args:
+            tmp_path: The case's temporary directory.
+        """
+        self.repo = FixtureRepo(tmp_path / "repo")
+        self.repo.commit()
+
+    def test_an_invalid_file_ends_the_check_not_judged_with_the_one_line(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """An invalid file exits `NOT_JUDGED`, printing one line on standard error under the check's name.
+
+        Args:
+            capsys: Captures what `load` prints.
+        """
+        self.repo.seed({"wise-ci.toml": "bogus = 1\n"})
+
+        with pytest.raises(SystemExit) as ended:
+            _config.load(self.repo.root, "probe")
+
+        captured = capsys.readouterr()
+        assert ended.value.code == Verdict.NOT_JUDGED, f"the exit status was {ended.value.code!r}"
+        assert captured.err == "probe: wise-ci.toml is not valid; its row in the table names the cause\n", (
+            f"standard error was {captured.err!r}"
+        )
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            pytest.param('[tests]\nsystem = ["tests/system"]\n', id="a-valid-file"),
+            pytest.param(None, id="no-file"),
+        ],
+    )
+    def test_a_file_that_is_valid_or_absent_is_what_read_returns(self, text: str | None) -> None:
+        """`load` returns exactly what `read` returns for a valid file and for none.
+
+        Args:
+            text: The file's content, or None for no file.
+        """
+        if text is not None:
+            self.repo.seed({"wise-ci.toml": text})
+
+        loaded = _config.load(self.repo.root, "probe")
+
+        assert loaded == _config.read(self.repo.root), f"load returned {loaded!r}"

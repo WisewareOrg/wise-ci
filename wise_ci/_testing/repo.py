@@ -50,6 +50,21 @@ class Untracked(NamedTuple):
 Files = dict[str, str | bytes | Link | Untracked | None]
 
 
+def render_toml(tables: Mapping[str, Mapping[str, str | list[str]]]) -> str:
+    """Render tables of string and string-list keys as TOML.
+
+    Args:
+        tables: Each table's name and its keys.
+
+    Returns:
+        The TOML text.
+    """
+    return "\n".join(
+        f"[{table}]\n" + "".join(f"{key} = {json.dumps(value)}\n" for key, value in keys.items())
+        for table, keys in tables.items()
+    )
+
+
 class FixtureRepo:
     """A real git repository in a temporary directory, with an `origin` remote once committed.
 
@@ -68,6 +83,7 @@ class FixtureRepo:
         self._writers: dict[str, tuple[str, str]] = {}
         self._builder: str | None = None
         self._keys: dict[str, dict[str, str | list[str]]] = {}
+        self._system: list[str] = []
         root.mkdir(parents=True)
         self.run("git", "init", "-q", "-b", "main")
 
@@ -181,15 +197,24 @@ class FixtureRepo:
         """
         self._keys.setdefault(table, {})[key] = value
 
+    def declare_system(self, *locations: str) -> None:
+        """Declare system-tier locations, which `commit()` writes as `[tests] system`.
+
+        Locations are a union in declaration order, a repeated one dropped.
+
+        Args:
+            *locations: Repository paths, files or directories.
+        """
+        self._system.extend(location for location in locations if location not in self._system)
+
     def _write_declarations(self) -> None:
-        """Write and stage `wise-ci.toml` from the declared keys, when there are any."""
-        if not self._keys:
+        """Write and stage `wise-ci.toml` from the declared keys and system locations, when there are any."""
+        declared = {table: dict(keys) for table, keys in self._keys.items()}
+        if self._system:
+            declared.setdefault("tests", {})["system"] = list(self._system)
+        if not declared:
             return
-        text = "\n".join(
-            f"[{table}]\n" + "".join(f"{key} = {json.dumps(value)}\n" for key, value in keys.items())
-            for table, keys in self._keys.items()
-        )
-        self.write("wise-ci.toml", text)
+        self.write("wise-ci.toml", render_toml(declared))
 
     def commit(self) -> None:
         """Write the declared `wise-ci.toml`, commit everything indexed and push it to `origin`.
@@ -244,6 +269,7 @@ class FixtureRepo:
         copied.env = dict(self.env)
         copied._builder = None
         copied._keys = {table: dict(keys) for table, keys in self._keys.items()}
+        copied._system = list(self._system)
         shutil.copytree(self.root, copied.root, symlinks=True)
         if self._origin.exists():
             shutil.copytree(self._origin, copied._origin, symlinks=True)

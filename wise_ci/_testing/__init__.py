@@ -1,6 +1,7 @@
 """Test plumbing shared by the checks' tests; never shipped."""
 
 import os
+import re
 import shutil
 import subprocess
 from collections.abc import Iterable
@@ -147,3 +148,20 @@ def isolated_path(directory: Path, names: Iterable[str]) -> str:
         assert found is not None, f"{name} is not on the current PATH"
         (directory / name).symlink_to(found)
     return str(directory)
+
+
+def sections(output: str, check: str) -> dict[str, str]:
+    """Map each part of a check's output to the text between its header and the next.
+
+    Args:
+        output: The check's standard output.
+        check: The check's name; a header is a line `<check>: <part>`.
+
+    Returns:
+        The section text by part name, in the order printed.
+    """
+    headers = list(re.finditer(rf"^{re.escape(check)}: (.+)$", output, re.MULTILINE))
+    return {
+        found.group(1): output[found.end() : headers[place + 1].start() if place + 1 < len(headers) else len(output)]
+        for place, found in enumerate(headers)
+    }

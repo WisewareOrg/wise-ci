@@ -1,0 +1,168 @@
+"""Shared consumer shapes: one row every coverage check carries, written once; never shipped.
+
+Each shape is an abstract test class whose name does not begin `Test`, so pytest collects it only where a consumer's
+`TestWiring` inherits it. A consumer names `CHECK` and its `build_valid`, and for `JunitWiring` the part that reads the
+report and the one arrange step that leaves it unparseable. Each expected line is written from the design's words.
+"""
+
+import tomllib
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+
+from wise_ci import _testing
+from wise_ci._testing.repo import FixtureRepo, render_toml
+
+CONFIG_FILE = "wise-ci.toml"
+
+
+class Wiring:
+    """The valid repository of one check, committed, which each shape's row then changes and launches."""
+
+    CHECK: str
+    build_valid: Callable[[FixtureRepo], None]
+
+    @pytest.fixture(autouse=True)
+    def wiring_setup(self, tmp_path: Path) -> None:
+        """Build and commit the check's valid repository.
+
+        Args:
+            tmp_path: The case's temporary directory.
+        """
+        self.repo = FixtureRepo(tmp_path / "wiring")
+        type(self).build_valid(self.repo)
+        self.repo.commit()
+
+    def rewrite_tests_table(self, **keys: list[str]) -> None:
+        """Write `wise-ci.toml` again with the given keys set in its `[tests]` table, every other key kept.
+
+        Args:
+            **keys: Each `[tests]` key and its list of strings.
+        """
+        tables = tomllib.loads((self.repo.root / CONFIG_FILE).read_text(encoding="utf-8"))
+        tables["tests"] = {**tables.get("tests", {}), **keys}
+        self.repo.write(CONFIG_FILE, render_toml(tables))
+
+    def drop_tests_keys(self, *names: str) -> None:
+        """Write `wise-ci.toml` again without the given keys of its `[tests]` table, every other key kept.
+
+        Args:
+            *names: The `[tests]` keys to drop.
+        """
+        tables = tomllib.loads((self.repo.root / CONFIG_FILE).read_text(encoding="utf-8"))
+        tables["tests"] = {key: value for key, value in tables.get("tests", {}).items() if key not in names}
+        self.repo.write(CONFIG_FILE, render_toml(tables))
+
+
+class ConfigWiring(Wiring):
+    """An invalid `wise-ci.toml` makes the check not judged, with `load`'s line on standard error and no part run."""
+
+    def test_a_wise_ci_toml_that_does_not_parse_is_not_judged_and_no_part_runs(self) -> None:
+        """The check ends not judged with one line on standard error under its own name, and prints no part."""
+        self.repo.write(CONFIG_FILE, "[tests\n")
+
+        run = self.repo.launch(self.CHECK)
+
+        line = f"{self.CHECK}: wise-ci.toml is not valid; its row in the table names the cause"
+        assert run.verdict == "not judged", f"verdict was {run.verdict!r}; stderr:\n{run.stderr}"
+        assert line in run.stderr.splitlines(), f"standard error was {run.stderr!r}, expected the line {line!r}"
+        assert _testing.sections(run.output, self.CHECK) == {}, f"a part ran; output:\n{run.output}"
+
+
+class JunitWiring(Wiring):
+    """A report that does not parse makes the part reading it not judged."""
+
+    JUNIT_PART: str
+
+    def unparseable_report(self) -> None:
+        """Arrange the one run whose report holds text that is not XML; the consumer states how."""
+        raise NotImplementedError
+
+    def test_a_report_that_does_not_parse_makes_the_part_reading_it_not_judged(self) -> None:
+        """The check ends not judged, with a `not judged` line in the section of the part that reads the report."""
+        self.unparseable_report()
+
+        run = self.repo.launch(self.CHECK)
+
+        section = _testing.sections(run.output, self.CHECK).get(self.JUNIT_PART, "")
+        assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}"
+        assert any(line.startswith("not judged") for line in section.splitlines()), (
+            f"{self.JUNIT_PART}'s section holds no not-judged line: {section!r}"
+        )
+
+
+class AbsentLocation(Wiring):
+    """A stated system location that does not exist fails `locations`, and no later part runs."""
+
+    def test_an_absent_system_location_fails_locations_naming_it_and_stops_the_check(self) -> None:
+        """`locations` fails naming `absent`, and it is the only part printed."""
+        self.rewrite_tests_table(system=["absent"])
+
+        run = self.repo.launch(self.CHECK)
+
+        found = _testing.sections(run.output, self.CHECK)
+        assert run.verdict == "failed", f"verdict was {run.verdict!r}; output:\n{run.output}"
+        assert "absent" in found.get("locations", ""), f"locations' section was {found.get('locations')!r}"
+        assert list(found) == ["locations"], f"parts printed were {list(found)!r}, expected only locations"
+
+
+class CoverageKeys(Wiring):
+    """Without `[tests] system` the check is not judged, naming the key; a stale product location fails `locations`."""
+
+    def test_no_system_key_is_not_judged_naming_it(self) -> None:
+        """With no `[tests] system` the check is not judged, and the key is named."""
+        self.drop_tests_keys("system")
+
+        run = self.repo.launch(self.CHECK)
+
+        assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}"
+        assert "[tests] system" in run.output + run.stderr, f"no output named [tests] system: {run.output!r}"
+
+    def test_an_absent_product_location_fails_locations_naming_it_and_stops_the_check(self) -> None:
+        """`[tests] product-code = ["absent"]` fails `locations` naming `absent`, and no later part is printed."""
+        self.rewrite_tests_table(**{"product-code": ["absent"]})
+
+        run = self.repo.launch(self.CHECK)
+
+        found = _testing.sections(run.output, self.CHECK)
+        assert run.verdict == "failed", f"verdict was {run.verdict!r}; output:\n{run.output}"
+        assert "absent" in found.get("locations", ""), f"locations' section was {found.get('locations')!r}"
+        assert list(found) == ["locations"], f"parts printed were {list(found)!r}, expected only locations"
+
+
+class UntouchedTree(Wiring):
+    """A run leaves the repository as it found it: no cache, data file or report is written into it."""
+
+    def test_a_run_changes_nothing_in_the_tree(self) -> None:
+        """`git status --porcelain --ignored` is the same before and after the check ran."""
+        before = self.repo.run("git", "status", "--porcelain", "--ignored")
+
+        self.repo.launch(self.CHECK)
+
+        after = self.repo.run("git", "status", "--porcelain", "--ignored")
+        assert after == before, f"the run changed the tree:\n{before}\n--->\n{after}"
+
+
+class NothingToJudge:
+    """A repository holding only a README is nothing to judge: exit 0 and no part section."""
+
+    CHECK: str
+
+    @pytest.fixture(autouse=True)
+    def nothing_setup(self, tmp_path: Path) -> None:
+        """Build and commit a repository holding only a `README.md`.
+
+        Args:
+            tmp_path: The case's temporary directory.
+        """
+        self.bare = FixtureRepo(tmp_path / "bare")
+        self.bare.write("README.md", "# A repository with nothing for the check to judge\n")
+        self.bare.commit()
+
+    def test_a_repository_with_nothing_for_the_check_is_nothing_to_judge(self) -> None:
+        """The check ends `nothing to judge`, printing no part."""
+        run = self.bare.launch(self.CHECK)
+
+        assert run.verdict == "nothing to judge", f"verdict was {run.verdict!r}; output:\n{run.output}"
+        assert _testing.sections(run.output, self.CHECK) == {}, f"a part ran; output:\n{run.output}"
