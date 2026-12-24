@@ -35,7 +35,7 @@ wheel-exclude = ["**/*_test.py", "**/conftest.py", "**/fixtures.py", "wise_ci/_t
 test = [
   "pytest",
   "coverage>=7.10",
-  "mitmproxy==12.3.1",
+  "mitmproxy==12.3.2",
 ]
 
 [tool.pytest]
