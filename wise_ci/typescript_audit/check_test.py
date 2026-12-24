@@ -169,11 +169,12 @@ class TestCommittedTree:
     """One launch over a directory per seed: each row reads the `committed` lines of its own directory."""
 
     @pytest.fixture(scope="class")
-    def run(self, tmp_path_factory: pytest.TempPathFactory) -> Run:
+    def run(self, tmp_path_factory: pytest.TempPathFactory, mise_tools: None) -> Run:
         """Commit one directory per seed and launch `typescript_audit` once, the registry unreachable.
 
         Args:
             tmp_path_factory: The session's temporary directory factory.
+            mise_tools: Installs the shipped tools into the session cache first.
 
         Returns:
             The run.
@@ -421,6 +422,7 @@ class TestAudit:
         assert run.verdict == "passed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
 
 
+@pytest.mark.usefixtures("mise_tools")
 class TestStatusTable:
     """An `npm ci --dry-run` that exits with a status other than 0 fails `current`, whatever the status: its answer is mocked."""
 

@@ -97,6 +97,7 @@ def section_lines(run: Run, part: str) -> list[str]:
     return _testing.sections(run.output, CHECK).get(part, "").strip("\n").splitlines()
 
 
+@pytest.mark.usefixtures("mise_tools")
 class TestAudit:
     """`python_audit` over a repository of minimal uv projects, committed and launched through the runner's child."""
 
@@ -497,11 +498,12 @@ class TestAudit:
 
 
 @pytest.fixture(scope="class")
-def commands_tree(tmp_path_factory: pytest.TempPathFactory) -> Run:
+def commands_tree(tmp_path_factory: pytest.TempPathFactory, mise_tools: None) -> Run:
     """Build and commit the valid repository holding one offending command in each place `committed` reads.
 
     Args:
         tmp_path_factory: The session's temporary directory factory.
+        mise_tools: Installs the shipped tools into the session cache first.
 
     Returns:
         The one launch.
