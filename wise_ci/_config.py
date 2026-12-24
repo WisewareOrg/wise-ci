@@ -20,9 +20,11 @@ class Ecosystem(StrEnum):
 
     Attributes:
         PYPI: Python packages.
+        GO: Go modules.
     """
 
     PYPI = "PyPI"
+    GO = "Go"
 
 
 class Record(NamedTuple):

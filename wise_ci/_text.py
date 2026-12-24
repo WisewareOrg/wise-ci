@@ -40,3 +40,17 @@ def long_lines(text: str) -> list[int]:
         if len(line) > LINE_LENGTH and any(character in _WHITESPACE for character in line[LINE_LENGTH:]):
             found.append(number)
     return found
+
+
+def line_count(text: str) -> int:
+    """Count the physical lines of a text.
+
+    Lines end at LF alone, and the last line counts without one.
+
+    Args:
+        text: A file's text.
+
+    Returns:
+        The number of lines, zero for an empty text.
+    """
+    return text.count("\n") + (1 if text and not text.endswith("\n") else 0)
