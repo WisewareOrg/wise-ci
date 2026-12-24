@@ -42,6 +42,8 @@ class TestShebang:
             pytest.param(b"import os\n", None, id="a-first-line-that-is-not-a-shebang"),
             pytest.param(b"\x00\x01\x02\xff\xfe\n", None, id="binary"),
             pytest.param(b"", None, id="empty"),
+            pytest.param(b"#!/usr/bin/env\n", Shebang("env", (), "#!/usr/bin/env"), id="env-and-nothing-after-it"),
+            pytest.param(b"#!\n", Shebang("", (), "#!"), id="a-bare-shebang-marker"),
             pytest.param(
                 b"#!/usr/bin/env -i python3\n", Shebang("python3", (), "#!/usr/bin/env -i python3"), id="an-env-flag"
             ),

@@ -369,14 +369,25 @@ class TestPython:
         assert MARKERS["pydoclint"] in sections["pydoclint"], f"pydoclint's section was {sections['pydoclint']!r}"
         assert "bin/seeded" in sections["pydoclint"], f"pydoclint's section does not name the script: {sections}"
 
-    def test_a_python_script_alone_is_enough_to_judge(self) -> None:
-        """A repository whose only Python is an extensionless script is judged, not nothing to judge."""
+    def test_a_python_script_alone_is_judged_and_passes_with_interrogate_reading_nothing(self) -> None:
+        """A repository whose only Python is a documented script passes; interrogate has no file to read."""
         self.repo.remove(python_project.MODULE)
         self.repo.write("bin/only", '#!/usr/bin/env python3\n"""A script."""\n')
 
         run = self.repo.launch("python")
 
-        assert run.verdict != "nothing to judge", f"the repository's only Python was not found; output:\n{run.output}"
+        assert run.verdict == "passed", f"verdict was {run.verdict!r}, expected 'passed'; output:\n{run.output}"
+        assert self.sections(run)["interrogate"].strip() == "no .py or .pyi file to read", (
+            f"interrogate's section was {self.sections(run)['interrogate']!r}"
+        )
+
+    def test_a_documented_script_beside_the_valid_project_passes(self) -> None:
+        """An extensionless script with a docstring beside the valid project passes every tool."""
+        self.repo.write("bin/documented", '#!/usr/bin/env python3\n"""A script."""\n')
+
+        run = self.repo.launch("python")
+
+        assert run.verdict == "passed", f"verdict was {run.verdict!r}, expected 'passed'; output:\n{run.output}"
 
     @pytest.mark.parametrize("seeded", TOOLS)
     def test_a_tracked_file_under_a_gitignored_path_is_still_reported(self, seeded: str) -> None:
