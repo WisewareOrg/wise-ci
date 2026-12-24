@@ -18,7 +18,7 @@ import pytest
 
 from wise_ci import _testing
 from wise_ci._testing import advisories, proxy, wiring
-from wise_ci._testing.repo import FixtureRepo, Run
+from wise_ci._testing.repo import Executable, FixtureRepo, Run
 from wise_ci.python_audit import fixtures
 
 CHECK = "python_audit"
@@ -486,6 +486,61 @@ class TestAudit:
         assert run.verdict == "failed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
         assert lines[0] == f"uv.lock: uv lock --check exited {UV_CHECK_STATUS_OFFLINE}", f"current was {lines!r}"
         assert len(lines) >= 2, f"uv's own output did not follow the line: {lines!r}"
+
+
+@pytest.fixture(scope="class")
+def commands_tree(tmp_path_factory: pytest.TempPathFactory) -> Run:
+    """Build and commit the valid repository holding one offending command in each place `committed` reads.
+
+    Args:
+        tmp_path_factory: The session's temporary directory factory.
+
+    Returns:
+        The one launch.
+    """
+    repo = FixtureRepo(tmp_path_factory.mktemp("commands-tree") / "repo")
+    fixtures.build_valid(repo)
+    repo.seed(
+        {
+            "justfile": "build:\n    @uv lock\n",
+            "Dockerfile": "FROM scratch\nRUN pip install .\n",
+            "bin/setup": Executable("#!/usr/bin/env bash\npip install .\n"),
+            "tools/setup.py": 'import subprocess\n\nsubprocess.run(["pip", "install", "."])\n',
+        }
+    )
+    repo.commit()
+    return repo.launch(CHECK)
+
+
+class TestCommandsTree:
+    """One tree holding a command that changes the lock or installs the project in each place a command is written."""
+
+    BYPASS = "installs the project with pip, bypassing its lock (PY-6)"
+
+    @pytest.mark.parametrize(
+        "line",
+        [
+            pytest.param("justfile:2: uv lock: changes the lock (PY-6)", id="a-prefixed-recipe-line"),
+            pytest.param(f"Dockerfile:2: pip install .: {BYPASS}", id="a-run-line"),
+            pytest.param(f"bin/setup:2: pip install .: {BYPASS}", id="a-suffixless-script-found-by-its-shebang"),
+            pytest.param(f"tools/setup.py:3: pip install .: {BYPASS}", id="a-python-script-through-spawns"),
+        ],
+    )
+    def test_each_offending_command_fails_committed_naming_its_file_line_and_command(
+        self, commands_tree: Run, line: str
+    ) -> None:
+        """The command's line is printed whole under `committed`, and the run fails.
+
+        Args:
+            commands_tree: The one launch.
+            line: The line `committed` prints.
+        """
+        found = section_lines(commands_tree, "committed")
+
+        assert commands_tree.verdict == "failed", (
+            f"verdict was {commands_tree.verdict!r}; output:\n{commands_tree.output}"
+        )
+        assert line in found, f"committed's section was {found}"
 
 
 class TestWiring(wiring.ConfigWiring, wiring.NothingToJudge, wiring.AuditRecordWiring, wiring.IncompleteAuditWiring):
