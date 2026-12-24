@@ -154,7 +154,8 @@ def _preload(entries: Sequence[warnings.Entry]) -> str | None:
         entries: Every entry of every database.
 
     Returns:
-        The runtimes' resolved paths for `LD_PRELOAD`, or None when no entry names a compiler or it names none.
+        The runtimes' resolved paths for `LD_PRELOAD`, a runtime the compiler does not find being left out, or None
+        when no entry names a compiler or it finds none.
     """
     compiler = next((entry.arguments[0] for entry in entries if entry.arguments), None)
     if compiler is None:
@@ -168,7 +169,7 @@ def _preload(entries: Sequence[warnings.Entry]) -> str | None:
         except OSError:
             continue
         answer = done.stdout.strip()
-        if done.returncode == 0 and answer:
+        if os.path.isabs(answer):
             found.append(str(Path(answer).resolve()))
     return ":".join(found) or None
 
