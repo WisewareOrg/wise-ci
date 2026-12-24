@@ -164,7 +164,6 @@ def _vitest(
             "--coverage.reporter=json",
             f"--coverage.reportsDirectory={scratch / 'coverage'}",
             f"--coverage.exclude={scratch / 'coverage'}",
-            "--coverage.skipFull=false",
             "--coverage.reportOnFailure",
             "--reporter=json",
             f"--outputFile={scratch / 'tests.json'}",
