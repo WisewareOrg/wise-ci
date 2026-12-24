@@ -91,19 +91,25 @@ def _analysis_key() -> str:
     return f"{workflow.removeprefix(f'{repository}/').partition('@')[0]}:codeql"
 
 
-def _environment_of(analysis: Mapping[str, Any]) -> object:
+def _environment_of(analysis: Mapping[str, Any], url: str) -> object:
     """Read an analysis's or instance's environment as the JSON it holds.
+
+    Exits not judged, naming the URL read, when the environment is present and is not JSON.
 
     Args:
         analysis: The analysis or instance.
+        url: The list's URL it was read from.
 
     Returns:
-        The parsed environment, or None when it does not parse.
+        The parsed environment, or None when it holds none.
     """
-    try:
-        return json.loads(analysis.get("environment") or "")
-    except ValueError:
+    text = analysis.get("environment")
+    if not text:
         return None
+    try:
+        return json.loads(text)
+    except ValueError:
+        _not_judged(f"the environment of an entry read from {url} is not JSON: {text!r}")
 
 
 def _check_legs(api: str, ref: str, sha: str, key: str, legs: tuple[dict[str, str], ...]) -> None:
@@ -116,11 +122,13 @@ def _check_legs(api: str, ref: str, sha: str, key: str, legs: tuple[dict[str, st
         key: The run's analysis key.
         legs: The legs the repository expects.
     """
-    analyses = _read_list(f"{api}/analyses?{urlencode({'ref': ref, 'per_page': 100})}")
+    url = f"{api}/analyses?{urlencode({'ref': ref, 'per_page': 100})}"
+    analyses = _read_list(url)
     for leg in legs:
         where = f"leg {json.dumps(leg)} at {ref} ({sha})"
         newest = next(
-            (found for found in analyses if found.get("analysis_key") == key and _environment_of(found) == leg), None
+            (found for found in analyses if found.get("analysis_key") == key and _environment_of(found, url) == leg),
+            None,
         )
         if newest is None:
             _not_judged(f"no analysis of {where} with key {key}; the leg may have failed or not yet been processed")
@@ -192,13 +200,14 @@ def main() -> Verdict:
             continue
         if alert["state"] != "open":
             continue
-        instances = _read_list(f"{api}/alerts/{alert['number']}/instances?{urlencode({'ref': ref})}")
+        instances_url = f"{api}/alerts/{alert['number']}/instances?{urlencode({'ref': ref})}"
+        instances = _read_list(instances_url)
         mine = [
             instance
             for instance in instances
             if instance.get("state") == "open"
             and instance.get("analysis_key") == key
-            and _environment_of(instance) in legs
+            and _environment_of(instance, instances_url) in legs
         ]
         if not mine:
             others = {
