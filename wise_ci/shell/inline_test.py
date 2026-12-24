@@ -140,6 +140,14 @@ class TestFailures:
 
         assert found == second_line("a loop"), f"failures was {found} for {statement!r}"
 
+    def test_a_shebang_recipe_fails_at_its_shebang_line(self) -> None:
+        """A recipe whose first line starts `#!` is a script, so it fails as `a shebang recipe` at that line."""
+        recipe = Body(HOLDER, BODY_LINE, "recipe", True, {})
+
+        found = inline.failures(recipe)
+
+        assert found == ((BODY_LINE, "a shebang recipe"),), f"failures was {found}"
+
     def test_a_second_command_on_a_line_fails(self, tree: Tree) -> None:
         """A statement starting on the line the one before it ends on fails as `a second command`.
 

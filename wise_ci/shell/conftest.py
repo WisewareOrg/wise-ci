@@ -10,7 +10,7 @@ import pytest
 from wise_ci import _mise
 
 TREE_CHECK = "shell"
-LANGUAGES = {"bash": "bash", "sh": "posix", "bats": "bats"}
+ARGUMENTS = {"bash": ["-ln", "bash"], "sh": ["-ln", "posix"], "bats": ["--filename", "x.bats"]}
 
 
 @pytest.fixture(scope="session")
@@ -42,13 +42,13 @@ def tree(shfmt: Path) -> Callable[[str, str], Mapping[str, object]]:
 
         Args:
             text: The shell text.
-            dialect: `bash`, `sh` or `bats`, the language shfmt reads the text as.
+            dialect: `bash` or `sh`, the language shfmt reads the text as; `bats`, a text read as a file `x.bats`.
 
         Returns:
             The `--to-json` document.
         """
         done = subprocess.run(
-            [shfmt, "--to-json", "-ln", LANGUAGES[dialect]],
+            [shfmt, "--to-json", *ARGUMENTS[dialect]],
             input=text,
             capture_output=True,
             text=True,
