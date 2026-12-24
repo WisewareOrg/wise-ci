@@ -9,8 +9,8 @@ repository tracking no such file has nothing to judge.
 | clang-format | `clang-format --dry-run --Werror --style=file:clang-format.yml` | CXX-3 |
 | osv-scanner | `osv-scanner scan source -r --allow-no-lockfiles --no-ignore --include-git-root --x-no-default-plugins --x-plugins vcs/gitrepo --x-plugins filesystem/vendored .` | CXX-6, over the tree as checked out |
 | test file names | `git grep` for a `TEST`, `TEST_F`, `TEST_P`, `TYPED_TEST` or `TYPED_TEST_P` macro opening a line, in a tracked C or C++ file not named `*_test` and a suffix; a match fails | CXX-8, LANG-9 |
-| line length | `rg -nHP '^(?!.{0,120}$)(?!.{0,120}[^ \t]+$)'` over the tracked files, counting code points; a line over 120 fails unless it ends in one item holding no space or tab with at most 120 before it | LANG-7 |
-| utf-8 | `iconv -f UTF-8 -t UTF-8` over each tracked file, naming a file it rejects | LANG-10 |
+| line length | the shared step in [`../_steps.py`](../_steps.py) over the tracked files | LANG-7 |
+| utf-8 | the shared step in [`../_steps.py`](../_steps.py) over each tracked file | LANG-10 |
 | no pragma | `git grep` for `#pragma` and `_Pragma`, failing on a match and on a `git grep` error | CXX-10 |
 | measured run, sanitizers, gcovr | [`measured-run.sh`](measured-run.sh): the `[cpp] test` command, then `gcovr --config gcovr.cfg` | CXX-4, CXX-8, LANG-5, CXX-1, CXX-6 |
 | doxygen | [`doxygen.sh`](doxygen.sh): `doxygen` over the tracked headers, under [`Doxyfile`](Doxyfile) | CXX-5, the pass |
@@ -42,11 +42,12 @@ and INT30-C, beside the default suite.
 | `[cpp] flight` | The directories of flight code (code built on F´ that is neither test code nor a language binding), as a list. clang-tidy runs over the C and C++ sources under them. Absent or empty, the step is not judged. |
 
 Not run, since no tool's exit status decides it: the compile-command reads (a unit built on F´, its `-std=`), the GCC
-flight flags, an `-isystem` of a tracked directory in the repository's own flags, the removal of a recorded `-w` or `-Wno-` and the judging of the warnings that remain (CXX-4), cyclomatic
-complexity (CXX-7, held by the JSF query CodeQL runs), a header no unit includes compiled alone, the undocumented-declaration read of Doxygen's XML (`EXTRACT_ALL` switches Doxygen's own
-warning off), a cppcheck result's location in a tracked file, the Pascal-case and directory
-read of `fpp-locate-defs`' output, the `NOLINT` record forms, the sanitizer-flag read of each object, the
-`[tests] product-code` exception to the naming rule, and wise-ci's own CodeQL queries.
+flight flags, an `-isystem` of a tracked directory in the repository's own flags, the removal of a recorded `-w` or
+`-Wno-` and the judging of the warnings that remain (CXX-4), a header no unit includes compiled alone, the
+undocumented-declaration read of Doxygen's XML (`EXTRACT_ALL` switches Doxygen's own warning off), a cppcheck result's
+location in a tracked file, the Pascal-case and directory read of `fpp-locate-defs`' output, the `NOLINT` record forms,
+the sanitizer-flag read of each object, the `[tests] product-code` exception to the naming rule, and wise-ci's own
+CodeQL queries. Cyclomatic complexity (CXX-7) is held by the JSF query that CodeQL runs.
 
 ```sh
 uv run --locked wise-ci cpp

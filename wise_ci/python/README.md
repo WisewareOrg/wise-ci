@@ -8,13 +8,11 @@ and the code it tests reads unreached), under coverage.py with
 excluded; no `source` or `omit`, so a repository's own `[tool.coverage]` is not read), reported over every tracked `.py`
 file whose path does not name test code or is stated as product code ([`product_coverage.py`](product_coverage.py)), then `ty check`
 ([`ty.toml`](ty.toml)) against `./.venv`, which that run has synced, then `uv lock --check` and `pip-audit` over
-`uv export`, and then the shared line-length (LANG-7) and UTF-8 (LANG-10) steps over every tracked `.py` file (see [`../_steps.py`](../_steps.py)). Each tool's exit status is the verdict. The Python tools are the
-`==` pins of the distribution; uv comes from the repository's mise file. A repository tracking no `.py` file has
-nothing to
-judge, and a tracked `.py` file under no `uv.lock` is reached by the lock steps, so the check reports it not judged.
+`uv export`, and then the shared line-length (LANG-7) and UTF-8 (LANG-10) steps over every tracked `.py` file
+([`../_steps.py`](../_steps.py)). Each tool's exit status is the verdict. The Python tools are the `==` pins of the
+distribution; uv comes from the repository's mise file. A repository tracking no `.py` file has nothing to judge, and a tracked `.py` file under no `uv.lock` is reached by the lock steps, so the check reports it not judged.
 
-In this repository `[tool.ruff]` in `pyproject.toml` is `extend = "wise_ci/python/ruff.toml"` and nothing else, so the
-editor
+In this repository `[tool.ruff]` in `pyproject.toml` is `extend = "wise_ci/python/ruff.toml"` and nothing else, so the editor
 reads the rules the check runs.
 
 `ty` with no `./.venv` fails with its own message. Not decided by a tool's exit status, and so not run: the

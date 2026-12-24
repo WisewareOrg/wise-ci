@@ -8,13 +8,13 @@ these, so the check reports it not judged.
 
 | Step | Command | Holds |
 |---|---|---|
-| golangci-lint | `golangci-lint run --config golangci.yml ./...` (linters, gosec, `gofmt`, `gci`, and `depguard` denying `testing` in a file whose name does not end `_test.go`) | GO-5, COD-3, LANG-6, LANG-9 and the lint rules |
+| golangci-lint | `golangci-lint run --config golangci.yml ./...` (linters, gosec, `gofmt`, `gci`, and `depguard` denying the `testing` package and every package under `testing/` in a file whose name does not end `_test.go`) | GO-5, COD-3, LANG-6, LANG-9 and the lint rules |
 | govulncheck | `govulncheck -scan symbol ./...` | GO-5, the called symbols |
 | govulncheck package | `govulncheck -scan package ./...` | GO-5, a vulnerability in an imported package |
 | govulncheck module | `govulncheck -scan module` | GO-5, a vulnerability in a required module |
 | go test, coverage | [`cover.sh`](cover.sh): `go test -race -covermode=atomic -coverpkg=./... -coverprofile=<file> ./...`, then `go-test-coverage --config go-test-coverage.yml` | GO-6, GO-8, LANG-5 |
 | go mod tidy | `go mod tidy -diff` | GO-7 |
-| utf-8 | `iconv -f UTF-8 -t UTF-8` over every tracked `.go` file, naming a file it rejects | LANG-10 |
+| utf-8 | the shared step in [`../_steps.py`](../_steps.py) over every tracked `.go` file | LANG-10 |
 
 `go-test-coverage` fails a file, a package or the total under 100% of statements. Its configuration leaves out a file whose
 path names it test code (`mock`, `mocks`, `test`, `tests`, `testing`, `fixture`, `fixtures` as a word, the module path
@@ -24,8 +24,8 @@ trimmed). `go test` alone reports a percentage and has no threshold flag. Consid
 GitHub API); an `awk` over `go tool cover -func` (code that reads a tool's output).
 
 Not run, since no tool's exit status decides it: the `#nosec` that suppresses no finding (needs a diff of two gosec runs),
-the system-test locations and the toolchain pin. A test is found by its import of `testing`, so a file not named
-`_test.go` that imports `testing` for a helper fails too, and a test that does not import it is not found.
+the system-test locations and the toolchain pin. A test is found by its import of `testing` or of a package under `testing/` (`testing/fstest`, `testing/quick`), so a file
+not named `_test.go` that imports one for a helper fails too, and a test that does not import it is not found.
 
 ```sh
 uv run --locked wise-ci go

@@ -41,7 +41,8 @@ class Step(NamedTuple):
     needs: str = ""
 
 
-# rg exits 0 on a match, 1 on none and 2 on its own error, so only 1 passes.
+# LANG-7, counted in code points: a line over 120 fails unless it ends in one item holding no space or tab with at most
+# 120 before it. rg exits 0 on a match, 1 on none and 2 on its own error, so only 1 passes.
 LINE_LENGTH = Step(
     "line length",
     (
@@ -52,6 +53,8 @@ LINE_LENGTH = Step(
         "{files}",
     ),
 )
+# LANG-10: iconv, the system's own and not pinned (a host without it is not judged), decodes each file, and the loop
+# names the files it rejects, which iconv does not.
 _DECODE = (
     'status=0; for f; do iconv -f UTF-8 -t UTF-8 -o /dev/null "$f" || { echo "$f: not UTF-8"; status=1; }; done; '
     "exit $status"

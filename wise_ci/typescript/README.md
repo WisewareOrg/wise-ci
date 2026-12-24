@@ -21,10 +21,8 @@ type-in-signature rule), the TS-11 diagnostics of a `*.config.*` file other than
 `package-lock.json` at each workspace root and the install commands (TS-7), a test file not named `*.test.ts` (Vitest's
 own `include` is the repository's), and the toolchain pin.
 
-The line-length search (LANG-7) is `rg -nHP '^(?!.{0,120}$)(?!.{0,120}[^ \t]+$)'` over the tracked files, which counts code
-points and reads a line as fine when it is at most 120 or ends in one item holding no space or tab with at most 120
-before it; a match fails the step, a search error fails it too, and `rg` is pinned in
-[`../_tools/mise.toml`](../_tools/mise.toml). The decode (LANG-10) runs `iconv -f UTF-8 -t UTF-8` on each file and names a file it rejects.
+The line-length (LANG-7) and UTF-8 (LANG-10) steps are the shared ones in [`../_steps.py`](../_steps.py); `rg` is
+pinned in [`../_tools/mise.toml`](../_tools/mise.toml).
 
 ```sh
 uv run --locked wise-ci typescript

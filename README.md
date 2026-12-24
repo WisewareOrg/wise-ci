@@ -116,7 +116,9 @@ language, [`workflow_audit`](wise_ci/workflow_audit/README.md) over the workflow
 repository that tracks none of its files, so a repository states nothing to select them. The checks' tools come
 from [`wise_ci/_tools/mise.toml`](wise_ci/_tools/mise.toml), installed as its lock pins them, apart from the Python
 and Node tools, which the distribution's own pins bring; a language's toolchain is the repository's own, from its
-root mise file. A check of this kind is a few lines of data over `wise_ci/_steps.py`.
+root mise file. `iconv`, which the UTF-8 step runs, is the host system's own and unpinned; a host without it is not judged. A check of
+this kind is a few lines of data over `wise_ci/_steps.py`, which also holds the line-length and UTF-8 steps the language
+checks share.
 
 ## Documentation
 
