@@ -2001,11 +2001,13 @@ version = "0"
 source = { editable = "." }
 default-groups = ["test"]
 dependencies = [
+    { name = "coverage" },
     { name = "doorstop" },
     { name = "interrogate" },
     { name = "nodejs-wheel-binaries" },
     { name = "pip-audit" },
     { name = "pydoclint" },
+    { name = "pytest" },
     { name = "pyyaml" },
     { name = "ruff" },
     { name = "ty" },
@@ -2013,29 +2015,25 @@ dependencies = [
 
 [package.dev-dependencies]
 test = [
-    { name = "coverage" },
     { name = "mitmproxy" },
-    { name = "pytest" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "coverage", specifier = "==7.18.0" },
     { name = "doorstop", specifier = "==3.2" },
     { name = "interrogate", specifier = "==1.7.0" },
     { name = "nodejs-wheel-binaries", specifier = "==24.19.0" },
     { name = "pip-audit", specifier = "==2.10.1" },
     { name = "pydoclint", specifier = "==0.12.0" },
+    { name = "pytest", specifier = "==9.2.0" },
     { name = "pyyaml", specifier = "==6.0.5" },
     { name = "ruff", specifier = "==0.17.8" },
     { name = "ty", specifier = "==0.0.115" },
 ]
 
 [package.metadata.requires-dev]
-test = [
-    { name = "coverage", specifier = ">=7.10" },
-    { name = "mitmproxy", specifier = "==12.3.2" },
-    { name = "pytest" },
-]
+test = [{ name = "mitmproxy", specifier = "==12.3.2" }]
 
 [[package]]
 name = "wsproto"

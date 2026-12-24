@@ -5,11 +5,13 @@ requires-python = ">=3.12"
 # Runtime dependencies are `==`-pinned and Renovate-managed: the pins bound what a consuming
 # repository's resolver may pick, and this lock fixes only this repository's own runs.
 dependencies = [
+  "coverage==7.18.0",
   "doorstop==3.2",
   "interrogate==1.7.0",
   "nodejs-wheel-binaries==24.19.0",
-  "pydoclint==0.12.0",
   "pip-audit==2.10.1",
+  "pydoclint==0.12.0",
+  "pytest==9.2.0",
   "PyYAML==6.0.5",
   "ruff==0.17.8",
   "ty==0.0.115",
@@ -33,8 +35,6 @@ wheel-exclude = ["**/*_test.py", "**/conftest.py", "**/fixtures.py", "wise_ci/_t
 
 [dependency-groups]
 test = [
-  "pytest",
-  "coverage>=7.10",
   "mitmproxy==12.3.2",
 ]
 
