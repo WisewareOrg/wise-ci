@@ -773,6 +773,9 @@ class TestImagePins:
                 id="python",
             ),
             pytest.param("bash", "bash:5.2", ["from", "compose", "container", "devcontainer"], id="bash"),
+            pytest.param(
+                "node", "node:24", ["from", "copy-from", "compose", "container", "devcontainer"], id="node"
+            ),
         ],
     )
     def test_a_language_reads_its_image_in_each_of_its_places(
@@ -1172,6 +1175,41 @@ class TestManagers:
         found = self.managers("go", recipe(line))
 
         assert found == (Pin("justfile", name, ""),), f"managers was {found}"
+
+    @pytest.mark.parametrize(
+        ("files", "expected"),
+        [
+            pytest.param(
+                {"web/package.json": '{"name": "web", "volta": {"node": "24.0.0"}}\n'},
+                Pin("web/package.json", "volta.node", "24.0.0"),
+                id="volta-node-in-a-nested-package",
+            ),
+            pytest.param(
+                {"web/package.json": '{"name": "web", "volta": {"extends": "../package.json"}}\n'},
+                Pin("web/package.json", "volta.extends", "../package.json"),
+                id="volta-extends-in-a-nested-package",
+            ),
+            pytest.param({".prototools": 'node = "24"\n'}, Pin(".prototools", "node", "24"), id="prototools"),
+            pytest.param(
+                {
+                    ".devcontainer.json": '{"features": {"ghcr.io/devcontainers/features/node:1": '
+                    '{"version": "24"}}}\n'
+                },
+                Pin(".devcontainer.json", "ghcr.io/devcontainers/features/node:1", "24"),
+                id="devcontainer-node-feature",
+            ),
+        ],
+    )
+    def test_a_node_pin_in_another_managers_file_is_a_pin(self, files: dict[str, str], expected: Pin) -> None:
+        """Volta's `node` and `extends`, a `.prototools` naming `node` and a devcontainer `node` feature are pins.
+
+        Args:
+            files: The files to seed.
+            expected: The one pin `managers` gives.
+        """
+        found = self.managers("node", files)
+
+        assert found == (expected,), f"managers was {found}"
 
     def test_go_build_is_no_pin(self) -> None:
         """A `go build ./...` names no wrapper."""
