@@ -35,7 +35,7 @@ def problems(root: Path) -> tuple[str, ...]:
         One line per failure, empty when the part passes.
 
     Raises:
-        Unreadable: When a mise file cannot be read, so the part is not judged.
+        Unreadable: When a file a pin reader needs cannot be read, so the part is not judged.
     """
     tracked = _toolchain.tracked(root)
     found: list[str] = []
@@ -48,9 +48,14 @@ def problems(root: Path) -> tuple[str, ...]:
         for path in tracked
         if path != PIN_FILE and PurePosixPath(path).name == PIN_FILE
     )
-    found.extend(
-        f"{pin.path}: {pin.name} {pin.value}: a second pin" for pin in _toolchain.mise_pins(root, {"core:python"})
+    others = (
+        *_toolchain.mise_pins(root, {"core:python"}),
+        *_toolchain.image_pins(root, "python"),
+        *_toolchain.setup_pins(root, "actions/setup-python", {"python-version", "python-version-file"}),
+        *_toolchain.setup_pins(root, "astral-sh/setup-uv", {"python-version"}),
+        *_toolchain.managers(root, "python"),
     )
+    found.extend(_toolchain.second_pin(pin) for pin in others)
     for path in sorted(file_set(root)):
         found_line = _shebang.read(root / path)
         if found_line is not None and not found_line.line.startswith(SHEBANG_PREFIX):

@@ -11,7 +11,7 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from pathlib import Path, PurePosixPath
 from typing import Literal, NamedTuple
 
-from wise_ci import _mise, _workflows
+from wise_ci import _commands, _mise, _workflows
 
 _EXACT = re.compile(r"\d+\.\d+\.\d+")
 _STRING = r'"(?:[^"\\]|\\.)*"'
@@ -345,37 +345,390 @@ def one_pin(pins: Sequence[Pin], others: Sequence[Pin], names: Collection[str]) 
     lines = [f"no pin of {', '.join(sorted(names))} in a root mise file"] if chosen is None else []
     if chosen is not None and not _EXACT.fullmatch(chosen.value):
         lines.append(f"{chosen.path}: {chosen.name} {chosen.value}: not an exact X.Y.Z")
-    lines.extend(
-        f"{pin.path}: {pin.name} {pin.value}: a second pin" for pin in [*ordered, *others] if pin is not chosen
-    )
+    lines.extend(second_pin(pin) for pin in [*ordered, *others] if pin is not chosen)
     return tuple(lines)
 
 
-def _mise_environment(root: Path, variables: Mapping[str, Callable[[str], bool]]) -> list[Pin]:
-    """Read the top-level `[env]` keys of every tracked mise TOML file that name a version manager.
+def second_pin(pin: Pin) -> str:
+    """Write the line a part prints for a pin that is not the one.
+
+    Args:
+        pin: The pin.
+
+    Returns:
+        `<path>: <name> <value>: a second pin`, without the value and its space when the value is empty.
+    """
+    value = f" {pin.value}" if pin.value else ""
+    return f"{pin.path}: {pin.name}{value}: a second pin"
+
+
+_GO_WRAPPER = re.compile(r"go\d+\.\d+(\.\d+)?((rc|beta)\d+)?")
+_CONDA_NAME = re.compile(r"[^ =<>!~\[]*")
+_UV_ATTACHED = re.compile(r"-p\d")
+# The value-taking options of `uv run`, `uv tool run` and uv itself at uv 0.14.0 (`uv help run`, `uv help tool run`).
+UV_VALUE_OPTIONS = frozenset(
+    {
+        "--allow-insecure-host",
+        "--build-constraints",
+        "--cache-dir",
+        "--color",
+        "--config-file",
+        "--config-setting",
+        "--config-settings-package",
+        "--constraints",
+        "--default-index",
+        "--directory",
+        "--env-file",
+        "--exclude-newer",
+        "--exclude-newer-package",
+        "--extra",
+        "--extra-index-url",
+        "--find-links",
+        "--fork-strategy",
+        "--from",
+        "--group",
+        "--index",
+        "--index-strategy",
+        "--index-url",
+        "--keyring-provider",
+        "--link-mode",
+        "--no-binary-package",
+        "--no-build-isolation-package",
+        "--no-build-package",
+        "--no-editable-package",
+        "--no-extra",
+        "--no-group",
+        "--no-sources-package",
+        "--only-group",
+        "--overrides",
+        "--package",
+        "--prerelease",
+        "--prerelease-package",
+        "--project",
+        "--python",
+        "--python-platform",
+        "--refresh-package",
+        "--reinstall-package",
+        "--resolution",
+        "--tls-ca-store",
+        "--torch-backend",
+        "--upgrade-group",
+        "--upgrade-package",
+        "--with",
+        "--with-editable",
+        "--with-requirements",
+        "-C",
+        "-P",
+        "-b",
+        "-c",
+        "-f",
+        "-i",
+        "-p",
+        "-w",
+    }
+)
+
+
+def _scalar(value: object) -> str:
+    """Read the version text of a parsed value.
+
+    Args:
+        value: A parsed TOML, YAML or JSON value.
+
+    Returns:
+        A table's `version`, else `str()` of the value.
+    """
+    if isinstance(value, dict):
+        return str(value.get("version", ""))
+    return str(value)
+
+
+def _variable_pin(language: Language, path: str, name: str, value: str | None) -> list[Pin]:
+    """Judge one environment variable of a file or a command.
+
+    Args:
+        language: The language.
+        path: The tracked file.
+        name: The variable.
+        value: Its value, None when it is not a literal.
+
+    Returns:
+        The pin when the variable is one the language's other managers read, else none.
+    """
+    text = "" if value is None or "${{" in value else value
+    for pattern, pinned in _ENVIRONMENT[language].items():
+        if re.fullmatch(pattern, name) and pinned(text):
+            return [Pin(path, name, text)]
+    return []
+
+
+def _toml_environment(root: Path, path: str, language: Language) -> list[Pin]:
+    """Read the top-level `[env]` keys of one mise TOML file.
 
     Args:
         root: The repository's root.
-        variables: Each judged variable's pattern, mapped to whether its value is a pin.
+        path: The file's repository-relative path.
+        language: The language.
 
     Returns:
-        A pin per matching key, its value as `str()` of the parsed value.
+        A pin per variable the language's other managers read; a `_`-prefixed directive key is skipped.
 
     Raises:
-        Unreadable: When a mise TOML file is not UTF-8 TOML.
+        Unreadable: When the file is not UTF-8 TOML.
     """
+    environment = _toml_document(root, path).get("env", {})
+    items = environment.items() if isinstance(environment, dict) else []
+    return [
+        pin
+        for key, value in items
+        if not key.startswith("_")
+        for pin in _variable_pin(language, path, key, _scalar(value))
+    ]
+
+
+def _actions_environment(root: Path, path: str, language: Language) -> list[Pin]:
+    """Read every `env:` mapping of one workflow or action: the file's, each job's and each step's.
+
+    Args:
+        root: The repository's root.
+        path: The file's repository-relative path.
+        language: The language.
+
+    Returns:
+        A pin per variable the language's other managers read.
+
+    Raises:
+        Unreadable: When the file does not load.
+    """
+    document = _workflows.load(root, path)
+    if document is None:
+        raise Unreadable(path, _DOES_NOT_PARSE)
+    jobs = document.get("jobs")
+    holders: list[object] = [document]
+    if isinstance(jobs, dict):
+        holders.extend(jobs.values())
+    holders.extend(_workflows.steps(document))
     pins: list[Pin] = []
-    for path in sorted(tracked(root)):
-        if not _is_mise_toml(path):
-            continue
-        environment = _toml_document(root, path).get("env", {})
+    for holder in holders:
+        environment = holder.get("env") if isinstance(holder, dict) else None
         if isinstance(environment, dict):
-            for key, value in environment.items():
-                if key.startswith("_"):
-                    continue
-                if any(re.fullmatch(name, key) and pinned(str(value)) for name, pinned in variables.items()):
-                    pins.append(Pin(path, key, str(value)))
+            pins.extend(
+                pin for key, value in environment.items() for pin in _variable_pin(language, path, str(key), str(value))
+            )
     return pins
+
+
+def _uv_own_options(words: Sequence[str | None]) -> list[str | None]:
+    """Take the words a `uv run` or `uvx` command spends on uv's own options.
+
+    Args:
+        words: The words after the subcommand.
+
+    Returns:
+        The words before `--` or before the first word that neither starts with `-` nor follows a value option.
+    """
+    own: list[str | None] = []
+    index = 0
+    while index < len(words):
+        word = words[index]
+        if word is None or word == "--" or not word.startswith("-"):
+            break
+        own.append(word)
+        if word in UV_VALUE_OPTIONS and index + 1 < len(words):
+            index += 1
+            own.append(words[index])
+        index += 1
+    return own
+
+
+def _uv_python_flags(words: Sequence[str | None]) -> list[tuple[str, str]]:
+    """Find the `--python` and `-p` flags among words.
+
+    Args:
+        words: The words to read.
+
+    Returns:
+        Each flag, less any attached value, with its value.
+    """
+    found: list[tuple[str, str]] = []
+    index = 0
+    while index < len(words):
+        word = words[index]
+        index += 1
+        if word in {"--python", "-p"}:
+            following = words[index] if index < len(words) else None
+            found.append((word, following or ""))
+            index += 1
+        elif word is not None and word.startswith(("--python=", "-p=")):
+            name, _, value = word.partition("=")
+            found.append((name, value))
+        elif word is not None and _UV_ATTACHED.match(word):
+            found.append(("-p", word[2:]))
+    return found
+
+
+def _uv_flags(words: Sequence[str | None]) -> list[tuple[str, str]]:
+    """Find the interpreter flags of one `uv` or `uvx` command.
+
+    Args:
+        words: The command's words.
+
+    Returns:
+        The flags among uv's own options for `uv run`, `uv tool run` and `uvx`, among every word for any other
+        subcommand.
+    """
+    if not words or words[0] not in {"uv", "uvx"}:
+        return []
+    rest = words[1:]
+    if words[0] == "uvx":
+        return _uv_python_flags(_uv_own_options(rest))
+    index = 0
+    while index < len(rest) and rest[index] is not None and (rest[index] or "").startswith("-"):
+        index += 2 if rest[index] in UV_VALUE_OPTIONS else 1
+    after = rest[index + 1 :]
+    if index < len(rest) and rest[index] == "run":
+        return _uv_python_flags(_uv_own_options(after))
+    if index < len(rest) and rest[index] == "tool" and after[:1] == ["run"]:
+        return _uv_python_flags(_uv_own_options(after[1:]))
+    return _uv_python_flags(rest)
+
+
+def _command_pins(language: Language, command: _commands.Command) -> list[Pin]:
+    """Read the pins one command holds.
+
+    Args:
+        language: The language.
+        command: The command.
+
+    Returns:
+        A pin per assignment of a variable the language's other managers read, and per interpreter flag or wrapper.
+    """
+    pins = [pin for name, value in command.assigns for pin in _variable_pin(language, command.path, name, value)]
+    words = command.words
+    if language == "python":
+        pins.extend(Pin(command.path, flag, value) for flag, value in _uv_flags(words))
+    elif language == "go" and words and words[0] is not None:
+        if _GO_WRAPPER.fullmatch(words[0]):
+            pins.append(Pin(command.path, words[0], ""))
+        elif words[0] == "go" and len(words) > 1 and words[1] in {"install", "run", "get"}:
+            wrapper = next((word for word in words[2:] if word and word.startswith("golang.org/dl/")), None)
+            if wrapper is not None:
+                pins.append(Pin(command.path, wrapper, ""))
+    return pins
+
+
+def _dependency_pins(root: Path, path: str, names: Collection[str]) -> list[Pin]:
+    """Read the conda dependencies of one environment file that name one of the packages.
+
+    Args:
+        root: The repository's root.
+        path: The file's repository-relative path.
+        names: The package names.
+
+    Returns:
+        A pin per dependency, named by the package and valued by the rest of its spec, stripped.
+
+    Raises:
+        Unreadable: When the file does not load.
+    """
+    dependencies = _file_yaml(root, path).get("dependencies")
+    pins = []
+    for dependency in dependencies if isinstance(dependencies, list) else []:
+        if isinstance(dependency, str):
+            name = _CONDA_NAME.match(dependency.strip())
+            if name is not None and name.group() in names:
+                pins.append(Pin(path, name.group(), dependency.strip()[name.end() :].strip()))
+    return pins
+
+
+def _file_yaml(root: Path, path: str) -> Mapping[str, object]:
+    """Load one tracked YAML file.
+
+    Args:
+        root: The repository's root.
+        path: The file's repository-relative path.
+
+    Returns:
+        The mapping the file holds.
+
+    Raises:
+        Unreadable: When the file does not load.
+    """
+    document = _workflows.load(root, path)
+    if document is None:
+        raise Unreadable(path, _DOES_NOT_PARSE)
+    return document
+
+
+def _feature_pins(root: Path, path: str, feature: str) -> list[Pin]:
+    """Read the devcontainer features of one file whose id names the feature.
+
+    Args:
+        root: The repository's root.
+        path: The file's repository-relative path.
+        feature: The feature's name, the last segment of its id before `:`.
+
+    Returns:
+        A pin per feature, named by its key and valued by its `version` option.
+
+    Raises:
+        Unreadable: When the file does not parse.
+    """
+    try:
+        document = jsonc((root / path).read_bytes().decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as error:
+        raise Unreadable(path, _DOES_NOT_PARSE) from error
+    features = document.get("features") if isinstance(document, dict) else None
+    return [
+        Pin(path, key, _scalar(options.get("version", "")) if isinstance(options, dict) else "")
+        for key, options in (features.items() if isinstance(features, dict) else [])
+        if key.split(":")[0].rsplit("/", 1)[-1] == feature
+    ]
+
+
+def _file_pins(root: Path, path: str, language: Language) -> list[Pin]:
+    """Read the pins one tracked file holds as another manager's file.
+
+    Args:
+        root: The repository's root.
+        path: The file's repository-relative path.
+        language: The language.
+
+    Returns:
+        The pins; none when the path is no file of the language's other managers.
+
+    Raises:
+        Unreadable: When a file that holds such a pin does not parse.
+    """
+    name = PurePosixPath(path).name
+    feature = {"python": "python", "go": "go"}.get(language)
+    if _DEVCONTAINER.fullmatch(path) and feature is not None:
+        return _feature_pins(root, path, feature)
+    if language != "python":
+        return []
+    if name == "Pipfile":
+        requires = _toml_document(root, path).get("requires")
+        keys = ("python_version", "python_full_version")
+        return [
+            Pin(path, key, _scalar(requires[key])) for key in keys if isinstance(requires, dict) and key in requires
+        ]
+    if name == "runtime.txt":
+        return [Pin(path, name, (root / path).read_text(encoding="utf-8", errors="replace").strip())]
+    if name in {"environment.yml", "environment.yaml"}:
+        return _dependency_pins(root, path, {"python"})
+    if name == "pyproject.toml":
+        tool = _toml_document(root, path).get("tool")
+        tables = [tool.get(manager) for manager in ("poetry", "pixi")] if isinstance(tool, dict) else []
+        dependencies = [table.get("dependencies") for table in tables if isinstance(table, dict)]
+        return [
+            Pin(path, "python", _scalar(table["python"]))
+            for table in dependencies
+            if isinstance(table, dict) and "python" in table
+        ]
+    if name == ".prototools":
+        document = _toml_document(root, path)
+        return [Pin(path, "python", _scalar(document["python"]))] if "python" in document else []
+    return []
 
 
 def managers(root: Path, language: Language) -> tuple[Pin, ...]:
@@ -386,12 +739,30 @@ def managers(root: Path, language: Language) -> tuple[Pin, ...]:
         language: The language.
 
     Returns:
-        The pins of the forms read so far: the language's variables in a mise file's `[env]`.
+        The pins of the forms read so far, sorted, equal pins kept: another manager's files, the language's
+        variables in a mise file's `[env]`, an Actions `env:` and a command, and its commands' interpreter flags.
 
     Raises:
-        Unreadable: When a mise TOML file is not UTF-8 TOML.
+        Unreadable: When a file that holds such a pin does not parse.
     """
-    return tuple(sorted(_mise_environment(root, _ENVIRONMENT[language])))
+    step_files = set(_workflows.step_files(root))
+    pins: list[Pin] = []
+    for path in sorted(tracked(root)):
+        if _is_mise_toml(path):
+            pins.extend(_toml_environment(root, path, language))
+        if path in step_files:
+            pins.extend(_actions_environment(root, path, language))
+        pins.extend(_file_pins(root, path, language))
+    for command in _commands.commands(root):
+        if command.kind != "script":
+            pins.extend(_command_pins(language, command))
+    if language == "bash":
+        pins.extend(
+            Pin(justfile.path, "set shell", "")
+            for justfile in _commands.justfiles(root)
+            if justfile.shell and "/" in justfile.shell[0] and PurePosixPath(justfile.shell[0]).name == "bash"
+        )
+    return tuple(sorted(pins))
 
 
 Place = Literal["from", "copy-from", "compose", "container", "services", "devcontainer"]
@@ -630,19 +1001,6 @@ def _file_references(root: Path, path: str) -> list[tuple[str, Place]]:
     return found
 
 
-def _is_dockerfile(path: str) -> bool:
-    """Judge whether a path is a Dockerfile by its name.
-
-    Args:
-        path: The repository-relative path.
-
-    Returns:
-        Whether its base name is `Dockerfile`, `Containerfile` or ends `.Dockerfile`.
-    """
-    name = PurePosixPath(path).name
-    return name in {"Dockerfile", "Containerfile"} or name.endswith(".Dockerfile")
-
-
 def image_pins(root: Path, language: Language) -> tuple[Pin, ...]:
     """Read every image reference naming one of the language's images, in each place the language reads.
 
@@ -661,7 +1019,7 @@ def image_pins(root: Path, language: Language) -> tuple[Pin, ...]:
     pins: list[Pin] = []
     for path in sorted(tracked(root)):
         name = PurePosixPath(path).name
-        if _is_dockerfile(path):
+        if _commands.is_dockerfile(path):
             try:
                 text = (root / path).read_bytes().decode("utf-8")
             except UnicodeDecodeError as error:
