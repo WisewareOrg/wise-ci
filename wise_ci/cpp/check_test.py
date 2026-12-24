@@ -1754,6 +1754,26 @@ class TestOwnLaunches:
         )
         assert any(path in line for line in section_lines(run, "format")), f"format:\n{run.output}"
 
+    def test_a_database_naming_no_tracked_file_makes_warnings_not_judged_naming_each_header_once(self) -> None:
+        """Every entry names an untracked generated source: each tracked header, test code too, is named once, in `warnings`."""
+        test_header = f"{GROUND}/test/support.h"
+        self.project.keep_only_an_untracked_source({test_header: header("TEST_SUPPORT_H", "int supportValue();")})
+
+        run = self.repo.launch(CHECK)
+
+        headers = [
+            f"{GROUND}/binding/Python.h",
+            f"{GROUND}/fprime/Fw/FwTypes.hpp",
+            f"{GROUND}/fprime/Svc/Flight/Flight.hpp",
+            f"{GROUND}/include/cppsrc/clean.h",
+            test_header,
+        ]
+        expected = [f"{NOT_JUDGED}{path}: {cpp_project.NO_ENTRY_CAUSE}" for path in headers]
+        assert [line for line in section_lines(run, "warnings") if cpp_project.NO_ENTRY_CAUSE in line] == expected, (
+            f"warnings:\n{run.output}"
+        )
+        assert run.output.count(cpp_project.NO_ENTRY_CAUSE) == len(expected), f"output:\n{run.output}"
+
     def test_a_header_that_compiles_under_no_entry_is_not_judged_naming_it(self) -> None:
         """A tracked header holding `#error`, in no entry's dependency list: compiled alone it fails, not judged."""
         path = f"{SEEDS}/refuses.hpp"

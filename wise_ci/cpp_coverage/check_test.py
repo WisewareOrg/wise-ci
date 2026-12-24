@@ -1203,6 +1203,24 @@ class TestOwnLaunches:
             f"reach was:\n{run.output}"
         )
 
+    def test_a_database_naming_no_tracked_file_makes_reach_not_judged_naming_each_product_header(self) -> None:
+        """Every entry names an untracked generated source: each tracked product header has no entry to compile under."""
+        self.repo.declare_key("cpp", "test", BUILD_AND_TEST)
+        self.compiled.keep_only_an_untracked_source()
+
+        run = self.repo.launch(CHECK)
+
+        headers = [
+            f"{GROUND}/binding/Python.h",
+            f"{GROUND}/fprime/Fw/FwTypes.hpp",
+            f"{GROUND}/fprime/Svc/Flight/Flight.hpp",
+            f"{GROUND}/include/cppsrc/clean.h",
+        ]
+        assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
+        assert section_lines(run, "reach") == [
+            f"not judged: {header}: {cpp_project.NO_ENTRY_CAUSE}" for header in headers
+        ], f"reach was:\n{run.output}"
+
     @pytest.mark.parametrize(
         "bare",
         [(), ("libasan.so", "libubsan.so"), ("libubsan.so",)],

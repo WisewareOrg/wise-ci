@@ -46,6 +46,8 @@ FPRIME_HEADER = f"{DIRECTORY}/fprime/Fw/FwTypes.hpp"
 FLIGHT_HEADER = f"{DIRECTORY}/fprime/Svc/Flight/Flight.hpp"
 FLIGHT_FILES = frozenset({FLIGHT_UNIT, FLIGHT_HEADER, FPRIME_HEADER})
 ENTRY_OBJECT = "seed.o"
+UNTRACKED_SOURCE = f"{DIRECTORY}/generated.cpp"
+NO_ENTRY_CAUSE = "no tracked compile database entry to compile it under"
 SANITIZED = "-g --coverage -O0 -fsanitize=address,undefined -fno-sanitize-recover=all"
 
 LEAK_TEST = """namespace {
@@ -474,6 +476,16 @@ class Compiled:
         for path, text in (untracked or {}).items():
             self.repo.write(path, text, tracked=False)
         self.prepare()
+
+    def keep_only_an_untracked_source(self, files: Mapping[str, str | bytes] | None = None) -> None:
+        """Track the files, then leave the database with one entry, for a generated source that is not tracked.
+
+        Args:
+            files: The tracked files to write beside the valid project's, by path.
+        """
+        self.stage(files or {}, {UNTRACKED_SOURCE: "int generated() {\n    return 0;\n}\n"})
+        path = self.repo.root / DATABASE
+        path.write_text(json.dumps([self.entry(UNTRACKED_SOURCE, ())]), encoding="utf-8")
 
     def launch(
         self,
