@@ -12,13 +12,14 @@ LOCATE = 'locate component Gnc.Spinner at "Gnc/Spinner/Spinner.fpp"'
 class TestDefinitions:
     """`definitions(text)`: one `Definition` per `locate <kind> <qualified name> at "<path>"` line."""
 
-    def test_a_locate_line_gives_its_kind_qualified_name_and_path(self) -> None:
-        """The qualified name is split at its dots and the quoted path is a POSIX path."""
-        found = fpp.definitions(LOCATE)
+    def test_locate_lines_out_of_name_order_give_their_definitions_in_the_order_given(self) -> None:
+        """Each qualified name is split at its dots and the quoted path is a POSIX path; no line is sorted or dropped."""
+        found = fpp.definitions(f'{LOCATE}\nlocate port Gnc.Alpha at "Gnc/Ports/Alpha/Alpha.fpp"')
 
-        assert found == (fpp.Definition("component", ("Gnc", "Spinner"), PurePosixPath("Gnc/Spinner/Spinner.fpp")),), (
-            f"definitions returned {found!r}"
-        )
+        assert found == (
+            fpp.Definition("component", ("Gnc", "Spinner"), PurePosixPath("Gnc/Spinner/Spinner.fpp")),
+            fpp.Definition("port", ("Gnc", "Alpha"), PurePosixPath("Gnc/Ports/Alpha/Alpha.fpp")),
+        ), f"definitions returned {found!r}"
 
     def test_empty_text_gives_no_definition(self) -> None:
         """Text with no line gives an empty tuple."""
@@ -94,6 +95,21 @@ class TestFailures:
                 [define("topology", "bad_module.Top", "bad_module/Top/Top.fpp")],
                 ('bad_module/Top/Top.fpp: topology bad_module.Top: "bad_module" is not Pascal case',),
                 id="pascal-a-topology-module-segment",
+            ),
+            pytest.param(
+                [
+                    define("component", "bad_b.zed_comp", "flat/Z.fpp"),
+                    define("component", "bad_a.able_comp", "flat/A.fpp"),
+                ],
+                (
+                    'flat/Z.fpp: component bad_b.zed_comp: "bad_b" is not Pascal case',
+                    'flat/Z.fpp: component bad_b.zed_comp: "zed_comp" is not Pascal case',
+                    "flat/Z.fpp: component bad_b.zed_comp is not in bad_b/zed_comp/",
+                    'flat/A.fpp: component bad_a.able_comp: "bad_a" is not Pascal case',
+                    'flat/A.fpp: component bad_a.able_comp: "able_comp" is not Pascal case',
+                    "flat/A.fpp: component bad_a.able_comp is not in bad_a/able_comp/",
+                ),
+                id="two-definitions-out-of-name-order-keep-the-given-order-and-pascal-lines-before-the-layout-line",
             ),
             pytest.param(
                 [define("port", "Gnc.Reading", "flat/Reading.fpp")],
