@@ -65,7 +65,7 @@ jobs:
         run: uv run --locked wise-ci --codeql-matrix >> "$GITHUB_OUTPUT"
 
   codeql:
-    name: codeql
+    name: codeql (${{ matrix.language }}, ${{ matrix.build-mode }})
     needs: codeql-matrix
     runs-on: ubuntu-latest
     timeout-minutes: 20
