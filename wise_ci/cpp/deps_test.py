@@ -328,11 +328,11 @@ class TestHeader:
         """Make the entry whose arguments the header's unit is preprocessed under, as a recorded compile writes them.
 
         Returns:
-            An entry whose directory is the case's, whose source is the file `a.cpp` it compiles, and whose arguments
+            An entry whose directory is the case's, whose source is the file `a.cpp` it compiles, which does not preprocess, and whose arguments
             add `inc` to the include path, name the standard, write a dependency file and an object, and compile.
         """
         source = self.root / "a.cpp"
-        source.write_text('#include "only_in_a.hpp"\n', encoding="utf-8")
+        source.write_text('#include "only_in_a.hpp"\n#include "absent_for_a.hpp"\n', encoding="utf-8")
         (self.root / "only_in_a.hpp").write_text("#define ONLY_IN_A 1\n", encoding="utf-8")
         return Entry(
             self.root,
