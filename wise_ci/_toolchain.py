@@ -394,6 +394,291 @@ def managers(root: Path, language: Language) -> tuple[Pin, ...]:
     return tuple(sorted(_mise_environment(root, _ENVIRONMENT[language])))
 
 
+Place = Literal["from", "copy-from", "compose", "container", "services", "devcontainer"]
+_PYTHON_PART = re.compile(r"python(\d+(\.\d+)*)?")
+_VARIABLE = re.compile(r"\$\{(\w+)\}|\$(\w+)")
+_COMPOSE = re.compile(r"(docker-)?compose(\.[^/]+)?\.ya?ml")
+_DEVCONTAINER = re.compile(r"\.devcontainer\.json|\.devcontainer/([^/]+/)?devcontainer\.json")
+_EXPRESSION = "names an image through an expression"
+_ALL_PLACES: frozenset[Place] = frozenset({"from", "copy-from", "compose", "container", "services", "devcontainer"})
+_FIVE_PLACES = _ALL_PLACES - {"services"}
+_FOUR_PLACES = _FIVE_PLACES - {"copy-from"}
+_THREE_PLACES: frozenset[Place] = frozenset({"compose", "container", "devcontainer"})
+
+
+def _is_python(name: str, tag: str) -> bool:
+    """Judge whether a reference names Python, by its name or by a `python` part of its tag.
+
+    Args:
+        name: The normalised name.
+        tag: The tag.
+
+    Returns:
+        Whether the image is Python's.
+    """
+    return name in {"python", "devcontainers/python"} or any(_PYTHON_PART.fullmatch(part) for part in tag.split("-"))
+
+
+def _named(*names: str) -> Callable[[str, str], bool]:
+    """Build the judgement that a reference names one of the images.
+
+    Args:
+        *names: The normalised names.
+
+    Returns:
+        The judgement over a normalised name and a tag.
+    """
+    return lambda name, _tag: name in names
+
+
+_IMAGES: dict[Language, tuple[tuple[Callable[[str, str], bool], frozenset[Place]], ...]] = {
+    "python": ((_is_python, _ALL_PLACES),),
+    "go": ((_named("golang"), _FIVE_PLACES),),
+    "node": ((_named("node"), _FIVE_PLACES),),
+    "bash": ((_named("bash"), _FOUR_PLACES),),
+    "cpp": ((_named("gcc"), _FOUR_PLACES), (_named("devcontainers/cpp"), _THREE_PLACES)),
+}
+
+
+def _split(reference: str) -> tuple[str, str]:
+    """Split a reference into its name as written and its tag, else its digest.
+
+    Args:
+        reference: The image reference.
+
+    Returns:
+        The name less its tag and digest, and the tag, else the digest, else the empty text.
+    """
+    head, _, digest = reference.partition("@")
+    separator = head.rfind(":")
+    if separator > head.rfind("/"):
+        return head[:separator], head[separator + 1 :] or digest
+    return head, digest
+
+
+def _normalised(name: str) -> str:
+    """Drop a leading registry host and then a leading `library/`.
+
+    Args:
+        name: The name as written.
+
+    Returns:
+        The name the language's images are matched against.
+    """
+    host, slash, rest = name.partition("/")
+    if slash and ("." in host or ":" in host or host == "localhost"):
+        name = rest
+    return name.removeprefix("library/")
+
+
+def _instructions(text: str) -> list[list[str]]:
+    """Split a Dockerfile into its instructions, each as its words.
+
+    Args:
+        text: The Dockerfile's text.
+
+    Returns:
+        A line joins the next while it ends in a backslash; a line whose first non-blank character is `#` is skipped.
+    """
+    instructions: list[list[str]] = []
+    pending = ""
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("#"):
+            continue
+        continued = stripped.endswith("\\")
+        pending += f"{stripped.removesuffix(chr(92))} "
+        if not continued:
+            if pending.split():
+                instructions.append(pending.split())
+            pending = ""
+    if pending.split():
+        instructions.append(pending.split())
+    return instructions
+
+
+def _dockerfile_references(path: str, text: str) -> list[tuple[str, Place]]:
+    """Read the image references of one Dockerfile.
+
+    Args:
+        path: The file's repository-relative path.
+        text: The file's text.
+
+    Returns:
+        Each `FROM` image, resolved through the `ARG` defaults declared before the first `FROM`, and each `--from=`
+        image of a `COPY` or `ADD`, in file order.
+
+    Raises:
+        Unreadable: When a `FROM` names a variable with no default.
+    """
+    arguments: dict[str, str | None] = {}
+    stages: set[str] = set()
+    found: list[tuple[str, Place]] = []
+    seen_from = False
+    for words in _instructions(text):
+        instruction = words[0].upper()
+        if instruction == "ARG" and not seen_from:
+            name, equals, default = words[1].partition("=") if len(words) > 1 else ("", "", "")
+            arguments[name] = default if equals else None
+        elif instruction == "FROM":
+            seen_from = True
+            image = next((word for word in words[1:] if not word.startswith("--")), None)
+            if image is None:
+                continue
+            if "$" in _split(image)[0]:
+                image = _VARIABLE.sub(lambda match: _argument(path, arguments, match), image)
+            found.append((image, "from"))
+            lowered = [word.lower() for word in words]
+            if "as" in lowered[:-1]:
+                stages.add(lowered[lowered.index("as") + 1])
+        elif instruction in {"COPY", "ADD"}:
+            for word in words[1:]:
+                source = word.removeprefix("--from=") if word.startswith("--from=") else None
+                if source is not None and not source.isdigit() and source.lower() not in stages:
+                    found.append((source, "copy-from"))
+    return found
+
+
+def _argument(path: str, arguments: dict[str, str | None], match: re.Match[str]) -> str:
+    """Resolve one variable of a `FROM` through the `ARG` defaults.
+
+    Args:
+        path: The Dockerfile's path.
+        arguments: Each `ARG` declared before the first `FROM`, with its default or None.
+        match: The variable's match.
+
+    Returns:
+        The default.
+
+    Raises:
+        Unreadable: When the variable has no default.
+    """
+    name = match.group(1) or match.group(2)
+    default = arguments.get(name)
+    if default is None:
+        raise Unreadable(path, f"FROM names ${{{name}}}, which has no default")
+    return default
+
+
+def _load(root: Path, path: str) -> Mapping[str, object]:
+    """Load one tracked YAML file.
+
+    Args:
+        root: The repository's root.
+        path: The file's repository-relative path.
+
+    Returns:
+        The mapping the file holds.
+
+    Raises:
+        Unreadable: When the file does not load.
+    """
+    document = _workflows.load(root, path)
+    if document is None:
+        raise Unreadable(path, _DOES_NOT_PARSE)
+    return document
+
+
+def _images_of(value: object) -> list[str]:
+    """Read the image a workflow `container` or a service names.
+
+    Args:
+        value: A string, or a mapping holding `image`.
+
+    Returns:
+        The image, when there is one.
+    """
+    image = value.get("image") if isinstance(value, dict) else value
+    return [str(image)] if isinstance(image, str) else []
+
+
+def _file_references(root: Path, path: str) -> list[tuple[str, Place]]:
+    """Read the image references of one tracked file that is not a Dockerfile.
+
+    Args:
+        root: The repository's root.
+        path: The file's repository-relative path.
+
+    Returns:
+        The references of the file's place, in file order.
+
+    Raises:
+        Unreadable: When the file does not parse, or an Actions image field is an expression.
+    """
+    name = PurePosixPath(path).name
+    if _DEVCONTAINER.fullmatch(path):
+        try:
+            document = jsonc((root / path).read_bytes().decode("utf-8"))
+        except (UnicodeDecodeError, ValueError) as error:
+            raise Unreadable(path, _DOES_NOT_PARSE) from error
+        return [(image, "devcontainer") for image in _images_of(document)]
+    if _COMPOSE.fullmatch(name):
+        services = _load(root, path).get("services")
+        values = services.values() if isinstance(services, dict) else []
+        return [(image, "compose") for service in values for image in _images_of(service)]
+    jobs = _load(root, path).get("jobs")
+    found: list[tuple[str, Place]] = []
+    for job in jobs.values() if isinstance(jobs, dict) else []:
+        if not isinstance(job, dict):
+            continue
+        services = job.get("services")
+        values = services.values() if isinstance(services, dict) else []
+        found.extend((image, "container") for image in _images_of(job.get("container")))
+        found.extend((image, "services") for service in values for image in _images_of(service))
+    if any("${{" in image for image, _ in found):
+        raise Unreadable(path, _EXPRESSION)
+    return found
+
+
+def _is_dockerfile(path: str) -> bool:
+    """Judge whether a path is a Dockerfile by its name.
+
+    Args:
+        path: The repository-relative path.
+
+    Returns:
+        Whether its base name is `Dockerfile`, `Containerfile` or ends `.Dockerfile`.
+    """
+    name = PurePosixPath(path).name
+    return name in {"Dockerfile", "Containerfile"} or name.endswith(".Dockerfile")
+
+
+def image_pins(root: Path, language: Language) -> tuple[Pin, ...]:
+    """Read every image reference naming one of the language's images, in each place the language reads.
+
+    Args:
+        root: The repository's root.
+        language: The language.
+
+    Returns:
+        A pin per reference, in path order: its name as written less its tag and digest, and its tag, else its digest,
+        else the empty text.
+
+    Raises:
+        Unreadable: When a file that holds image references does not read.
+    """
+    workflows = set(_workflows.workflows(root))
+    pins: list[Pin] = []
+    for path in sorted(tracked(root)):
+        name = PurePosixPath(path).name
+        if _is_dockerfile(path):
+            try:
+                text = (root / path).read_bytes().decode("utf-8")
+            except UnicodeDecodeError as error:
+                raise Unreadable(path, _DOES_NOT_PARSE) from error
+            references = _dockerfile_references(path, text)
+        elif path in workflows or _COMPOSE.fullmatch(name) or _DEVCONTAINER.fullmatch(path):
+            references = _file_references(root, path)
+        else:
+            continue
+        for reference, place in references:
+            image, value = _split(reference)
+            normalised = _normalised(image)
+            if any(place in places and matches(normalised, value) for matches, places in _IMAGES[language]):
+                pins.append(Pin(path, image, value))
+    return tuple(pins)
+
+
 def setup_pins(root: Path, action: str, keys: Collection[str]) -> tuple[Pin, ...]:
     """Read every input of a setup action that selects a version, in every file whose steps can name one.
 
