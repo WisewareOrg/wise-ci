@@ -39,8 +39,8 @@ def _line(text: str, root: Path, tracked: Collection[str]) -> str | None:
         tracked: The repository's tracked files.
 
     Returns:
-        `<location>: AddressSanitizer: <kind>`, the location being the first frame of the report's own stack that is in a
-        tracked file, else its first frame as written; None when the text holds no report.
+        `<location>: AddressSanitizer: <kind>`, the location being the first frame of the report's own stack that is
+        in a tracked file, else its first frame as written; None when the text holds no report.
     """
     lines = text.splitlines()
     start = next((at for at, line in enumerate(lines) if _ERROR.search(line)), None)

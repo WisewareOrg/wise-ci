@@ -1,12 +1,14 @@
 """Runs the repository's own C and C++ tests measured and judges that they reach all of its product code.
 
-The parts run in the order `locations`, `tests`, `skips`, `system tier`, `reach`, each under a `cpp_coverage: <name>`
+The parts run in the order `locations`, `tests`, `skips`, `sanitizers`, `system tier`, `reach`, each under a
+`cpp_coverage: <name>`
 header, and `locations` stops the check when the repository's statement is unusable. The contract is README.md. The
 verdict is not judged if any part could not judge, else failed if any part failed.
 """
 
 import fnmatch
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -18,7 +20,7 @@ from typing import NamedTuple
 from wise_ci import _config, _coverage, _junit, _mise, _toolchain
 from wise_ci._coverage import FileReach
 from wise_ci._runner import Verdict
-from wise_ci.cpp import deps, warnings
+from wise_ci.cpp import deps, sanitizers, warnings
 from wise_ci.cpp.check import NO_COMPILE_COMMANDS
 from wise_ci.cpp.file_set import TEST_NAMES, file_set, headers, sources
 from wise_ci.cpp_coverage import cppcheck, report, tools
@@ -28,6 +30,10 @@ NOT_READ = "not read: the measured run failed"
 GCOVR_OPTIONS = ("--exclude-throw-branches", "--exclude-unreachable-branches")
 HEADER_FLAGS = ("--coverage", "-O0", "-fkeep-inline-functions")
 CPPCHECK_TEMPLATE = r"{file}\t{line}\t{id}\t{message}"
+RUNTIMES = ("libasan.so", "libubsan.so")
+ASAN_OPTIONS = "detect_leaks=0:new_delete_type_mismatch=0"
+UBSAN_OPTIONS = "print_stacktrace=1"
+_DWARF = re.compile(r"DW_AT_(producer|name|comp_dir)\s*:\s*(?:\([^)]*\):\s*)?(.*)")
 _REMOVED_VARIABLES = ("GITHUB_TOKEN",)
 
 
@@ -94,18 +100,91 @@ def _misnamed(root: Path, cases: Collection[_junit.Case], tracked: Mapping[Path,
     return found
 
 
-def _read(
-    root: Path, config: _config.Config, tracked: Mapping[Path, str]
-) -> tuple[list[str], list[str], list[Verdict], bool]:
+class Toolchain(NamedTuple):
+    """What the compilation databases say about the toolchain the measured run is built with.
+
+    Attributes:
+        entries: Every entry of every database.
+        tools: The first compiler's gcov and readelf, or None when they could not be found.
+        lines: A not-judged line for each database or compiler that could not be read.
+    """
+
+    entries: list[warnings.Entry]
+    tools: tools.Tools | None
+    lines: list[str]
+
+
+class Measured(NamedTuple):
+    """What the measured run left.
+
+    Attributes:
+        tests: The lines of `tests`.
+        skips: The lines of `skips`.
+        verdicts: The verdicts of the two parts.
+        reached: Whether the command exited 0.
+        reports: The lines AddressSanitizer's logs gave.
+    """
+
+    tests: list[str]
+    skips: list[str]
+    verdicts: list[Verdict]
+    reached: bool
+    reports: list[str]
+
+
+def _toolchain_of(root: Path, databases: Sequence[str]) -> Toolchain:
+    """Read the databases and find the toolchain tools of the compilers they name.
+
+    Args:
+        root: The repository's root.
+        databases: The `[cpp] compile-commands` paths.
+
+    Returns:
+        The entries, the first compiler's tools and the lines of what could not be read.
+    """
+    entries, lines = _database_entries(root, databases)
+    chosen, problems = _toolchain_tools(entries)
+    return Toolchain(entries, chosen, [*lines, *problems])
+
+
+def _preload(entries: Sequence[warnings.Entry]) -> str | None:
+    """Name the first compiler's AddressSanitizer and UndefinedBehaviorSanitizer runtimes.
+
+    Args:
+        entries: Every entry of every database.
+
+    Returns:
+        The runtimes' resolved paths for `LD_PRELOAD`, or None when no entry names a compiler or it names none.
+    """
+    compiler = next((entry.arguments[0] for entry in entries if entry.arguments), None)
+    if compiler is None:
+        return None
+    found: list[str] = []
+    for name in RUNTIMES:
+        try:
+            done = subprocess.run(
+                [compiler, f"-print-file-name={name}"], capture_output=True, text=True, check=False, cwd=Path.cwd()
+            )
+        except OSError:
+            continue
+        answer = done.stdout.strip()
+        if done.returncode == 0 and answer:
+            found.append(str(Path(answer).resolve()))
+    return ":".join(found) or None
+
+
+def _read(root: Path, config: _config.Config, tracked: Mapping[Path, str], preload: str | None) -> Measured:
     """Run the repository's measured command and read the reports it wrote.
 
     Args:
         root: The repository's root.
         config: The repository's `wise-ci.toml`, holding `[cpp] test` and `[cpp] junit`.
         tracked: Each tracked C and C++ file's resolved path and its repository-relative path.
+        preload: The runtimes the command's processes preload, or None for none.
 
     Returns:
-        The lines of `tests` and of `skips`, their verdicts, and whether the command exited 0.
+        What the run left: the lines and verdicts of `tests` and `skips`, whether the command exited 0, and the lines of
+        AddressSanitizer's logs.
     """
     assert config.cpp_test is not None
     assert config.cpp_junit is not None
@@ -114,6 +193,10 @@ def _read(
         reports = Path(scratch)
         env = {name: value for name, value in os.environ.items() if name not in _REMOVED_VARIABLES}
         env["GTEST_OUTPUT"] = f"xml:{reports}/"
+        env["ASAN_OPTIONS"] = f"{ASAN_OPTIONS}:log_path={reports}/asan"
+        env["UBSAN_OPTIONS"] = UBSAN_OPTIONS
+        if preload is not None:
+            env["LD_PRELOAD"] = preload
         try:
             done = subprocess.run(
                 list(config.cpp_test),
@@ -127,31 +210,90 @@ def _read(
             )
         except OSError as error:
             line = f"failed: [cpp] test cannot start: {type(error).__name__}: {_first_line(str(error))}"
-            return [line], [], [Verdict.FAILED], False
+            return Measured([line], [], [Verdict.FAILED], False, [])
+        logged = list(sanitizers.reports(reports, root, set(tracked.values())))
         text = done.stdout.splitlines()
         if done.returncode < 0:
-            return (
-                [*text, f"failed: [cpp] test ended by signal {signal.Signals(-done.returncode).name}"],
-                [],
-                [Verdict.FAILED],
-                False,
-            )
+            ended = f"failed: [cpp] test ended by signal {signal.Signals(-done.returncode).name}"
+            return Measured([*text, ended], [], [Verdict.FAILED], False, logged)
         if done.returncode != 0:
-            return [*text, f"failed: [cpp] test exited {done.returncode}"], [], [Verdict.FAILED], False
+            return Measured(
+                [*text, f"failed: [cpp] test exited {done.returncode}"], [], [Verdict.FAILED], False, logged
+            )
         documents = [root / config.cpp_junit, *sorted(reports.glob("*.xml"))]
         read = [(path, _junit.read(path)) for path in documents]
     cases = [case for path, found in read if found is not None for case in found]
     if any(found is None for _, found in read):
-        return [_junit.NOT_READ], [], [Verdict.NOT_JUDGED], True
+        return Measured([_junit.NOT_READ], [], [Verdict.NOT_JUDGED], True, logged)
     failed = [f"{case.name}: {case.outcome}" for case in cases if case.outcome in ("failed", "error")]
     tests = [*failed, *_misnamed(root, cases, tracked)]
     skips = [f"{case.name}: skipped" for case in cases if case.outcome == "skipped"]
-    return (
-        tests,
-        skips,
-        [Verdict.FAILED if tests else Verdict.PASSED, Verdict.FAILED if skips else Verdict.PASSED],
-        True,
-    )
+    verdicts = [Verdict.FAILED if tests else Verdict.PASSED, Verdict.FAILED if skips else Verdict.PASSED]
+    return Measured(tests, skips, verdicts, True, logged)
+
+
+def _producers(text: str) -> list[tuple[str, str, str]]:
+    """Read the compile units of `readelf --debug-dump=info`.
+
+    Args:
+        text: readelf's output.
+
+    Returns:
+        Each unit's name, its compile directory and its `DW_AT_producer`, a unit with no name having the empty name.
+    """
+    units: list[dict[str, str]] = []
+    for line in text.splitlines():
+        if "DW_TAG_compile_unit" in line:
+            units.append({})
+        elif units and (found := _DWARF.search(line)) and found[1] not in units[-1]:
+            units[-1][found[1]] = found[2].strip()
+    return [(unit.get("name", ""), unit.get("comp_dir", ""), unit["producer"]) for unit in units if "producer" in unit]
+
+
+def _build_read(
+    root: Path, chosen: tools.Tools, tracked: Mapping[Path, str], product_files: Collection[str]
+) -> tuple[list[str], list[str]]:
+    """Read the flags of each object the measured run left counts for.
+
+    Args:
+        root: The repository's root.
+        chosen: The toolchain's tools.
+        tracked: Each tracked C and C++ file's resolved path and its repository-relative path.
+        product_files: The tracked files that are product code.
+
+    Returns:
+        The not-judged lines, and the lines of the objects built without the sanitizers or without `-g`.
+    """
+    listing = subprocess.run(
+        ["git", "ls-files", "-z", "--others", "--", "*.gcda"], cwd=root, check=True, stdout=subprocess.PIPE
+    ).stdout
+    problems: list[str] = []
+    missing: list[str] = []
+    producers: dict[str, str] = {}
+    for name in sorted(os.fsdecode(each) for each in listing.split(b"\0") if each):
+        object_file = f"{name.removesuffix('.gcda')}.o"
+        if not (root / object_file).is_file():
+            problems.append(f"not judged: {object_file}: no object beside its .gcda")
+            continue
+        done = subprocess.run(
+            [str(chosen.readelf), "--debug-dump=info", str(root / object_file)],
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
+        if done.returncode != 0:
+            problems.append(f"not judged: {object_file}: readelf exited {done.returncode}")
+            continue
+        units = _producers(done.stdout)
+        if not units:
+            missing.append(f"{object_file}: built without -g, so its flags cannot be read")
+        for source, directory, producer in units:
+            path = Path(os.path.normpath(Path(directory) / source)) if source else None
+            named = tracked.get(path.resolve()) if path is not None else None
+            if named is not None and named in product_files:
+                producers[named] = producer
+    return problems, [*missing, *sanitizers.unsanitized(producers)]
 
 
 def _gcovr(root: Path, gcov: Path, search: Path | None) -> tuple[dict[str, FileReach] | None, list[str]]:
@@ -241,7 +383,7 @@ def _toolchain_tools(entries: Sequence[warnings.Entry]) -> tuple[tools.Tools | N
 
 def _coverage_units(
     root: Path, entries: Sequence[warnings.Entry], names: Collection[str], directories: frozenset[Path], scratch: Path
-) -> list[str]:
+) -> tuple[list[str], set[str]]:
     """Compile each header alone under coverage, so a function no unit includes or calls reads as unreached.
 
     Args:
@@ -252,11 +394,12 @@ def _coverage_units(
         scratch: The directory the objects and their notes are written to.
 
     Returns:
-        A not-judged line for each header whose unit does not compile.
+        A not-judged line for each header whose unit does not compile, and those headers.
     """
     lines: list[str] = []
+    failed: set[str] = set()
     if not entries:
-        return lines
+        return lines, failed
     for index, name in enumerate(sorted(names)):
         header = root / name
         host = deps.host(header, entries)
@@ -282,10 +425,12 @@ def _coverage_units(
             )
         except OSError as error:
             lines.append(f"not judged: {name}: {error}")
+            failed.add(name)
             continue
         if done.returncode != 0:
             lines.append(f"not judged: {name}: does not compile alone")
-    return lines
+            failed.add(name)
+    return lines, failed
 
 
 def _unused(root: Path, cppcheck_tool: Path, databases: Sequence[str]) -> tuple[list[cppcheck.Unused], list[str]]:
@@ -327,7 +472,9 @@ def _judge_reach(
     config: _config.Config,
     cppcheck_tool: Path,
     system: _coverage.Locations,
-    product: _coverage.Locations,
+    toolchain: Toolchain,
+    tracked: Mapping[Path, str],
+    product_files: Collection[str],
 ) -> Reach:
     """Read the counts the measured run left against the product code.
 
@@ -336,22 +483,18 @@ def _judge_reach(
         config: The repository's `wise-ci.toml`.
         cppcheck_tool: The pinned cppcheck.
         system: The files of the system tier.
-        product: The files under the repository's stated product locations.
+        toolchain: What the databases say about the toolchain.
+        tracked: Each tracked C and C++ file's resolved path and its repository-relative path.
+        product_files: The tracked files that are product code.
 
     Returns:
         The lines of `system tier` and of `reach` and their verdicts.
     """
     if config.cpp_compile_commands is None:
         return Reach([], [NO_COMPILE_COMMANDS], [Verdict.NOT_JUDGED])
-    entries, lines = _database_entries(root, config.cpp_compile_commands)
-    chosen, problems = _toolchain_tools(entries)
-    lines += problems
+    entries, chosen, lines = toolchain.entries, toolchain.tools, list(toolchain.lines)
     if chosen is None or lines:
         return Reach([], lines, [Verdict.NOT_JUDGED])
-    tracked = {(root / name).resolve(): name for name in file_set(root)}
-    candidates = [name for name in file_set(root) if name not in system.files]
-    test_code = _coverage.test_code(candidates, TEST_NAMES, product.files)
-    product_files = {name for name in candidates if name not in test_code}
     tracked_entries = [entry for entry in entries if entry.file.resolve() in tracked]
     directories = frozenset((root / name).parent.resolve() for name in _toolchain.tracked(root))
     measured, lines = _gcovr(root, chosen.gcov, None)
@@ -359,7 +502,7 @@ def _judge_reach(
         return Reach([], lines, [Verdict.NOT_JUDGED])
     header_names = [name for name in headers(root) if name in product_files]
     with tempfile.TemporaryDirectory() as scratch:
-        unit_lines = _coverage_units(root, tracked_entries, header_names, directories, Path(scratch))
+        unit_lines, uncompiled = _coverage_units(root, tracked_entries, header_names, directories, Path(scratch))
         unit, unit_problems = (
             _gcovr(root, chosen.gcov, Path(scratch)) if any(Path(scratch).glob("*.gcno")) else ({}, [])
         )
@@ -372,7 +515,7 @@ def _judge_reach(
         for name in {*measured, *(unit or {})}
     }
     population = [name for name in sources(root) if name in product_files]
-    population += [name for name in header_names if name in merged]
+    population += [name for name in header_names if name in merged and name not in uncompiled]
     items = _coverage.unreached(merged, population, system.files)
     reach = [_coverage.describe(item) for item in items if item.kind != "system"]
     ran = [_coverage.describe(item) for item in items if item.kind == "system"]
@@ -434,16 +577,35 @@ def main() -> Verdict:
         _part("tests", missing)
         return Verdict.NOT_JUDGED
     tracked = {(root / name).resolve(): name for name in file_set(root)}
-    tests, skips, verdicts, reached = _read(root, config, tracked)
-    _part("tests", tests)
-    if not reached:
-        for name in ("skips", "system tier", "reach"):
-            _part(name, [NOT_READ])
+    candidates = [name for name in file_set(root) if name not in system.files]
+    test_code = _coverage.test_code(candidates, TEST_NAMES, product.files)
+    product_files = {name for name in candidates if name not in test_code}
+    databases = config.cpp_compile_commands
+    before = _database_entries(root, databases)[0] if databases is not None else []
+    measured = _read(root, config, tracked, _preload(before))
+    _part("tests", measured.tests)
+    if not measured.reached:
+        _part("skips", [NOT_READ])
+        _part("sanitizers", [*measured.reports, NOT_READ])
+        _part("system tier", [NOT_READ])
+        _part("reach", [NOT_READ])
         return Verdict.FAILED
-    found = _judge_reach(root, config, cppcheck_tool, system, product)
-    _part("skips", skips)
+    toolchain = Toolchain([], None, [NO_COMPILE_COMMANDS]) if databases is None else _toolchain_of(root, databases)
+    found = _judge_reach(root, config, cppcheck_tool, system, toolchain, tracked, product_files)
+    unread, flagged = (
+        ([], [])
+        if toolchain.tools is None or toolchain.lines
+        else _build_read(root, toolchain.tools, tracked, product_files)
+    )
+    clean = [*measured.reports, *flagged]
+    _part("skips", measured.skips)
+    _part("sanitizers", [*(toolchain.lines if toolchain.tools is None or toolchain.lines else ()), *unread, *clean])
     _part("system tier", found.system)
     _part("reach", found.reach)
+    verdicts = measured.verdicts + [
+        Verdict.FAILED if clean else Verdict.PASSED,
+        *([Verdict.NOT_JUDGED] if unread or toolchain.lines else []),
+    ]
     verdicts += found.verdicts
     if Verdict.NOT_JUDGED in verdicts:
         return Verdict.NOT_JUDGED
