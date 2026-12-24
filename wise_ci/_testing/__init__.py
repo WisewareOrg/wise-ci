@@ -134,11 +134,12 @@ class Child(NamedTuple):
     cwd: Path | None
 
 
-def record_children(monkeypatch: pytest.MonkeyPatch) -> list[Child]:
-    """Put a recorder in place of `subprocess.run`; it answers success and starts nothing.
+def record_children(monkeypatch: pytest.MonkeyPatch, *, run: bool = False) -> list[Child]:
+    """Put a recorder in place of `subprocess.run`; it answers success and starts nothing, unless told to run.
 
     Args:
         monkeypatch: The patcher that undoes the change.
+        run: Whether each call goes on to the real `subprocess.run` after it is recorded, and returns its result.
 
     Returns:
         Each call's arguments, `env` and `cwd`, in order; a call made with no `env` records an empty mapping.
@@ -158,8 +159,11 @@ def record_children(monkeypatch: pytest.MonkeyPatch) -> list[Child]:
         env = kwargs.get("env")
         cwd = kwargs.get("cwd")
         children.append(Child(list(args), dict(env) if isinstance(env, dict) else {}, Path(str(cwd)) if cwd else None))
+        if run:
+            return real(args, **kwargs)
         return subprocess.CompletedProcess(args, 0)
 
+    real = subprocess.run
     monkeypatch.setattr(subprocess, "run", record)
     return children
 

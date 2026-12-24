@@ -1,12 +1,16 @@
 """Specifies the environment mise runs under: an allowlist, apart from every repository and user file."""
 
 import os
+import re
+import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
 
 import wise_ci
 from wise_ci import _cache, _mise, _testing
+from wise_ci._testing.package_copy import package_copy, run_in_copy
 
 TRANSPORT = [
     "HTTPS_PROXY",
@@ -68,3 +72,140 @@ class TestEnvironment:
             assert Path(built[name]).is_relative_to(cache), f"{name} was {built[name]!r}, expected under {cache}"
         for name in ("MISE_GLOBAL_CONFIG_FILE", "MISE_SYSTEM_CONFIG_FILE"):
             assert not os.path.exists(built[name]), f"{name} names {built[name]!r}, which exists"
+
+
+TOOLS = Path(wise_ci.__file__).resolve().parent / "_tools"
+PROGRAM = (
+    "import sys; from wise_ci import _mise; print(_mise.__file__); "
+    "print(_mise.executable('probe', tool=sys.argv[1], binary=sys.argv[2]))"
+)
+ZEROED = "sha256:" + "0" * 64
+
+
+def tool_key(binary: str) -> str:
+    """Read the shipped file's `[tools]` key for a binary, never retyping a key or a version.
+
+    Args:
+        binary: The binary's name, the last word of its key.
+
+    Returns:
+        The key as the shipped `mise.toml` writes it.
+    """
+    tools = tomllib.loads((TOOLS / "mise.toml").read_text())["tools"]
+    return next(key for key in tools if re.search(rf"[/:]{re.escape(binary)}$", key))
+
+
+def zero_checksums(lock: str, key: str) -> str:
+    """Replace every checksum of one tool's entries in a `mise.lock` text with zeros.
+
+    Args:
+        lock: The lock's text.
+        key: The tool's `[tools]` key.
+
+    Returns:
+        The text with that tool's checksums zeroed and every other line as it was.
+    """
+    zeroed = []
+    inside = False
+    for line in lock.splitlines(keepends=True):
+        if line.startswith("["):
+            inside = f'"{key}"' in line
+        zeroed.append(re.sub(r'(checksum = ")[^"]*(")', rf"\g<1>{ZEROED}\g<2>", line) if inside else line)
+    return "".join(zeroed)
+
+
+class TestExecutable:
+    """`executable` against real mise, from the shipped `_tools/mise.toml` and `mise.lock`."""
+
+    @pytest.fixture(autouse=True)
+    def setup(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Give the case its own home and the shipped keys it asks for.
+
+        Args:
+            tmp_path: The case's temporary directory.
+            monkeypatch: The case's patcher.
+        """
+        self.tmp_path = tmp_path
+        self.monkeypatch = monkeypatch
+        self.home = tmp_path / "home"
+        self.home.mkdir()
+        self.lint = tool_key("golangci-lint")
+        self.vuln = tool_key("govulncheck")
+        monkeypatch.setenv("HOME", str(self.home))
+
+    def trusted_marker(self, config: Path) -> Path:
+        """Write a mise file whose `[env]` writes a marker when read, trust it, and show it fires when read.
+
+        Args:
+            config: The mise file to write.
+
+        Returns:
+            The marker's path, absent on return.
+        """
+        marker = config.parent / "marker"
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text(f"[env]\nPROBE = \"{{{{ exec(command='touch {marker}') }}}}\"\n")
+        mise = {"PATH": os.environ["PATH"], "HOME": str(self.home)}
+        subprocess.run(["mise", "trust", str(config)], env=mise, capture_output=True, check=True)
+        subprocess.run(["mise", "env"], cwd=config.parent, env=mise, capture_output=True, check=True)
+        assert marker.exists(), f"mise did not read {config}, so a row asserting no marker could not fail"
+        marker.unlink()
+        return marker
+
+    def test_a_mise_file_above_the_package_is_not_read(self) -> None:
+        """A `mise.toml` in the package copy's scratch parent writes no marker, and the binary is returned."""
+        parent = self.tmp_path / "scratch"
+        package_copy(parent)
+        marker = self.trusted_marker(parent / "mise.toml")
+
+        done = run_in_copy(parent, PROGRAM, self.lint, "golangci-lint")
+
+        assert done.returncode == 0, f"the child exited {done.returncode}: {done.stderr}"
+        assert not marker.exists(), "the scratch parent's mise.toml was read: its marker exists"
+        assert Path(done.stdout.splitlines()[-1]).name == "golangci-lint", f"the child printed {done.stdout!r}"
+
+    def test_the_users_global_mise_file_is_not_read(self) -> None:
+        """A `~/.config/mise/config.toml` under `HOME` writes no marker, and the binary is returned."""
+        marker = self.trusted_marker(self.home / ".config" / "mise" / "config.toml")
+
+        found = _mise.executable("probe", tool=self.lint, binary="golangci-lint")
+
+        assert found.name == "golangci-lint", f"executable returned {found}"
+        assert not marker.exists(), "the global mise file was read: its marker exists"
+
+    def test_the_calls_run_under_the_environment_from_the_tools_directory(self) -> None:
+        """Each of `executable`'s mise calls has exactly `environment()` and runs in `_tools`."""
+        children = _testing.record_children(self.monkeypatch, run=True)
+
+        _mise.executable("probe", tool=self.lint, binary="golangci-lint")
+
+        assert [child.args[1:] for child in children] == [
+            ["install", "--locked", self.lint],
+            ["bin-paths", self.lint],
+        ], f"executable ran {[child.args for child in children]}"
+        for child in children:
+            assert child.env == _mise.environment(), f"{child.args} ran under {sorted(child.env)}"
+            assert child.cwd == TOOLS, f"{child.args} ran in {child.cwd}, expected {TOOLS}"
+
+    def test_a_path_holding_mise_and_no_go_returns_the_binary(self) -> None:
+        """The shipped file names a `go:` tool, yet installing golangci-lint alone needs no `go`."""
+        self.monkeypatch.setenv("PATH", _testing.isolated_path(self.tmp_path / "bin", ["mise"]))
+
+        found = _mise.executable("probe", tool=self.lint, binary="golangci-lint")
+
+        assert found.name == "golangci-lint", f"executable returned {found}"
+
+    def test_another_tools_zeroed_checksums_leave_the_named_tool_installable(self) -> None:
+        """With govulncheck's lock entries zeroed in the package copy, golangci-lint still installs."""
+        parent = self.tmp_path / "scratch"
+        lock = package_copy(parent) / "_tools" / "mise.lock"
+        original = lock.read_text()
+        lock.write_text(zero_checksums(original, self.vuln))
+        assert lock.read_text() != original, f"{self.vuln} has no checksum in the shipped lock to zero"
+
+        done = run_in_copy(parent, PROGRAM, self.lint, "golangci-lint")
+
+        assert done.returncode == 0, f"the child exited {done.returncode}: {done.stderr}"
+        assert Path(done.stdout.splitlines()[0]) == parent / "wise_ci" / "_mise.py", (
+            f"the child ran {done.stdout.splitlines()[0]}, not the copy"
+        )
