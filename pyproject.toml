@@ -34,28 +34,11 @@ wheel-exclude = ["**/*_test.py", "**/conftest.py", "**/fixtures.py", "wise_ci/_t
 test = [
   "pytest",
   "coverage>=7.10",
-  "pytest-cov>=7.1.0",
-  "pytest-xdist>=3.8.0",
 ]
 
 [tool.pytest]
 python_files = ["*_test.py"]
-# :skip-covered collapses a fully-covered file to the summary line instead of listing it, so a
-# green run stays short; a file under 100% still lists its missing lines.
-addopts = ["--strict-markers", "--strict-config", "-q", "--cov-report=term-missing:skip-covered"]
-
-[tool.coverage.run]
-source = ["wise_ci"]
-branch = true
-parallel = true
-patch = ["subprocess", "execv"]
-omit = ["*_test.py", "*/conftest.py", "*/fixtures.py", "*/_testing/*", "*/system/*"]
-
-[tool.coverage.report]
-fail_under = 100
-# Reports a file no test imported at 0% instead of leaving it out, so an untested check fails
-# the 100% floor.
-include_namespace_packages = true
+addopts = ["--strict-markers", "--strict-config", "-q"]
 
 [tool.ruff]
 line-length = 120

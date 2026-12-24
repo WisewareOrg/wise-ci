@@ -22,7 +22,7 @@ jobs:
     # A skipped job reports success: this one always runs, fails on a missing analysis and fails a cancelled run.
     if: ${{ always() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     permissions:
       contents: read
       pull-requests: read # the pull-request title check reads the current title

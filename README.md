@@ -103,7 +103,7 @@ wise-ci has no tags: a repository pins a merge commit, so each merge to `main` i
 pull request states its level and its effect on repositories. The level tracks whether a repository must
 edit by hand what surrounds its pin, not how strict a check is:
 
-- **Major** — the form of the dev dependency changes.
+- **Major** — the form of the dev dependency changes, or a `wise-ci.toml` key is added as required, removed or renamed.
 - **Minor** — a new check, or a check catching more than it did.
 - **Patch** — a fix.
 

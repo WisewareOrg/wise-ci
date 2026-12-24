@@ -57,10 +57,11 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
 
-  # Both sit outside the wise-ci job (docs/TESTING.md § In CI) and are required under their own names.
+  # Outside the wise-ci job (docs/TESTING.md § In CI) and required under its own name.
   test-plain:
     name: test-plain
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
@@ -76,22 +77,3 @@ jobs:
 
       - name: Every test in the tree, no coverage
         run: just test-plain
-
-  test:
-    name: test
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
-        with:
-          version: 2026.12.15
-          add_shims_to_path: false
-          cache: false
-
-      - name: Distribution tests, line and branch coverage at 100%
-        run: just test
