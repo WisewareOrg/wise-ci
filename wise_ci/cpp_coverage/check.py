@@ -395,11 +395,15 @@ def _coverage_units(
         scratch: The directory the objects and their notes are written to.
 
     Returns:
-        A not-judged line for each header whose unit does not compile, and those headers.
+        A not-judged line for each header whose unit does not compile, or all of them when no entry is tracked, and
+        those headers.
     """
     lines: list[str] = []
     failed: set[str] = set()
     if not entries:
+        for name in sorted(names):
+            lines.append(f"not judged: {name}: no tracked compile database entry to compile it under")
+            failed.add(name)
         return lines, failed
     for index, name in enumerate(sorted(names)):
         header = root / name

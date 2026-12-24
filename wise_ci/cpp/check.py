@@ -576,6 +576,8 @@ def _alone(
 ) -> None:
     """Compile each tracked header no entry includes as the one-line unit that includes it.
 
+    With no tracked entry to compile under, each tracked header is not judged instead.
+
     Args:
         judge: The part's recorder.
         entries: The tracked entries, in database order.
@@ -584,6 +586,10 @@ def _alone(
     """
     tree = judge.tree
     if not entries:
+        for path in headers(tree.root):
+            if path in tree.texts:
+                line = f"not judged: {path}: no tracked compile database entry to compile it under"
+                judge.add((line,), Verdict.NOT_JUDGED)
         return
     for path in headers(tree.root):
         header = tree.root / path
