@@ -108,9 +108,11 @@ HUNDRED_TEXT = (
 EXPORTS_SEED_DIRECTORY = "seeds/unused"
 EXPORTS_SEED = f"{EXPORTS_SEED_DIRECTORY}/src/unused.ts"
 EXPORTS_SEED_TEXT = (
+    "/** An exported constant the entry imports. */\nexport const USED = 1;\n\n"
     "/** An exported constant nothing imports. */\nexport const UNUSED = 1;\n\n"
     "/** An exported type nothing imports. */\nexport type Unused = string;\n"
 )
+EXPORTS_SEED_ENTRY = "import { USED } from './unused';\n\nconsole.log(USED);\nexport {};\n"
 
 
 def section_lines(run: Run, part: str) -> list[str]:
@@ -966,6 +968,13 @@ MAIN = [
         "athtml",
         src(COMPONENT, '<script lang="ts">', "  const html = '<b>x</b>';", "</script>", "", "<p>{@html html}</p>"),
         "svelte/no-at-html-tags",
+        suffix="svelte",
+    ),
+    lint(
+        "TS-1",
+        "atdebug",
+        src(COMPONENT, '<script lang="ts">', "  const label = 'x';", "</script>", "", "<p>{@debug label}</p>"),
+        "svelte/no-at-debug-tags",
         suffix="svelte",
     ),
 ]
@@ -1906,7 +1915,9 @@ class TestOwnLaunches:
 
     def test_a_project_knip_json_ignoring_a_file_leaves_both_its_findings_reported(self) -> None:
         """`--config` the shipped file: a project `knip.json` ignoring the seed's file hides neither export finding."""
-        files = project(EXPORTS_SEED_DIRECTORY, {"src/unused.ts": EXPORTS_SEED_TEXT})
+        files = project(
+            EXPORTS_SEED_DIRECTORY, {"src/unused.ts": EXPORTS_SEED_TEXT, "src/index.ts": EXPORTS_SEED_ENTRY}
+        )
         files[f"{EXPORTS_SEED_DIRECTORY}/knip.json"] = json.dumps({"ignore": ["src/unused.ts"]})
 
         run = self.launch(files)
@@ -1924,23 +1935,33 @@ class TestStatusTable:
     """A tool's error status is not judged, never a pass: the tool's answer is mocked, everything else real."""
 
     @pytest.mark.parametrize(
-        ("package", "status", "stdout", "line"),
+        ("package", "status", "stdout", "stderr", "line"),
         [
-            pytest.param("eslint", 2, "", f"not judged: {SRC}: eslint exited 2", id="eslint-exits-2"),
-            pytest.param("@typescript/native", 1, "", f"not judged: {SRC}: tsc exited 1", id="tsc-exits-1"),
-            pytest.param("prettier", 2, "", f"not judged: {SRC}: prettier exited 2", id="prettier-exits-2"),
+            pytest.param("eslint", 2, "", "", f"not judged: {SRC}: eslint exited 2", id="eslint-exits-2"),
+            pytest.param("@typescript/native", 1, "", "", f"not judged: {SRC}: tsc exited 1", id="tsc-exits-1"),
+            pytest.param("prettier", 2, "", "", f"not judged: {SRC}: prettier exited 2", id="prettier-exits-2"),
+            pytest.param(
+                "prettier",
+                2,
+                "",
+                "[error] outside/other.ts: SyntaxError: Unexpected token (1:1)\n",
+                f"not judged: {SRC}: prettier exited 2",
+                id="prettier-exits-2-naming-a-file-outside-the-set",
+            ),
             pytest.param(
                 "svelte-check",
                 1,
                 "1 START\n",
+                "",
                 f"not judged: {SRC}: svelte-check printed no COMPLETED line",
                 id="svelte-check-prints-no-completed-line",
             ),
-            pytest.param("knip", 2, "", f"not judged: {SRC}: knip exited 2", id="knip-exits-2"),
+            pytest.param("knip", 2, "", "", f"not judged: {SRC}: knip exited 2", id="knip-exits-2"),
             pytest.param(
                 "knip",
                 1,
                 "this is not a report",
+                "",
                 f"not judged: {SRC}: knip printed a report that does not parse",
                 id="knip-exits-1-with-a-report-that-does-not-parse",
             ),
@@ -1954,6 +1975,7 @@ class TestStatusTable:
         package: str,
         status: int,
         stdout: str,
+        stderr: str,
         line: str,
     ) -> None:
         """One tool's call over the valid project answers a status: the check ends not judged with the tool's line.
@@ -1965,6 +1987,7 @@ class TestStatusTable:
             package: The npm package that holds the tool's entry file.
             status: The status the tool answers.
             stdout: What the tool prints.
+            stderr: What the tool prints on standard error.
             line: The one line the part prints for it.
         """
         repo = FixtureRepo(tmp_path / "repo")
@@ -1986,7 +2009,7 @@ class TestStatusTable:
                 The completed process.
             """
             if len(args) > 1 and f"node_modules/{package}/" in str(args[1]):
-                return subprocess.CompletedProcess(args, status, stdout, "")
+                return subprocess.CompletedProcess(args, status, stdout, stderr)
             return real(args, **kwargs)
 
         monkeypatch.setattr(subprocess, "run", answer)
