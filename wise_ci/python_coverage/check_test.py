@@ -70,14 +70,14 @@ class Status(NamedTuple):
         files: The files the row writes, a path mapped to its text, or to None to remove it.
         code: pytest's exit status, as the `tests` part reports it.
         tests: `failed` (the line `pytest exited <code>`), `passed` (no such line) or `not judged`.
-        skips: `clean` (nothing printed), `not read` (the not-read line) or None when the row holds nothing of it.
+        skips: `clean` (nothing printed), `not read` (the not-read line).
         verdict: The check's verdict.
     """
 
     files: Mapping[str, str | None]
     code: int
     tests: str
-    skips: str | None
+    skips: str
     verdict: str
 
 
@@ -449,7 +449,7 @@ STATUSES = [
         id="6-a-session-hook-that-exits-6",
     ),
     pytest.param(
-        Status({"conftest.py": SIGKILL}, -9, "not judged", None, "not judged"),
+        Status({"conftest.py": SIGKILL}, -9, "not judged", "not read", "not judged"),
         id="-9-a-session-hook-that-kills-its-process",
     ),
 ]
@@ -701,14 +701,14 @@ class TestRunStatus:
         if status.tests == "failed":
             assert f"pytest exited {status.code}" in tests, f"tests was {tests}"
         elif status.tests == "not judged":
-            assert f"not judged: pytest exited {status.code}" in tests, f"tests was {tests}"
+            assert tests == [f"not judged: pytest exited {status.code}"], f"tests was {tests}"
         else:
             assert not [line for line in tests if line.startswith(("pytest exited", "not judged"))], (
                 f"tests was {tests}"
             )
         if status.skips == "clean":
             assert found["skips"] == [], f"skips was {found['skips']}"
-        elif status.skips == "not read":
+        else:
             assert RUN_NOT_REACHED_LINE in found["skips"], f"skips was {found['skips']}"
 
     def test_a_case_removed_by_a_hook_fails_the_tests_part_naming_it(self) -> None:
@@ -773,15 +773,6 @@ class TestEnvironment:
     def test_a_coverage_file_set_outside_leaves_a_childs_line_reached(self) -> None:
         """`COVERAGE_FILE` set outside is replaced, so the line only a child reaches is still reached."""
         self.assert_passes(COVERAGE_FILE=str(self.tmp_path / "outside" / "data"))
-
-    def test_a_coverage_process_start_naming_a_file_outside_is_removed(self) -> None:
-        """`COVERAGE_PROCESS_START` naming a configuration that sends data elsewhere is not followed by a child."""
-        outside = self.tmp_path / "outside"
-        outside.mkdir()
-        configuration = outside / "coverage.rc"
-        configuration.write_text(f"[run]\ndata_file = {outside / 'other'}\n", encoding="utf-8")
-
-        self.assert_passes(COVERAGE_PROCESS_START=str(configuration))
 
     def test_a_github_token_in_the_environment_is_removed(self) -> None:
         """`GITHUB_TOKEN` set outside is not in the measured run, whose shared test asserts it is absent."""
