@@ -40,10 +40,9 @@ branch names and titles. What covers it: the runner starts every check as a chil
 argument list, never through a shell. zizmor's template-injection audit covers wise-ci's own workflows ([`docs/CI.md`](docs/CI.md)).
 
 **wise-ci's own CI is used against it.** What covers it: the only token any workflow uses is GitHub's
-own `GITHUB_TOKEN`, scoped per job, with every grant beyond read explained beside it; the one custom
-credential, the `GITLEAKS_LICENSE` key gitleaks-action requires of an organization, grants no access
-to the repository or its secrets, and the workflows themselves are audited
-([`docs/CI.md`](docs/CI.md)).
+own `GITHUB_TOKEN`, scoped per job, with every grant beyond read explained beside it; no workflow holds
+a custom credential, since the secret scan runs gitleaks' binary, which needs no licence key, and the workflows
+themselves are audited ([`docs/CI.md`](docs/CI.md)).
 
 **A job fetches a tool at run time.** Each job's `jdx/mise-action` step installs the tools the
 repository's mise file pins, from their publishers' release downloads, at the job's start. What covers it:

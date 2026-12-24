@@ -65,13 +65,14 @@ This mechanises the security review a solo project has no second reader to perfo
 
 ## Workflow supply-chain and privilege audit
 
-The workflows are themselves a supply chain and themselves privileged. Audited from the files in the
-`workflow-audit` job ([`../.github/workflows/ci.yml`](../.github/workflows/ci.yml)), each tool
-run from a digest-pinned official image: `zizmor` at the `pedantic` persona, with `--strict-collection`,
-over the `.github/workflows` input set, for what a workflow may do — action pinning, permission grants,
-credential persistence and template injection among its audit set — and `actionlint`, over the same
-input set, for whether a workflow is well-formed at all: schema, expression and reference errors, with
-`shellcheck` and `pyflakes` over a workflow's own inline `run:` scripts.
+The workflows are themselves a supply chain and themselves privileged. They are audited from the files by the
+[`workflow_audit`](../wise_ci/workflow_audit/README.md) check of the entry, over every tracked
+`.github/workflows/*.yml` and `*.yaml`, with the tools pinned inside wise-ci: `zizmor` at the `pedantic` persona,
+`--offline` and `--strict-collection`, for what a workflow may do — action pinning, permission grants, credential
+persistence and template injection among its audit set; `actionlint`, for whether a workflow is well-formed at all
+(schema, expression and reference errors) with ShellCheck over a workflow's own inline `run:` scripts; the shell each
+step runs under, which must be `bash`; and the reason on each `# zizmor: ignore`. No repository `zizmor.yml` or
+`.github/actionlint.yaml` governs either tool.
 
 - **Every action is pinned to an immutable reference** — a commit SHA, or an image digest where the
   step is a container. A tag is a pointer its owner can move after anyone reviewed it; neither of
@@ -84,16 +85,19 @@ input set, for whether a workflow is well-formed at all: schema, expression and 
   refused as excessive; every grant other than a bare `contents: read` — read grants included —
   carries an explanatory comment beside it; every checkout sets `persist-credentials: false`; every
   job carries a `name:`, and every workflow a `concurrency:` group.
+- **Every step that runs shell runs under `shell: bash`**, declared on the step or as its job's or the
+  workflow's default; each workflow here declares it once, as a workflow-level `defaults: run: shell: bash`, so a
+  step added later is covered. An undeclared shell fails too (SH-12).
 - **An unreadable workflow fails rather than being skipped.** actionlint parses real YAML and fails on
   what it cannot read. zizmor's own default is to warn on a file it cannot parse and audit whatever
   remains, reporting clean over a narrowed set that dropped the unreadable file — `--strict-collection`
-  is what turns that warning into a failure instead, so a workflow neither tool could read fails the
-  step rather than being silently absent from zizmor's own audited set.
+  is what turns that warning into a failure instead, so zizmor is not judged over a workflow it could not
+  read, and the check cannot pass over a file neither tool read.
 
-**What the gate deliberately lets through.** The `workflow-audit` job's zizmor step runs with no
-`GITHUB_TOKEN`, so the audits needing the GitHub API — `known-vulnerable-actions` and
-`ref-version-mismatch` among them — do not run: the gate runs the offline audit set,
-deterministically, so a verdict moves only when a workflow or a pinned image does. A stale or absent
+**What the gate deliberately lets through.** zizmor runs `--offline`, so the audits needing the GitHub
+API — `known-vulnerable-actions` and `ref-version-mismatch` among them — do not run, whatever token the
+environment holds: the gate runs the offline audit set, deterministically, so a verdict moves only when a
+workflow or a pinned tool does. A stale or absent
 `# vN` version comment beside a pin passes; nothing here enforces its freshness.
 
 **The repository-level default is not decidable here either.** `GITHUB_TOKEN`'s default permission
@@ -102,20 +106,18 @@ they are what the rule above constrains.
 
 ## Secret scanning
 
-A pull request, every push to the default branch, and `ci.yml`'s weekly run are scanned
-for committed credentials in the `secret-scan` job. A finding fails the merge on a pull request; on a
-push or the weekly run there is no merge to fail, so it fails that run instead.
+The [`secret_scan`](../wise_ci/secret_scan/README.md) check of the entry scans the commits of the event for
+committed credentials with gitleaks' default rules, which no repository file configures. A finding fails the merge
+on a pull request; on a push or the weekly run there is no merge to fail, so it fails that run instead.
 
-On a pull request or a push, the scan walks **the commits the event carries** rather than the tree at
-its tip — the pull request's own commits, or the commits a push delivered — so a secret added and then
-removed within one branch still fails: the value is compromised from the moment it is pushed, and the
-commit that removes it changes nothing. On `schedule`, gitleaks-action scans the repository's full
-history instead of a commit range — the one path by which this gate does reach behind the branch
-point, on a week's delay.
+The range is the commits **the event carries** rather than the tree at its tip — a pull request's base to its head,
+a merge group's base to its head, a push's `before` to its `after` — so a secret added and then removed within one
+branch still fails: the value is compromised from the moment it is pushed, and the commit that removes it changes
+nothing. A schedule or any other event, a push to a new ref and a local run scan the whole history, the one path by
+which this gate reaches behind the branch point, on a week's delay. The `wise-ci` job's checkout takes
+`fetch-depth: 0` so the clone holds the range; a range whose commit the clone lacks is not judged, never passed.
 
 **What a pull request or a push does not reach**, and what may therefore not be read into a green
-result between weekly runs: history behind the branch point; a commit reachable only through a merge's
-second parent, because the walk follows first parents and skips merges; and the tail of a range longer
-than the event's own commit list. The scan is pattern-based besides, so it catches the credential
+result between weekly runs: history behind the branch point. The scan is pattern-based besides, so it catches the credential
 shapes it holds rules for and nothing reports what it missed. It raises the cost of committing a
 credential; it is not an assertion that the repository holds none.
