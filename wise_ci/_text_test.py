@@ -121,3 +121,19 @@ class TestDecode:
         text = _text.decode(path)
 
         assert text is None, f"decode returned {text!r}"
+
+
+class TestLines:
+    """The two lines every static check prints for a file, each defined once."""
+
+    def test_a_long_line_is_named_by_its_path_its_number_and_the_limit(self) -> None:
+        """`long_line` gives `<path>:<line>: longer than 120 characters (LANG-7)`."""
+        found = _text.long_line("services/api/main.go", 42)
+
+        assert found == "services/api/main.go:42: longer than 120 characters (LANG-7)", f"long_line was {found!r}"
+
+    def test_a_file_that_is_not_utf_8_is_named_by_its_path_and_the_rule(self) -> None:
+        """`not_utf8` gives `<path>: not UTF-8 (LANG-10)`."""
+        found = _text.not_utf8("services/api/main.go")
+
+        assert found == "services/api/main.go: not UTF-8 (LANG-10)", f"not_utf8 was {found!r}"
