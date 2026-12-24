@@ -138,6 +138,29 @@ def _objects(text: str) -> list[dict[str, Any]]:
     return found
 
 
+def _events(text: str) -> tuple[list[dict[str, Any]], list[str]]:
+    """Read `go test -json`'s stream, one event to a line.
+
+    Args:
+        text: The stream.
+
+    Returns:
+        The events in order, and the lines that are no event.
+    """
+    events: list[dict[str, Any]] = []
+    other: list[str] = []
+    for line in text.splitlines():
+        try:
+            value = json.loads(line)
+        except ValueError:
+            value = None
+        if isinstance(value, dict):
+            events.append(value)
+        else:
+            other.append(line)
+    return events, other
+
+
 def _packages(root: Path, directory: str, text: str) -> tuple[Package, ...]:
     """Read `go list -json`'s packages.
 
@@ -282,22 +305,21 @@ def _judge(
             "-json",
             *(package.path for package in measured),
         )
-        events = _objects(done.stdout)
+        events, other = _events(done.stdout)
         if done.returncode not in (0, 1) or not events:
             return Judged(_not_judged(mod, "go test", done), [], [], [], [Verdict.NOT_JUDGED])
         tests, skips, _ = _stream([package.path for package in measured], events)
         measured_run = report.read(profile)
+    if done.returncode != 0 and not tests:
+        return Judged([*_not_judged(mod, "go test", done), *other], skips, [], [], [Verdict.NOT_JUDGED])
     verdicts = [Verdict.FAILED if done.returncode == 1 else Verdict.PASSED, Verdict.FAILED if skips else Verdict.PASSED]
-    if measured_run is None:
-        unread = f"not judged: {mod}: go test wrote no readable coverage profile"
-        return Judged(tests, skips, [unread], [], [*verdicts, Verdict.NOT_JUDGED])
     names = {f"{package.path}/{name}": path for package in every for name, path in package.files.items()}
-    reached = {names[key]: found for key, found in measured_run.items() if key in names}
+    reached = {names[key]: found for key, found in (measured_run or {}).items() if key in names}
     ignored = {path for package in measured for path in package.ignored}
     candidates = [path for path in module.files if path not in system.files]
     test_code = _coverage.test_code(candidates, modules.TEST_NAMES, product.files)
     product_files = [path for path in candidates if path not in test_code]
-    population = [path for path in product_files if path in reached or path in ignored]
+    population = [path for path in product_files if measured_run is None or path in reached or path in ignored]
     items = _coverage.unreached(reached, population, system.files)
     ran = [_coverage.describe(item) for item in items if item.kind == "system"]
     missed = [_coverage.describe(item) for item in items if item.kind != "system"]
