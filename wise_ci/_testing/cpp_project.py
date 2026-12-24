@@ -42,6 +42,8 @@ LONG_LINE = (
 )[:120]
 FLIGHT_UNIT = f"{DIRECTORY}/fprime/Svc/Flight/Flight.cpp"
 FPRIME_HEADER = f"{DIRECTORY}/fprime/Fw/FwTypes.hpp"
+FLIGHT_HEADER = f"{DIRECTORY}/fprime/Svc/Flight/Flight.hpp"
+FLIGHT_FILES = frozenset({FLIGHT_UNIT, FLIGHT_HEADER, FPRIME_HEADER})
 ENTRY_OBJECT = "seed.o"
 
 FILES = {
@@ -221,7 +223,7 @@ typedef float F32;
 
 #endif
 """,
-    f"{DIRECTORY}/fprime/Svc/Flight/Flight.hpp": """/**
+    FLIGHT_HEADER: """/**
  * \\file Flight.hpp
  * A flight unit built on the F´-shaped types.
  */

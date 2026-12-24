@@ -1,0 +1,2216 @@
+{
+ "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+ "version": "2.1.0",
+ "runs": [
+  {
+   "tool": {
+    "driver": {
+     "name": "CodeQL",
+     "organization": "GitHub",
+     "semanticVersion": "2.27.7",
+     "notifications": [
+      {
+       "id": "cpp/diagnostics/failed-extractor-invocations",
+       "name": "cpp/diagnostics/failed-extractor-invocations",
+       "shortDescription": {
+        "text": "Failed extractor invocations"
+       },
+       "fullDescription": {
+        "text": "Gives the command line of compilations for which extraction did not run to completion."
+       },
+       "defaultConfiguration": {
+        "enabled": true
+       },
+       "properties": {
+        "description": "Gives the command line of compilations for which extraction did not run to completion.",
+        "id": "cpp/diagnostics/failed-extractor-invocations",
+        "kind": "diagnostic",
+        "name": "Failed extractor invocations"
+       }
+      },
+      {
+       "id": "cpp/diagnostics/successfully-extracted-files",
+       "name": "cpp/diagnostics/successfully-extracted-files",
+       "shortDescription": {
+        "text": "Extracted files"
+       },
+       "fullDescription": {
+        "text": "Lists all files in the source code directory that were extracted."
+       },
+       "defaultConfiguration": {
+        "enabled": true
+       },
+       "properties": {
+        "tags": [
+         "successfully-extracted-files"
+        ],
+        "description": "Lists all files in the source code directory that were extracted.",
+        "id": "cpp/diagnostics/successfully-extracted-files",
+        "kind": "diagnostic",
+        "name": "Extracted files"
+       }
+      },
+      {
+       "id": "cpp/baseline/expected-extracted-files",
+       "name": "cpp/baseline/expected-extracted-files",
+       "shortDescription": {
+        "text": "Expected extracted files"
+       },
+       "fullDescription": {
+        "text": "Files appearing in the source archive that are expected to be extracted."
+       },
+       "defaultConfiguration": {
+        "enabled": true
+       },
+       "properties": {
+        "tags": [
+         "expected-extracted-files",
+         "telemetry"
+        ]
+       }
+      },
+      {
+       "id": "cli/file-coverage-baseline",
+       "name": "cli/file-coverage-baseline",
+       "shortDescription": {
+        "text": "File coverage baseline telemetry"
+       },
+       "fullDescription": {
+        "text": "File coverage baseline telemetry"
+       },
+       "defaultConfiguration": {
+        "enabled": true
+       }
+      },
+      {
+       "id": "cli/platform",
+       "name": "cli/platform",
+       "shortDescription": {
+        "text": "Platform"
+       },
+       "fullDescription": {
+        "text": "Platform"
+       },
+       "defaultConfiguration": {
+        "enabled": true
+       }
+      },
+      {
+       "id": "cli/build-mode",
+       "name": "cli/build-mode",
+       "shortDescription": {
+        "text": "Database build mode"
+       },
+       "fullDescription": {
+        "text": "Database build mode"
+       },
+       "defaultConfiguration": {
+        "enabled": true
+       }
+      },
+      {
+       "id": "cpp/autobuilder/buildless/mode-active",
+       "name": "cpp/autobuilder/buildless/mode-active",
+       "shortDescription": {
+        "text": "C/C++ was extracted with build-mode set to 'none'"
+       },
+       "fullDescription": {
+        "text": "C/C++ was extracted with build-mode set to 'none'"
+       },
+       "defaultConfiguration": {
+        "enabled": true
+       }
+      },
+      {
+       "id": "cpp/autobuilder/summary",
+       "name": "cpp/autobuilder/summary",
+       "shortDescription": {
+        "text": "autobuild summary"
+       },
+       "fullDescription": {
+        "text": "autobuild summary"
+       },
+       "defaultConfiguration": {
+        "enabled": true
+       }
+      },
+      {
+       "id": "cpp/extractor/platform",
+       "name": "cpp/extractor/platform",
+       "shortDescription": {
+        "text": "C++ extractor platform telemetry"
+       },
+       "fullDescription": {
+        "text": "C++ extractor platform telemetry"
+       },
+       "defaultConfiguration": {
+        "enabled": true
+       }
+      },
+      {
+       "id": "cpp/bmn/standalone-extraction-started",
+       "name": "cpp/bmn/standalone-extraction-started",
+       "shortDescription": {
+        "text": "Standalone extraction started"
+       },
+       "fullDescription": {
+        "text": "Standalone extraction started"
+       },
+       "defaultConfiguration": {
+        "enabled": true
+       }
+      },
+      {
+       "id": "cpp/bmn/overlay-information",
+       "name": "cpp/bmn/overlay-information",
+       "shortDescription": {
+        "text": "Overlay information"
+       },
+       "fullDescription": {
+        "text": "Overlay information"
+       },
+       "defaultConfiguration": {
+        "enabled": true
+       }
+      },
+      {
+       "id": "cpp/bmn/platform-information",
+       "name": "cpp/bmn/platform-information",
+       "shortDescription": {
+        "text": "Platform information"
+       },
+       "fullDescription": {
+        "text": "Platform information"
+       },
+       "defaultConfiguration": {
+        "enabled": true
+       }
+      },
+      {
+       "id": "cpp/bmn/compiler-information",
+       "name": "cpp/bmn/compiler-information",
+       "shortDescription": {
+        "text": "Compiler information"
+       },
+       "fullDescription": {
+        "text": "Compiler information"
+       },
+       "defaultConfiguration": {
+        "enabled": true
+       }
+      },
+      {
+       "id": "cpp/bmn/folder-scan-information",
+       "name": "cpp/bmn/folder-scan-information",
+       "shortDescription": {
+        "text": "Folder scan information"
+       },
+       "fullDescription": {
+        "text": "Folder scan information"
+       },
+       "defaultConfiguration": {
+        "enabled": true
+       }
+      },
+      {
+       "id": "cpp/bmn/extraction-information",
+       "name": "cpp/bmn/extraction-information",
+       "shortDescription": {
+        "text": "Extraction information"
+       },
+       "fullDescription": {
+        "text": "Extraction information"
+       },
+       "defaultConfiguration": {
+        "enabled": true
+       }
+      },
+      {
+       "id": "cpp/bmn/standalone-extraction-completed",
+       "name": "cpp/bmn/standalone-extraction-completed",
+       "shortDescription": {
+        "text": "Standalone extraction completed"
+       },
+       "fullDescription": {
+        "text": "Standalone extraction completed"
+       },
+       "defaultConfiguration": {
+        "enabled": true
+       }
+      },
+      {
+       "id": "cpp/extractor/summary",
+       "name": "cpp/extractor/summary",
+       "shortDescription": {
+        "text": "C++ extractor telemetry"
+       },
+       "fullDescription": {
+        "text": "C++ extractor telemetry"
+       },
+       "defaultConfiguration": {
+        "enabled": true
+       }
+      }
+     ],
+     "rules": [
+      {
+       "id": "wise-ci/fprime/unqualified-static",
+       "name": "wise-ci/fprime/unqualified-static",
+       "shortDescription": {
+        "text": "Static member referred to without its class name"
+       },
+       "fullDescription": {
+        "text": "F\u00b4 style guide: refer to a static member through its enclosing class's name."
+       },
+       "defaultConfiguration": {
+        "enabled": true,
+        "level": "warning"
+       },
+       "properties": {
+        "tags": [
+         "external/fprime/style-guide"
+        ],
+        "description": "F\u00b4 style guide: refer to a static member through its enclosing class's name.",
+        "id": "wise-ci/fprime/unqualified-static",
+        "kind": "problem",
+        "name": "Static member referred to without its class name",
+        "problem.severity": "warning"
+       }
+      },
+      {
+       "id": "wise-ci/fprime/implicit-this",
+       "name": "wise-ci/fprime/implicit-this",
+       "shortDescription": {
+        "text": "Instance member referred to without this->"
+       },
+       "fullDescription": {
+        "text": "F\u00b4 style guide: refer to an instance member through this->."
+       },
+       "defaultConfiguration": {
+        "enabled": true,
+        "level": "warning"
+       },
+       "properties": {
+        "tags": [
+         "external/fprime/style-guide"
+        ],
+        "description": "F\u00b4 style guide: refer to an instance member through this->.",
+        "id": "wise-ci/fprime/implicit-this",
+        "kind": "problem",
+        "name": "Instance member referred to without this->",
+        "problem.severity": "warning"
+       }
+      },
+      {
+       "id": "wise-ci/cpp/float-overflow",
+       "name": "wise-ci/cpp/float-overflow",
+       "shortDescription": {
+        "text": "Floating-point overflow"
+       },
+       "fullDescription": {
+        "text": "A floating-point add, subtract, multiply or divide whose operands' ranges allow a result beyond the type's largest finite value (JSF AV Rule 203)."
+       },
+       "defaultConfiguration": {
+        "enabled": true,
+        "level": "warning"
+       },
+       "properties": {
+        "tags": [
+         "external/jsf/av-rule-203"
+        ],
+        "description": "A floating-point add, subtract, multiply or divide whose operands' ranges allow a result\n              beyond the type's largest finite value (JSF AV Rule 203).",
+        "id": "wise-ci/cpp/float-overflow",
+        "kind": "problem",
+        "name": "Floating-point overflow",
+        "problem.severity": "warning"
+       }
+      },
+      {
+       "id": "wise-ci/fprime/dynamic-memory-after-init",
+       "name": "wise-ci/fprime/dynamic-memory-after-init",
+       "shortDescription": {
+        "text": "Dynamic memory after initialization"
+       },
+       "fullDescription": {
+        "text": "new, delete or a malloc-family call reachable from an F\u00b4 handler (F\u00b4 CPP-1)."
+       },
+       "defaultConfiguration": {
+        "enabled": true,
+        "level": "warning"
+       },
+       "properties": {
+        "tags": [
+         "external/fprime/cpp-1"
+        ],
+        "description": "new, delete or a malloc-family call reachable from an F\u00b4 handler (F\u00b4 CPP-1).",
+        "id": "wise-ci/fprime/dynamic-memory-after-init",
+        "kind": "problem",
+        "name": "Dynamic memory after initialization",
+        "problem.severity": "warning"
+       }
+      },
+      {
+       "id": "wise-ci/fprime/system-typedef",
+       "name": "wise-ci/fprime/system-typedef",
+       "shortDescription": {
+        "text": "System numerical typedef away from an external interface"
+       },
+       "fullDescription": {
+        "text": "A declaration whose type is a numerical typedef from outside the repository, other than an exact-width <cstdint> type, that no external declaration forces (F\u00b4 CPP-3)."
+       },
+       "defaultConfiguration": {
+        "enabled": true,
+        "level": "warning"
+       },
+       "properties": {
+        "tags": [
+         "external/fprime/cpp-3"
+        ],
+        "description": "A declaration whose type is a numerical typedef from outside the repository, other than an exact-width\n              <cstdint> type, that no external declaration forces (F\u00b4 CPP-3).",
+        "id": "wise-ci/fprime/system-typedef",
+        "kind": "problem",
+        "name": "System numerical typedef away from an external interface",
+        "problem.severity": "warning"
+       }
+      }
+     ]
+    },
+    "extensions": [
+     {
+      "name": "wiseware/wise-ci-cpp-queries",
+      "semanticVersion": "0.0.0",
+      "locations": [
+       {
+        "uri": "file:///home/wise/.cache/wiseware-review/wise-ci-169/scratch/fold/cq/queries/",
+        "description": {
+         "text": "The QL pack root directory."
+        },
+        "properties": {
+         "tags": [
+          "CodeQL/LocalPackRoot"
+         ]
+        }
+       },
+       {
+        "uri": "file:///home/wise/.cache/wiseware-review/wise-ci-169/scratch/fold/cq/queries/qlpack.yml",
+        "description": {
+         "text": "The QL pack definition file."
+        },
+        "properties": {
+         "tags": [
+          "CodeQL/LocalPackDefinitionFile"
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "name": "codeql/cpp-all",
+      "semanticVersion": "12.4.2+ddc0325ff08acb437bfaf503904ab96360fb169a",
+      "locations": [
+       {
+        "uri": "file:///home/wise/.local/share/mise/installs/github-github-codeql-action/2.27.7/qlpacks/codeql/cpp-all/12.4.2/",
+        "description": {
+         "text": "The QL pack root directory."
+        },
+        "properties": {
+         "tags": [
+          "CodeQL/LocalPackRoot"
+         ]
+        }
+       },
+       {
+        "uri": "file:///home/wise/.local/share/mise/installs/github-github-codeql-action/2.27.7/qlpacks/codeql/cpp-all/12.4.2/qlpack.yml",
+        "description": {
+         "text": "The QL pack definition file."
+        },
+        "properties": {
+         "tags": [
+          "CodeQL/LocalPackDefinitionFile"
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "invocations": [
+    {
+     "toolExecutionNotifications": [
+      {
+       "locations": [
+        {
+         "physicalLocation": {
+          "artifactLocation": {
+           "uri": "flight/Overflow.cpp",
+           "uriBaseId": "%SRCROOT%",
+           "index": 1
+          }
+         }
+        }
+       ],
+       "message": {
+        "text": "File successfully extracted."
+       },
+       "level": "none",
+       "descriptor": {
+        "id": "cpp/diagnostics/successfully-extracted-files",
+        "index": 1
+       },
+       "properties": {
+        "formattedMessage": {
+         "text": "File successfully extracted."
+        }
+       }
+      },
+      {
+       "locations": [
+        {
+         "physicalLocation": {
+          "artifactLocation": {
+           "uri": "Fw/FwTypes.hpp",
+           "uriBaseId": "%SRCROOT%",
+           "index": 3
+          }
+         }
+        }
+       ],
+       "message": {
+        "text": "File successfully extracted."
+       },
+       "level": "none",
+       "descriptor": {
+        "id": "cpp/diagnostics/successfully-extracted-files",
+        "index": 1
+       },
+       "properties": {
+        "formattedMessage": {
+         "text": "File successfully extracted."
+        }
+       }
+      },
+      {
+       "locations": [
+        {
+         "physicalLocation": {
+          "artifactLocation": {
+           "uri": "flight/Plain.cpp",
+           "uriBaseId": "%SRCROOT%",
+           "index": 4
+          }
+         }
+        }
+       ],
+       "message": {
+        "text": "File successfully extracted."
+       },
+       "level": "none",
+       "descriptor": {
+        "id": "cpp/diagnostics/successfully-extracted-files",
+        "index": 1
+       },
+       "properties": {
+        "formattedMessage": {
+         "text": "File successfully extracted."
+        }
+       }
+      },
+      {
+       "locations": [
+        {
+         "physicalLocation": {
+          "artifactLocation": {
+           "uri": "gen/ProbeComponentAc.hpp",
+           "uriBaseId": "%SRCROOT%",
+           "index": 5
+          }
+         }
+        }
+       ],
+       "message": {
+        "text": "File successfully extracted."
+       },
+       "level": "none",
+       "descriptor": {
+        "id": "cpp/diagnostics/successfully-extracted-files",
+        "index": 1
+       },
+       "properties": {
+        "formattedMessage": {
+         "text": "File successfully extracted."
+        }
+       }
+      },
+      {
+       "locations": [
+        {
+         "physicalLocation": {
+          "artifactLocation": {
+           "uri": "flight/Probe.hpp",
+           "uriBaseId": "%SRCROOT%",
+           "index": 6
+          }
+         }
+        }
+       ],
+       "message": {
+        "text": "File successfully extracted."
+       },
+       "level": "none",
+       "descriptor": {
+        "id": "cpp/diagnostics/successfully-extracted-files",
+        "index": 1
+       },
+       "properties": {
+        "formattedMessage": {
+         "text": "File successfully extracted."
+        }
+       }
+      },
+      {
+       "locations": [
+        {
+         "physicalLocation": {
+          "artifactLocation": {
+           "uri": "flight/Probe.cpp",
+           "uriBaseId": "%SRCROOT%",
+           "index": 0
+          }
+         }
+        }
+       ],
+       "message": {
+        "text": "File successfully extracted."
+       },
+       "level": "none",
+       "descriptor": {
+        "id": "cpp/diagnostics/successfully-extracted-files",
+        "index": 1
+       },
+       "properties": {
+        "formattedMessage": {
+         "text": "File successfully extracted."
+        }
+       }
+      },
+      {
+       "locations": [
+        {
+         "physicalLocation": {
+          "artifactLocation": {
+           "uri": "flight/Stream.cpp",
+           "uriBaseId": "%SRCROOT%",
+           "index": 7
+          }
+         }
+        }
+       ],
+       "message": {
+        "text": "File successfully extracted."
+       },
+       "level": "none",
+       "descriptor": {
+        "id": "cpp/diagnostics/successfully-extracted-files",
+        "index": 1
+       },
+       "properties": {
+        "formattedMessage": {
+         "text": "File successfully extracted."
+        }
+       }
+      },
+      {
+       "locations": [
+        {
+         "physicalLocation": {
+          "artifactLocation": {
+           "uri": "eigenseed/Derivative.cpp",
+           "uriBaseId": "%SRCROOT%",
+           "index": 2
+          }
+         }
+        }
+       ],
+       "message": {
+        "text": "File successfully extracted."
+       },
+       "level": "none",
+       "descriptor": {
+        "id": "cpp/diagnostics/successfully-extracted-files",
+        "index": 1
+       },
+       "properties": {
+        "formattedMessage": {
+         "text": "File successfully extracted."
+        }
+       }
+      },
+      {
+       "locations": [
+        {
+         "physicalLocation": {
+          "artifactLocation": {
+           "uri": "flight/Unextracted.cpp",
+           "uriBaseId": "%SRCROOT%",
+           "index": 8
+          }
+         }
+        }
+       ],
+       "message": {
+        "text": ""
+       },
+       "level": "none",
+       "descriptor": {
+        "id": "cpp/baseline/expected-extracted-files",
+        "index": 2
+       },
+       "properties": {
+        "formattedMessage": {
+         "text": ""
+        }
+       }
+      },
+      {
+       "locations": [
+        {
+         "physicalLocation": {
+          "artifactLocation": {
+           "uri": "eigenseed/Derivative.cpp",
+           "uriBaseId": "%SRCROOT%",
+           "index": 2
+          }
+         }
+        }
+       ],
+       "message": {
+        "text": ""
+       },
+       "level": "none",
+       "descriptor": {
+        "id": "cpp/baseline/expected-extracted-files",
+        "index": 2
+       },
+       "properties": {
+        "formattedMessage": {
+         "text": ""
+        }
+       }
+      },
+      {
+       "locations": [
+        {
+         "physicalLocation": {
+          "artifactLocation": {
+           "uri": "flight/Probe.cpp",
+           "uriBaseId": "%SRCROOT%",
+           "index": 0
+          }
+         }
+        }
+       ],
+       "message": {
+        "text": ""
+       },
+       "level": "none",
+       "descriptor": {
+        "id": "cpp/baseline/expected-extracted-files",
+        "index": 2
+       },
+       "properties": {
+        "formattedMessage": {
+         "text": ""
+        }
+       }
+      },
+      {
+       "locations": [
+        {
+         "physicalLocation": {
+          "artifactLocation": {
+           "uri": "flight/Plain.cpp",
+           "uriBaseId": "%SRCROOT%",
+           "index": 4
+          }
+         }
+        }
+       ],
+       "message": {
+        "text": ""
+       },
+       "level": "none",
+       "descriptor": {
+        "id": "cpp/baseline/expected-extracted-files",
+        "index": 2
+       },
+       "properties": {
+        "formattedMessage": {
+         "text": ""
+        }
+       }
+      },
+      {
+       "locations": [
+        {
+         "physicalLocation": {
+          "artifactLocation": {
+           "uri": "flight/Stream.cpp",
+           "uriBaseId": "%SRCROOT%",
+           "index": 7
+          }
+         }
+        }
+       ],
+       "message": {
+        "text": ""
+       },
+       "level": "none",
+       "descriptor": {
+        "id": "cpp/baseline/expected-extracted-files",
+        "index": 2
+       },
+       "properties": {
+        "formattedMessage": {
+         "text": ""
+        }
+       }
+      },
+      {
+       "locations": [
+        {
+         "physicalLocation": {
+          "artifactLocation": {
+           "uri": "gen/ProbeComponentAc.hpp",
+           "uriBaseId": "%SRCROOT%",
+           "index": 5
+          }
+         }
+        }
+       ],
+       "message": {
+        "text": ""
+       },
+       "level": "none",
+       "descriptor": {
+        "id": "cpp/baseline/expected-extracted-files",
+        "index": 2
+       },
+       "properties": {
+        "formattedMessage": {
+         "text": ""
+        }
+       }
+      },
+      {
+       "locations": [
+        {
+         "physicalLocation": {
+          "artifactLocation": {
+           "uri": "flight/Overflow.cpp",
+           "uriBaseId": "%SRCROOT%",
+           "index": 1
+          }
+         }
+        }
+       ],
+       "message": {
+        "text": ""
+       },
+       "level": "none",
+       "descriptor": {
+        "id": "cpp/baseline/expected-extracted-files",
+        "index": 2
+       },
+       "properties": {
+        "formattedMessage": {
+         "text": ""
+        }
+       }
+      },
+      {
+       "locations": [
+        {
+         "physicalLocation": {
+          "artifactLocation": {
+           "uri": "flight/Probe.hpp",
+           "uriBaseId": "%SRCROOT%",
+           "index": 6
+          }
+         }
+        }
+       ],
+       "message": {
+        "text": ""
+       },
+       "level": "none",
+       "descriptor": {
+        "id": "cpp/baseline/expected-extracted-files",
+        "index": 2
+       },
+       "properties": {
+        "formattedMessage": {
+         "text": ""
+        }
+       }
+      },
+      {
+       "locations": [
+        {
+         "physicalLocation": {
+          "artifactLocation": {
+           "uri": "Fw/FwTypes.hpp",
+           "uriBaseId": "%SRCROOT%",
+           "index": 3
+          }
+         }
+        }
+       ],
+       "message": {
+        "text": ""
+       },
+       "level": "none",
+       "descriptor": {
+        "id": "cpp/baseline/expected-extracted-files",
+        "index": 2
+       },
+       "properties": {
+        "formattedMessage": {
+         "text": ""
+        }
+       }
+      },
+      {
+       "message": {
+        "text": ""
+       },
+       "level": "none",
+       "timeUtc": "2026-12-23T23:09:55.852187863Z",
+       "descriptor": {
+        "id": "cli/file-coverage-baseline",
+        "index": 3
+       },
+       "properties": {
+        "attributes": {
+         "durationMilliseconds": 58
+        },
+        "visibility": {
+         "statusPage": false,
+         "telemetry": true
+        }
+       }
+      },
+      {
+       "message": {
+        "text": ""
+       },
+       "level": "none",
+       "timeUtc": "2026-12-23T23:09:55.853744168Z",
+       "descriptor": {
+        "id": "cli/platform",
+        "index": 4
+       },
+       "properties": {
+        "attributes": {
+         "arch": "amd64",
+         "name": "Linux",
+         "version": "6.18.68"
+        },
+        "visibility": {
+         "statusPage": false,
+         "telemetry": true
+        }
+       }
+      },
+      {
+       "message": {
+        "text": ""
+       },
+       "level": "none",
+       "timeUtc": "2026-12-23T23:09:55.859013324Z",
+       "descriptor": {
+        "id": "cli/build-mode",
+        "index": 5
+       },
+       "properties": {
+        "attributes": {
+         "buildMode": "none"
+        },
+        "visibility": {
+         "statusPage": false,
+         "telemetry": true
+        }
+       }
+      },
+      {
+       "message": {
+        "text": "C/C++ was extracted with build-mode set to 'none'. This means that all C/C++ source in the working directory will be scanned.\n\nIf you would prefer to analyse using a build command, see the manual[1].\n\n[1]: https://docs.github.com/en/enterprise-server/code-security/code-scanning/automatically-scanning-your-code-for-vulnerabilities-and-errors/configuring-the-codeql-workflow-for-compiled-languages#adding-build-steps-for-a-compiled-language",
+        "markdown": "C/C++ was extracted with build-mode set to 'none'. This means that all C/C++ source in the working directory will be scanned.\n\nIf you would prefer to analyse using a build command, see the manual[1].\n\n[1]: https://docs.github.com/en/enterprise-server/code-security/code-scanning/automatically-scanning-your-code-for-vulnerabilities-and-errors/configuring-the-codeql-workflow-for-compiled-languages#adding-build-steps-for-a-compiled-language"
+       },
+       "level": "note",
+       "timeUtc": "2026-12-23T23:10:00Z",
+       "descriptor": {
+        "id": "cpp/autobuilder/buildless/mode-active",
+        "index": 6
+       },
+       "properties": {
+        "visibility": {
+         "statusPage": true,
+         "telemetry": true
+        }
+       }
+      },
+      {
+       "message": {
+        "text": ""
+       },
+       "level": "note",
+       "timeUtc": "2026-12-23T23:10:00Z",
+       "descriptor": {
+        "id": "cpp/autobuilder/summary",
+        "index": 7
+       },
+       "properties": {
+        "attributes": {
+         "tried": []
+        },
+        "visibility": {
+         "statusPage": false,
+         "telemetry": true
+        }
+       }
+      },
+      {
+       "message": {
+        "text": "Internal telemetry for the C++ extractor.\n\nNo action needed.",
+        "markdown": "Internal telemetry for the C++ extractor.\n\nNo action needed."
+       },
+       "level": "note",
+       "timeUtc": "2026-12-23T23:09:56.634744Z",
+       "descriptor": {
+        "id": "cpp/extractor/platform",
+        "index": 8
+       },
+       "properties": {
+        "attributes": {
+         "armcc_version": 0,
+         "build_mode": "none",
+         "clang_version": 90100,
+         "compiler": "GNU G++",
+         "compiler family": "GNU",
+         "gnu_version": 160200,
+         "microsoft_version": 1926,
+         "os": "linux",
+         "sizeof(int)": 4,
+         "sizeof(long long)": 8,
+         "sizeof(long)": 8,
+         "sizeof(nullptr)": 8,
+         "std_version": 201703
+        },
+        "visibility": {
+         "statusPage": false,
+         "telemetry": true
+        }
+       }
+      },
+      {
+       "message": {
+        "text": ""
+       },
+       "level": "note",
+       "timeUtc": "2026-12-23T23:09:55.943086020Z",
+       "descriptor": {
+        "id": "cpp/bmn/standalone-extraction-started",
+        "index": 9
+       },
+       "properties": {
+        "visibility": {
+         "statusPage": false,
+         "telemetry": true
+        }
+       }
+      },
+      {
+       "message": {
+        "text": ""
+       },
+       "level": "note",
+       "timeUtc": "2026-12-23T23:09:55.943443342Z",
+       "descriptor": {
+        "id": "cpp/bmn/overlay-information",
+        "index": 10
+       },
+       "properties": {
+        "attributes": {
+         "overlay_mode": "full",
+         "overlay_support_enabled": false
+        },
+        "visibility": {
+         "statusPage": false,
+         "telemetry": true
+        }
+       }
+      },
+      {
+       "message": {
+        "text": ""
+       },
+       "level": "note",
+       "timeUtc": "2026-12-23T23:09:55.943598544Z",
+       "descriptor": {
+        "id": "cpp/bmn/platform-information",
+        "index": 11
+       },
+       "properties": {
+        "attributes": {
+         "arch": "x86_64",
+         "family": "unix",
+         "num_cpus": 16,
+         "os": "linux"
+        },
+        "visibility": {
+         "statusPage": false,
+         "telemetry": true
+        }
+       }
+      },
+      {
+       "message": {
+        "text": ""
+       },
+       "level": "note",
+       "timeUtc": "2026-12-23T23:09:56.064189220Z",
+       "descriptor": {
+        "id": "cpp/bmn/compiler-information",
+        "index": 12
+       },
+       "properties": {
+        "attributes": {
+         "GNU C compiler version": "16.2.0",
+         "GNU C++ compiler version": "16.2.0",
+         "family": "GNU"
+        },
+        "visibility": {
+         "statusPage": false,
+         "telemetry": true
+        }
+       }
+      },
+      {
+       "message": {
+        "text": ""
+       },
+       "level": "note",
+       "timeUtc": "2026-12-23T23:09:56.064751898Z",
+       "descriptor": {
+        "id": "cpp/bmn/folder-scan-information",
+        "index": 13
+       },
+       "properties": {
+        "attributes": {
+         "folder_indexing_time_seconds": 0.0004647230089176446,
+         "include_directories_added": 1,
+         "missing_includes": 1,
+         "project_stats": {
+          "#all_files": 10,
+          "#source_files": 6,
+          "#header_files": 3
+         }
+        },
+        "visibility": {
+         "statusPage": false,
+         "telemetry": true
+        }
+       }
+      },
+      {
+       "message": {
+        "text": ""
+       },
+       "level": "note",
+       "timeUtc": "2026-12-23T23:10:00.566828198Z",
+       "descriptor": {
+        "id": "cpp/bmn/extraction-information",
+        "index": 14
+       },
+       "properties": {
+        "attributes": {
+         "extraction_cpu_time_seconds": 6.003246307373047,
+         "extraction_errors": [
+          {
+           "error_time_seconds": 0.010289202444255352,
+           "error_args": [
+            "--mimic",
+            "/home/wise/.local/share/mise/shims/g++",
+            "-std=c++17",
+            "-fexceptions",
+            "-Xcodeql",
+            "--pending_instantiations",
+            "-Xcodeql",
+            "512",
+            "-I/home/wise/.cache/wiseware-review/wise-ci-169/scratch/fold/cq/src",
+            "-c",
+            "/home/wise/.cache/wiseware-review/wise-ci-169/scratch/fold/cq/src/flight/Unextracted.cpp"
+           ],
+           "failure_reason": "ExitCode: 4"
+          }
+         ],
+         "extraction_status": {
+          "#total": 6,
+          "#success": 5,
+          "#partial": 0,
+          "#errors": 1,
+          "all_counts": {
+           "ExitCode: 0": 5,
+           "ExitCode: 4": 1
+          }
+         },
+         "slowest_extraction_args": [
+          "--mimic",
+          "/home/wise/.local/share/mise/shims/g++",
+          "-std=c++17",
+          "-fexceptions",
+          "-Xcodeql",
+          "--pending_instantiations",
+          "-Xcodeql",
+          "512",
+          "-I/home/wise/.cache/wiseware-review/wise-ci-169/scratch/fold/cq/src",
+          "-c",
+          "/home/wise/.cache/wiseware-review/wise-ci-169/scratch/fold/cq/src/eigenseed/Derivative.cpp"
+         ],
+         "slowest_extraction_time_seconds": 4.5014190673828125,
+         "total_extraction_time_seconds": 4.501931190490723
+        },
+        "visibility": {
+         "statusPage": false,
+         "telemetry": true
+        }
+       }
+      },
+      {
+       "message": {
+        "text": ""
+       },
+       "level": "note",
+       "timeUtc": "2026-12-23T23:10:00.567282563Z",
+       "descriptor": {
+        "id": "cpp/bmn/standalone-extraction-completed",
+        "index": 15
+       },
+       "properties": {
+        "attributes": {
+         "standalone_extraction_time_seconds": 4
+        },
+        "visibility": {
+         "statusPage": false,
+         "telemetry": true
+        }
+       }
+      },
+      {
+       "message": {
+        "text": "Internal telemetry for the C++ extractor.\n\nNo action needed.",
+        "markdown": "Internal telemetry for the C++ extractor.\n\nNo action needed."
+       },
+       "level": "note",
+       "timeUtc": "2026-12-23T23:10:00.632740Z",
+       "descriptor": {
+        "id": "cpp/extractor/summary",
+        "index": 16
+       },
+       "properties": {
+        "attributes": {
+         "cache-hits": 0,
+         "cache-misses": 6,
+         "compilers": [
+          {
+           "program": "gcc",
+           "version": "g++ (GCC) 16.2.0"
+          }
+         ],
+         "extractor-failures": 1,
+         "extractor-successes": 5,
+         "trap-caching": "disabled"
+        },
+        "visibility": {
+         "statusPage": false,
+         "telemetry": true
+        }
+       }
+      }
+     ],
+     "executionSuccessful": true
+    }
+   ],
+   "artifacts": [
+    {
+     "location": {
+      "uri": "flight/Probe.cpp",
+      "uriBaseId": "%SRCROOT%",
+      "index": 0
+     }
+    },
+    {
+     "location": {
+      "uri": "flight/Overflow.cpp",
+      "uriBaseId": "%SRCROOT%",
+      "index": 1
+     }
+    },
+    {
+     "location": {
+      "uri": "eigenseed/Derivative.cpp",
+      "uriBaseId": "%SRCROOT%",
+      "index": 2
+     }
+    },
+    {
+     "location": {
+      "uri": "Fw/FwTypes.hpp",
+      "uriBaseId": "%SRCROOT%",
+      "index": 3
+     }
+    },
+    {
+     "location": {
+      "uri": "flight/Plain.cpp",
+      "uriBaseId": "%SRCROOT%",
+      "index": 4
+     }
+    },
+    {
+     "location": {
+      "uri": "gen/ProbeComponentAc.hpp",
+      "uriBaseId": "%SRCROOT%",
+      "index": 5
+     }
+    },
+    {
+     "location": {
+      "uri": "flight/Probe.hpp",
+      "uriBaseId": "%SRCROOT%",
+      "index": 6
+     }
+    },
+    {
+     "location": {
+      "uri": "flight/Stream.cpp",
+      "uriBaseId": "%SRCROOT%",
+      "index": 7
+     }
+    },
+    {
+     "location": {
+      "uri": "flight/Unextracted.cpp",
+      "uriBaseId": "%SRCROOT%",
+      "index": 8
+     }
+    }
+   ],
+   "results": [
+    {
+     "ruleId": "wise-ci/fprime/unqualified-static",
+     "ruleIndex": 0,
+     "rule": {
+      "id": "wise-ci/fprime/unqualified-static",
+      "index": 0
+     },
+     "message": {
+      "text": "s_instances is a static member referred to without its class name."
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "flight/Probe.cpp",
+         "uriBaseId": "%SRCROOT%",
+         "index": 0
+        },
+        "region": {
+         "startLine": 32,
+         "startColumn": 5,
+         "endColumn": 16
+        }
+       }
+      }
+     ],
+     "partialFingerprints": {
+      "primaryLocationLineHash": "f9f350e8b4edc103:1",
+      "primaryLocationStartColumnFingerprint": "0"
+     }
+    },
+    {
+     "ruleId": "wise-ci/fprime/unqualified-static",
+     "ruleIndex": 0,
+     "rule": {
+      "id": "wise-ci/fprime/unqualified-static",
+      "index": 0
+     },
+     "message": {
+      "text": "count is a static member referred to without its class name."
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "flight/Probe.cpp",
+         "uriBaseId": "%SRCROOT%",
+         "index": 0
+        },
+        "region": {
+         "startLine": 33,
+         "startColumn": 5,
+         "endColumn": 10
+        }
+       }
+      }
+     ],
+     "partialFingerprints": {
+      "primaryLocationLineHash": "26bb56dc58094c62:1",
+      "primaryLocationStartColumnFingerprint": "0"
+     }
+    },
+    {
+     "ruleId": "wise-ci/fprime/implicit-this",
+     "ruleIndex": 1,
+     "rule": {
+      "id": "wise-ci/fprime/implicit-this",
+      "index": 1
+     },
+     "message": {
+      "text": "m_count is an instance member referred to without this->."
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "flight/Probe.cpp",
+         "uriBaseId": "%SRCROOT%",
+         "index": 0
+        },
+        "region": {
+         "startLine": 30,
+         "startColumn": 5,
+         "endColumn": 12
+        }
+       }
+      }
+     ],
+     "partialFingerprints": {
+      "primaryLocationLineHash": "f584f77c87da91e7:1",
+      "primaryLocationStartColumnFingerprint": "0"
+     }
+    },
+    {
+     "ruleId": "wise-ci/fprime/implicit-this",
+     "ruleIndex": 1,
+     "rule": {
+      "id": "wise-ci/fprime/implicit-this",
+      "index": 1
+     },
+     "message": {
+      "text": "keep is an instance member referred to without this->."
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "flight/Probe.cpp",
+         "uriBaseId": "%SRCROOT%",
+         "index": 0
+        },
+        "region": {
+         "startLine": 31,
+         "startColumn": 5,
+         "endColumn": 9
+        }
+       }
+      }
+     ],
+     "partialFingerprints": {
+      "primaryLocationLineHash": "2f3c6d2e89829621:1",
+      "primaryLocationStartColumnFingerprint": "0"
+     }
+    },
+    {
+     "ruleId": "wise-ci/fprime/implicit-this",
+     "ruleIndex": 1,
+     "rule": {
+      "id": "wise-ci/fprime/implicit-this",
+      "index": 1
+     },
+     "message": {
+      "text": "m_count is an instance member referred to without this->."
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "flight/Probe.cpp",
+         "uriBaseId": "%SRCROOT%",
+         "index": 0
+        },
+        "region": {
+         "startLine": 31,
+         "startColumn": 10,
+         "endColumn": 17
+        }
+       }
+      }
+     ],
+     "partialFingerprints": {
+      "primaryLocationLineHash": "2f3c6d2e89829621:1",
+      "primaryLocationStartColumnFingerprint": "5"
+     }
+    },
+    {
+     "ruleId": "wise-ci/cpp/float-overflow",
+     "ruleIndex": 2,
+     "rule": {
+      "id": "wise-ci/cpp/float-overflow",
+      "index": 2
+     },
+     "message": {
+      "text": "This double expression may overflow: its operands' ranges allow a result beyond 179769313486231570814527423731704356798070567525844996598917476803157260780028538760589558632766878171540458953514382464234321326889464182768467546703537516986049910576551282076245490090389328944075868508455133942304583236903222948165808559332123348274797826204144723168738177180919299881250404026184124858368."
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "flight/Overflow.cpp",
+         "uriBaseId": "%SRCROOT%",
+         "index": 1
+        },
+        "region": {
+         "startLine": 35,
+         "startColumn": 12,
+         "endColumn": 17
+        }
+       }
+      }
+     ],
+     "partialFingerprints": {
+      "primaryLocationLineHash": "85b3049835d73b55:1",
+      "primaryLocationStartColumnFingerprint": "7"
+     }
+    },
+    {
+     "ruleId": "wise-ci/cpp/float-overflow",
+     "ruleIndex": 2,
+     "rule": {
+      "id": "wise-ci/cpp/float-overflow",
+      "index": 2
+     },
+     "message": {
+      "text": "This double expression may overflow: its operands' ranges allow a result beyond 179769313486231570814527423731704356798070567525844996598917476803157260780028538760589558632766878171540458953514382464234321326889464182768467546703537516986049910576551282076245490090389328944075868508455133942304583236903222948165808559332123348274797826204144723168738177180919299881250404026184124858368."
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "flight/Overflow.cpp",
+         "uriBaseId": "%SRCROOT%",
+         "index": 1
+        },
+        "region": {
+         "startLine": 24,
+         "startColumn": 16,
+         "endColumn": 21
+        }
+       }
+      }
+     ],
+     "partialFingerprints": {
+      "primaryLocationLineHash": "f4d6c0498693e371:1",
+      "primaryLocationStartColumnFingerprint": "7"
+     }
+    },
+    {
+     "ruleId": "wise-ci/cpp/float-overflow",
+     "ruleIndex": 2,
+     "rule": {
+      "id": "wise-ci/cpp/float-overflow",
+      "index": 2
+     },
+     "message": {
+      "text": "This double expression may overflow: its operands' ranges allow a result beyond 179769313486231570814527423731704356798070567525844996598917476803157260780028538760589558632766878171540458953514382464234321326889464182768467546703537516986049910576551282076245490090389328944075868508455133942304583236903222948165808559332123348274797826204144723168738177180919299881250404026184124858368."
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "flight/Overflow.cpp",
+         "uriBaseId": "%SRCROOT%",
+         "index": 1
+        },
+        "region": {
+         "startLine": 20,
+         "startColumn": 12,
+         "endColumn": 17
+        }
+       }
+      }
+     ],
+     "partialFingerprints": {
+      "primaryLocationLineHash": "52fa8922cdb7615c:1",
+      "primaryLocationStartColumnFingerprint": "7"
+     }
+    },
+    {
+     "ruleId": "wise-ci/cpp/float-overflow",
+     "ruleIndex": 2,
+     "rule": {
+      "id": "wise-ci/cpp/float-overflow",
+      "index": 2
+     },
+     "message": {
+      "text": "This double expression may overflow: its operands' ranges allow a result beyond 179769313486231570814527423731704356798070567525844996598917476803157260780028538760589558632766878171540458953514382464234321326889464182768467546703537516986049910576551282076245490090389328944075868508455133942304583236903222948165808559332123348274797826204144723168738177180919299881250404026184124858368."
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "flight/Overflow.cpp",
+         "uriBaseId": "%SRCROOT%",
+         "index": 1
+        },
+        "region": {
+         "startLine": 14,
+         "startColumn": 12,
+         "endColumn": 19
+        }
+       }
+      }
+     ],
+     "partialFingerprints": {
+      "primaryLocationLineHash": "a937e07a11c9a124:1",
+      "primaryLocationStartColumnFingerprint": "7"
+     }
+    },
+    {
+     "ruleId": "wise-ci/cpp/float-overflow",
+     "ruleIndex": 2,
+     "rule": {
+      "id": "wise-ci/cpp/float-overflow",
+      "index": 2
+     },
+     "message": {
+      "text": "This double expression may overflow: its operands' ranges allow a result beyond 179769313486231570814527423731704356798070567525844996598917476803157260780028538760589558632766878171540458953514382464234321326889464182768467546703537516986049910576551282076245490090389328944075868508455133942304583236903222948165808559332123348274797826204144723168738177180919299881250404026184124858368."
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "flight/Overflow.cpp",
+         "uriBaseId": "%SRCROOT%",
+         "index": 1
+        },
+        "region": {
+         "startLine": 9,
+         "startColumn": 32,
+         "endColumn": 37
+        }
+       }
+      }
+     ],
+     "partialFingerprints": {
+      "primaryLocationLineHash": "5fe970f67a6eff64:1",
+      "primaryLocationStartColumnFingerprint": "31"
+     }
+    },
+    {
+     "ruleId": "wise-ci/cpp/float-overflow",
+     "ruleIndex": 2,
+     "rule": {
+      "id": "wise-ci/cpp/float-overflow",
+      "index": 2
+     },
+     "message": {
+      "text": "This double expression may overflow: its operands' ranges allow a result beyond 179769313486231570814527423731704356798070567525844996598917476803157260780028538760589558632766878171540458953514382464234321326889464182768467546703537516986049910576551282076245490090389328944075868508455133942304583236903222948165808559332123348274797826204144723168738177180919299881250404026184124858368."
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "flight/Overflow.cpp",
+         "uriBaseId": "%SRCROOT%",
+         "index": 1
+        },
+        "region": {
+         "startLine": 7,
+         "startColumn": 12,
+         "endColumn": 17
+        }
+       }
+      }
+     ],
+     "partialFingerprints": {
+      "primaryLocationLineHash": "d1f62a87b7b9bb48:1",
+      "primaryLocationStartColumnFingerprint": "7"
+     }
+    },
+    {
+     "ruleId": "wise-ci/cpp/float-overflow",
+     "ruleIndex": 2,
+     "rule": {
+      "id": "wise-ci/cpp/float-overflow",
+      "index": 2
+     },
+     "message": {
+      "text": "This double expression may overflow: its operands' ranges allow a result beyond 179769313486231570814527423731704356798070567525844996598917476803157260780028538760589558632766878171540458953514382464234321326889464182768467546703537516986049910576551282076245490090389328944075868508455133942304583236903222948165808559332123348274797826204144723168738177180919299881250404026184124858368."
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "flight/Overflow.cpp",
+         "uriBaseId": "%SRCROOT%",
+         "index": 1
+        },
+        "region": {
+         "startLine": 2,
+         "startColumn": 28,
+         "endColumn": 33
+        }
+       }
+      }
+     ],
+     "partialFingerprints": {
+      "primaryLocationLineHash": "7764a50e73c98a02:1",
+      "primaryLocationStartColumnFingerprint": "27"
+     }
+    },
+    {
+     "ruleId": "wise-ci/cpp/float-overflow",
+     "ruleIndex": 2,
+     "rule": {
+      "id": "wise-ci/cpp/float-overflow",
+      "index": 2
+     },
+     "message": {
+      "text": "This double expression may overflow: its operands' ranges allow a result beyond 179769313486231570814527423731704356798070567525844996598917476803157260780028538760589558632766878171540458953514382464234321326889464182768467546703537516986049910576551282076245490090389328944075868508455133942304583236903222948165808559332123348274797826204144723168738177180919299881250404026184124858368."
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "eigenseed/Derivative.cpp",
+         "uriBaseId": "%SRCROOT%",
+         "index": 2
+        },
+        "region": {
+         "startLine": 11,
+         "startColumn": 24,
+         "endColumn": 39
+        }
+       }
+      }
+     ],
+     "partialFingerprints": {
+      "primaryLocationLineHash": "bb2ab28d30a9f563:1",
+      "primaryLocationStartColumnFingerprint": "19"
+     }
+    },
+    {
+     "ruleId": "wise-ci/cpp/float-overflow",
+     "ruleIndex": 2,
+     "rule": {
+      "id": "wise-ci/cpp/float-overflow",
+      "index": 2
+     },
+     "message": {
+      "text": "This double expression may overflow: its operands' ranges allow a result beyond 179769313486231570814527423731704356798070567525844996598917476803157260780028538760589558632766878171540458953514382464234321326889464182768467546703537516986049910576551282076245490090389328944075868508455133942304583236903222948165808559332123348274797826204144723168738177180919299881250404026184124858368."
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "eigenseed/Derivative.cpp",
+         "uriBaseId": "%SRCROOT%",
+         "index": 2
+        },
+        "region": {
+         "startLine": 11,
+         "startColumn": 41,
+         "endColumn": 56
+        }
+       }
+      }
+     ],
+     "partialFingerprints": {
+      "primaryLocationLineHash": "bb2ab28d30a9f563:1",
+      "primaryLocationStartColumnFingerprint": "36"
+     }
+    },
+    {
+     "ruleId": "wise-ci/cpp/float-overflow",
+     "ruleIndex": 2,
+     "rule": {
+      "id": "wise-ci/cpp/float-overflow",
+      "index": 2
+     },
+     "message": {
+      "text": "This double expression may overflow: its operands' ranges allow a result beyond 179769313486231570814527423731704356798070567525844996598917476803157260780028538760589558632766878171540458953514382464234321326889464182768467546703537516986049910576551282076245490090389328944075868508455133942304583236903222948165808559332123348274797826204144723168738177180919299881250404026184124858368."
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "eigenseed/Derivative.cpp",
+         "uriBaseId": "%SRCROOT%",
+         "index": 2
+        },
+        "region": {
+         "startLine": 11,
+         "startColumn": 58,
+         "endColumn": 73
+        }
+       }
+      }
+     ],
+     "partialFingerprints": {
+      "primaryLocationLineHash": "bb2ab28d30a9f563:1",
+      "primaryLocationStartColumnFingerprint": "53"
+     }
+    },
+    {
+     "ruleId": "wise-ci/cpp/float-overflow",
+     "ruleIndex": 2,
+     "rule": {
+      "id": "wise-ci/cpp/float-overflow",
+      "index": 2
+     },
+     "message": {
+      "text": "This double expression may overflow: its operands' ranges allow a result beyond 179769313486231570814527423731704356798070567525844996598917476803157260780028538760589558632766878171540458953514382464234321326889464182768467546703537516986049910576551282076245490090389328944075868508455133942304583236903222948165808559332123348274797826204144723168738177180919299881250404026184124858368."
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "eigenseed/Derivative.cpp",
+         "uriBaseId": "%SRCROOT%",
+         "index": 2
+        },
+        "region": {
+         "startLine": 11,
+         "startColumn": 75,
+         "endColumn": 90
+        }
+       }
+      }
+     ],
+     "partialFingerprints": {
+      "primaryLocationLineHash": "bb2ab28d30a9f563:1",
+      "primaryLocationStartColumnFingerprint": "70"
+     }
+    },
+    {
+     "ruleId": "wise-ci/cpp/float-overflow",
+     "ruleIndex": 2,
+     "rule": {
+      "id": "wise-ci/cpp/float-overflow",
+      "index": 2
+     },
+     "message": {
+      "text": "This double expression may overflow: its operands' ranges allow a result beyond 179769313486231570814527423731704356798070567525844996598917476803157260780028538760589558632766878171540458953514382464234321326889464182768467546703537516986049910576551282076245490090389328944075868508455133942304583236903222948165808559332123348274797826204144723168738177180919299881250404026184124858368."
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "eigenseed/Derivative.cpp",
+         "uriBaseId": "%SRCROOT%",
+         "index": 2
+        },
+        "region": {
+         "startLine": 12,
+         "startColumn": 61,
+         "endColumn": 74
+        }
+       }
+      }
+     ],
+     "partialFingerprints": {
+      "primaryLocationLineHash": "22afcffd9dc600f0:1",
+      "primaryLocationStartColumnFingerprint": "48"
+     }
+    },
+    {
+     "ruleId": "wise-ci/cpp/float-overflow",
+     "ruleIndex": 2,
+     "rule": {
+      "id": "wise-ci/cpp/float-overflow",
+      "index": 2
+     },
+     "message": {
+      "text": "This double expression may overflow: its operands' ranges allow a result beyond 179769313486231570814527423731704356798070567525844996598917476803157260780028538760589558632766878171540458953514382464234321326889464182768467546703537516986049910576551282076245490090389328944075868508455133942304583236903222948165808559332123348274797826204144723168738177180919299881250404026184124858368."
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "eigenseed/Derivative.cpp",
+         "uriBaseId": "%SRCROOT%",
+         "index": 2
+        },
+        "region": {
+         "startLine": 12,
+         "startColumn": 61,
+         "endColumn": 82
+        }
+       }
+      }
+     ],
+     "partialFingerprints": {
+      "primaryLocationLineHash": "22afcffd9dc600f0:1",
+      "primaryLocationStartColumnFingerprint": "48"
+     }
+    },
+    {
+     "ruleId": "wise-ci/cpp/float-overflow",
+     "ruleIndex": 2,
+     "rule": {
+      "id": "wise-ci/cpp/float-overflow",
+      "index": 2
+     },
+     "message": {
+      "text": "This double expression may overflow: its operands' ranges allow a result beyond 179769313486231570814527423731704356798070567525844996598917476803157260780028538760589558632766878171540458953514382464234321326889464182768467546703537516986049910576551282076245490090389328944075868508455133942304583236903222948165808559332123348274797826204144723168738177180919299881250404026184124858368."
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "eigenseed/Derivative.cpp",
+         "uriBaseId": "%SRCROOT%",
+         "index": 2
+        },
+        "region": {
+         "startLine": 24,
+         "startColumn": 24,
+         "endColumn": 64
+        }
+       }
+      }
+     ],
+     "partialFingerprints": {
+      "primaryLocationLineHash": "b55226106f58a1a9:1",
+      "primaryLocationStartColumnFingerprint": "15"
+     }
+    },
+    {
+     "ruleId": "wise-ci/cpp/float-overflow",
+     "ruleIndex": 2,
+     "rule": {
+      "id": "wise-ci/cpp/float-overflow",
+      "index": 2
+     },
+     "message": {
+      "text": "This double expression may overflow: its operands' ranges allow a result beyond 179769313486231570814527423731704356798070567525844996598917476803157260780028538760589558632766878171540458953514382464234321326889464182768467546703537516986049910576551282076245490090389328944075868508455133942304583236903222948165808559332123348274797826204144723168738177180919299881250404026184124858368."
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "eigenseed/Derivative.cpp",
+         "uriBaseId": "%SRCROOT%",
+         "index": 2
+        },
+        "region": {
+         "startLine": 19,
+         "startColumn": 24,
+         "endColumn": 68
+        }
+       }
+      }
+     ],
+     "partialFingerprints": {
+      "primaryLocationLineHash": "ad0f0638f8a3c733:1",
+      "primaryLocationStartColumnFingerprint": "15"
+     }
+    },
+    {
+     "ruleId": "wise-ci/fprime/dynamic-memory-after-init",
+     "ruleIndex": 3,
+     "rule": {
+      "id": "wise-ci/fprime/dynamic-memory-after-init",
+      "index": 3
+     },
+     "message": {
+      "text": "Dynamic memory after initialization: reached from a handler through Probe::keep."
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "flight/Probe.cpp",
+         "uriBaseId": "%SRCROOT%",
+         "index": 0
+        },
+        "region": {
+         "startLine": 24,
+         "startColumn": 21,
+         "endColumn": 30
+        }
+       }
+      }
+     ],
+     "partialFingerprints": {
+      "primaryLocationLineHash": "92f666a19f8ce2d:1",
+      "primaryLocationStartColumnFingerprint": "16"
+     }
+    },
+    {
+     "ruleId": "wise-ci/fprime/dynamic-memory-after-init",
+     "ruleIndex": 3,
+     "rule": {
+      "id": "wise-ci/fprime/dynamic-memory-after-init",
+      "index": 3
+     },
+     "message": {
+      "text": "Dynamic memory after initialization: reached from a handler through Probe::grow."
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "flight/Probe.cpp",
+         "uriBaseId": "%SRCROOT%",
+         "index": 0
+        },
+        "region": {
+         "startLine": 18,
+         "startColumn": 19,
+         "endColumn": 29
+        }
+       }
+      }
+     ],
+     "partialFingerprints": {
+      "primaryLocationLineHash": "ddb243c32f92bacb:1",
+      "primaryLocationStartColumnFingerprint": "14"
+     }
+    },
+    {
+     "ruleId": "wise-ci/fprime/dynamic-memory-after-init",
+     "ruleIndex": 3,
+     "rule": {
+      "id": "wise-ci/fprime/dynamic-memory-after-init",
+      "index": 3
+     },
+     "message": {
+      "text": "Dynamic memory after initialization: reached from a handler through Probe::grow."
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "flight/Probe.cpp",
+         "uriBaseId": "%SRCROOT%",
+         "index": 0
+        },
+        "region": {
+         "startLine": 19,
+         "startColumn": 5,
+         "endColumn": 28
+        }
+       }
+      }
+     ],
+     "partialFingerprints": {
+      "primaryLocationLineHash": "b128fc662c90f5fa:1",
+      "primaryLocationStartColumnFingerprint": "0"
+     }
+    },
+    {
+     "ruleId": "wise-ci/fprime/dynamic-memory-after-init",
+     "ruleIndex": 3,
+     "rule": {
+      "id": "wise-ci/fprime/dynamic-memory-after-init",
+      "index": 3
+     },
+     "message": {
+      "text": "Dynamic memory after initialization: reached from a handler through Probe::schedIn_handler."
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "flight/Probe.cpp",
+         "uriBaseId": "%SRCROOT%",
+         "index": 0
+        },
+        "region": {
+         "startLine": 28,
+         "startColumn": 11,
+         "endColumn": 15
+        }
+       }
+      }
+     ],
+     "partialFingerprints": {
+      "primaryLocationLineHash": "bb01930745440930:1",
+      "primaryLocationStartColumnFingerprint": "6"
+     }
+    },
+    {
+     "ruleId": "wise-ci/fprime/dynamic-memory-after-init",
+     "ruleIndex": 3,
+     "rule": {
+      "id": "wise-ci/fprime/dynamic-memory-after-init",
+      "index": 3
+     },
+     "message": {
+      "text": "Dynamic memory after initialization: reached from a handler through Probe::schedIn_handler."
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "flight/Probe.cpp",
+         "uriBaseId": "%SRCROOT%",
+         "index": 0
+        },
+        "region": {
+         "startLine": 29,
+         "startColumn": 11,
+         "endColumn": 15
+        }
+       }
+      }
+     ],
+     "partialFingerprints": {
+      "primaryLocationLineHash": "cb1455f3f663581a:1",
+      "primaryLocationStartColumnFingerprint": "6"
+     }
+    },
+    {
+     "ruleId": "wise-ci/fprime/dynamic-memory-after-init",
+     "ruleIndex": 3,
+     "rule": {
+      "id": "wise-ci/fprime/dynamic-memory-after-init",
+      "index": 3
+     },
+     "message": {
+      "text": "Dynamic memory after initialization: reached from a handler through Probe::schedIn_handler."
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "flight/Probe.cpp",
+         "uriBaseId": "%SRCROOT%",
+         "index": 0
+        },
+        "region": {
+         "startLine": 31,
+         "startColumn": 5,
+         "endColumn": 9
+        }
+       }
+      }
+     ],
+     "partialFingerprints": {
+      "primaryLocationLineHash": "2f3c6d2e89829621:1",
+      "primaryLocationStartColumnFingerprint": "0"
+     }
+    },
+    {
+     "ruleId": "wise-ci/fprime/dynamic-memory-after-init",
+     "ruleIndex": 3,
+     "rule": {
+      "id": "wise-ci/fprime/dynamic-memory-after-init",
+      "index": 3
+     },
+     "message": {
+      "text": "Dynamic memory after initialization: reached from a handler through Nav::reset_cmdHandler."
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "eigenseed/Derivative.cpp",
+         "uriBaseId": "%SRCROOT%",
+         "index": 2
+        },
+        "region": {
+         "startLine": 22,
+         "startColumn": 33,
+         "endColumn": 38
+        }
+       }
+      }
+     ],
+     "partialFingerprints": {
+      "primaryLocationLineHash": "4292ef5b0f1d951c:1",
+      "primaryLocationStartColumnFingerprint": "24"
+     }
+    },
+    {
+     "ruleId": "wise-ci/fprime/dynamic-memory-after-init",
+     "ruleIndex": 3,
+     "rule": {
+      "id": "wise-ci/fprime/dynamic-memory-after-init",
+      "index": 3
+     },
+     "message": {
+      "text": "Dynamic memory after initialization: reached from a handler through Nav::reset_cmdHandler."
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "eigenseed/Derivative.cpp",
+         "uriBaseId": "%SRCROOT%",
+         "index": 2
+        },
+        "region": {
+         "startLine": 25,
+         "startColumn": 5,
+         "endColumn": 6
+        }
+       }
+      }
+     ],
+     "partialFingerprints": {
+      "primaryLocationLineHash": "d9455408d30e9784:1",
+      "primaryLocationStartColumnFingerprint": "0"
+     }
+    },
+    {
+     "ruleId": "wise-ci/fprime/system-typedef",
+     "ruleIndex": 4,
+     "rule": {
+      "id": "wise-ci/fprime/system-typedef",
+      "index": 4
+     },
+     "message": {
+      "text": "length is declared with size_t, not an F\u00b4 fixed-size type."
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "flight/Probe.cpp",
+         "uriBaseId": "%SRCROOT%",
+         "index": 0
+        },
+        "region": {
+         "startLine": 40,
+         "startColumn": 18,
+         "endColumn": 24
+        }
+       }
+      }
+     ],
+     "partialFingerprints": {
+      "primaryLocationLineHash": "ddb5f115a8a513f8:1",
+      "primaryLocationStartColumnFingerprint": "13"
+     }
+    }
+   ],
+   "columnKind": "utf16CodeUnits",
+   "properties": {
+    "semmle.formatSpecifier": "sarif-latest"
+   }
+  }
+ ]
+}
