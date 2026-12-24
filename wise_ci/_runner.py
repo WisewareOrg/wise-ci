@@ -14,6 +14,8 @@ from pathlib import Path
 from typing import NamedTuple
 
 from wise_ci import _config, _sarif
+from wise_ci.go import environment as go_environment
+from wise_ci.go import modules as go_modules
 
 PACKAGE = "wise_ci"
 _PROG = "wise-ci"
@@ -393,6 +395,36 @@ def _codeql_sarif(checks: Sequence[Check], root: Path) -> int:
     return status
 
 
+def _codeql_go_build(root: Path) -> int:
+    """Build each tracked Go module for the CodeQL analysis, from the module's own directory.
+
+    Args:
+        root: The repository's root.
+
+    Returns:
+        0 when every module built, else 1; also 1 when no `go.mod` is tracked.
+    """
+    found = go_modules.layout(root).modules
+    if not found:
+        print("codeql-go-build: no tracked go.mod, so nothing is built for the analysis", file=sys.stderr)
+        return 1
+    environment = {**go_environment.child_env(), "CGO_ENABLED": "0"}
+    status = 0
+    for module in found:
+        try:
+            done = subprocess.run(["go", "build", "./..."], cwd=root / module.directory, env=environment, check=False)
+        except OSError as error:
+            print(f"codeql-go-build: {module.directory}: cannot start go: {error.strerror}", file=sys.stderr)
+            status = 1
+            continue
+        if done.returncode == 0:
+            print(f"codeql-go-build: {module.directory}: passed", flush=True)
+        else:
+            print(f"codeql-go-build: {module.directory}: failed (exit {done.returncode})", file=sys.stderr)
+            status = 1
+    return status
+
+
 def _parser() -> argparse.ArgumentParser:
     """Build the argument parser.
 
@@ -412,6 +444,11 @@ def _parser() -> argparse.ArgumentParser:
         "--codeql-sarif",
         action="store_true",
         help="drop the results in untracked files from the SARIF files in the CodeQL analysis directory",
+    )
+    group.add_argument(
+        "--codeql-go-build",
+        action="store_true",
+        help="build each tracked Go module from its own directory, for the CodeQL analysis",
     )
     return parser
 
@@ -456,6 +493,8 @@ def main(argv: Sequence[str] | None = None, *, package: str = PACKAGE) -> int:
     root = _repository_root()
     if args.codeql_sarif:
         return _codeql_sarif(discovery.checks, root)
+    if args.codeql_go_build:
+        return _codeql_go_build(root)
     if not checks and not reported:
         print(f"{_PROG}: no check found under {package}", file=sys.stderr)
         return 1
