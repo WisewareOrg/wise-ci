@@ -117,7 +117,8 @@ def lines_with_nothing_after(run: Run, part: str = "tests") -> list[str]:
 
 UNREACHED = go_file(
     "unreached",
-    "\n// Used is called by the test.\nfunc Used() int {\n\treturn 1\n}\n\n// Unused is called by none.\nfunc Unused() int {\n\treturn 2\n}\n",
+    "\n// Used is called by the test.\nfunc Used() int {\n\treturn 1\n}\n\n"
+    "// Unused is called by none.\nfunc Unused() int {\n\treturn 2\n}\n",
 )
 UNREACHED_TEST = go_test_file(
     "unreached", 'func TestUsed(t *testing.T) {\n\tif Used() != 1 {\n\t\tt.Fatal("Used")\n\t}\n}\n'
@@ -148,7 +149,8 @@ SYSTEM_REACH_TEST = (
 )
 NESTED = go_file(
     "nested",
-    "\n// Used is called by the test.\nfunc Used() int {\n\treturn 7\n}\n\n// Unused is called by none.\nfunc Unused() int {\n\treturn 8\n}\n",
+    "\n// Used is called by the test.\nfunc Used() int {\n\treturn 7\n}\n\n"
+    "// Unused is called by none.\nfunc Unused() int {\n\treturn 8\n}\n",
 )
 NESTED_TEST = go_test_file("nested", 'func TestUsed(t *testing.T) {\n\tif Used() != 7 {\n\t\tt.Fatal("Used")\n\t}\n}\n')
 MOCKS = go_file("mocks", "\n// Idle is called by no test.\nfunc Idle() int {\n\treturn 9\n}\n")

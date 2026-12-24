@@ -303,7 +303,11 @@ class TestNotJudged:
         )
 
     def test_no_mise_on_the_path_is_not_judged_naming_it_first(self, tmp_path: Path) -> None:
-        """With a `PATH` holding no `mise`, standard error is exactly the not-on-`PATH` line."""
+        """With a `PATH` holding no `mise`, standard error is exactly the not-on-`PATH` line.
+
+        Args:
+            tmp_path: The case's temporary directory.
+        """
         empty = tmp_path / "empty-path"
         empty.mkdir()
 

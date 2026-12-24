@@ -200,7 +200,7 @@ class TestConfig:
         ],
     )
     def test_an_unknown_key_is_refused_naming_it(self, text: str, key: str) -> None:
-        """An unknown key at the top level, in `[environment]`, `[tests]`, a record or `[cpp]` raises `ConfigError` naming it.
+        """An unknown key in the top level, `[environment]`, `[tests]`, a record or `[cpp]` raises `ConfigError` naming it.
 
         Args:
             text: The file's content.

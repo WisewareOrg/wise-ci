@@ -1268,7 +1268,9 @@ class TestManagers:
             ),
             pytest.param(
                 {
-                    WORKFLOW_PATH: "on: push\njobs:\n  a:\n    steps:\n      - run: echo\n        env:\n          UV_PYTHON: 3.12\n"
+                    WORKFLOW_PATH: (
+                        "on: push\njobs:\n  a:\n    steps:\n      - run: echo\n        env:\n          UV_PYTHON: 3.12\n"
+                    )
                 },
                 (Pin(WORKFLOW_PATH, "UV_PYTHON", "3.12"),),
                 id="step-env",
@@ -1315,7 +1317,10 @@ class TestManagers:
             ],
             pytest.param(
                 {
-                    "CMakePresets.json": '{"version": 3, "configurePresets": [{"name": "d", "cacheVariables": {"CMAKE_CXX_COMPILER": "g++"}}]}\n'
+                    "CMakePresets.json": (
+                        '{"version": 3, "configurePresets": '
+                        '[{"name": "d", "cacheVariables": {"CMAKE_CXX_COMPILER": "g++"}}]}\n'
+                    )
                 },
                 Pin("CMakePresets.json", "CMAKE_CXX_COMPILER", "g++"),
                 id="preset-cache-variable",

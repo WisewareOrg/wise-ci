@@ -135,6 +135,7 @@ class TestRunner:
 
     Attributes:
         VERDICT_ROWS: The verdict and selection cases, one row each.
+        GO_BUILD_FILES: The files of a Go module a CodeQL build runs over.
         DISCOVERY_ROWS: The discovery cases, one directory shape each.
     """
 
@@ -1417,7 +1418,7 @@ class TestRunner:
         assert result.status == 0, f"exit status {result.status}, expected 0; standard error {result.stderr!r}"
 
     def test_codeql_go_build_runs_under_the_go_environment_with_cgo_off_and_the_tracers_variables_kept(self) -> None:
-        """Each call's environment is `child_env()` over the caller's, plus `CGO_ENABLED=0`; `CODEQL_*` and `LD_PRELOAD` stay."""
+        """Each call's environment is `child_env()` over the caller's plus `CGO_ENABLED=0`; `CODEQL_*`, `LD_PRELOAD` stay."""
         self.repo.seed(self.GO_BUILD_FILES)
         self.repo.commit()
         record = self.put_mock_go_first_on_path()

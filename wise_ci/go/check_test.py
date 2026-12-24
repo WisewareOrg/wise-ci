@@ -297,7 +297,8 @@ SEEDS = (
         "recvcheck.go",
         package(
             "recvcheck",
-            "// Counter counts.\ntype Counter struct{ n int }\n\n// Value returns the count.\nfunc (c Counter) Value() int {\n"
+            "// Counter counts.\ntype Counter struct{ n int }\n\n"
+            "// Value returns the count.\nfunc (c Counter) Value() int {\n"
             "\treturn c.n\n}\n\n// Add adds to the count.\nfunc (c *Counter) Add() {\n\tc.n++\n}\n",
         ),
         "lint",
@@ -309,7 +310,8 @@ SEEDS = (
         "checkblank.go",
         package(
             "checkblank",
-            "func fail() error {\n\treturn nil\n}\n\n// Drop assigns an error to the blank identifier.\nfunc Drop() {\n\t_ = fail()\n}\n",
+            "func fail() error {\n\treturn nil\n}\n\n"
+            "// Drop assigns an error to the blank identifier.\nfunc Drop() {\n\t_ = fail()\n}\n",
         ),
         "lint",
         "(errcheck)",

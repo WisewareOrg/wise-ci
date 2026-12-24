@@ -235,7 +235,7 @@ class TestAudit:
         assert run.verdict == "passed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
 
     def test_a_clean_module_is_not_judged_in_advisories_with_the_network_shut(self) -> None:
-        """Without a network govulncheck cannot reach its database: the not-judged line names the module and the status, then its text."""
+        """Without a network govulncheck cannot reach its database: the not-judged line names module, status, text."""
         fixtures.build_valid(self.repo)
         self.repo.offline()
 

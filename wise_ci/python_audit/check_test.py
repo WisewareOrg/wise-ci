@@ -507,7 +507,14 @@ def commands_tree(tmp_path_factory: pytest.TempPathFactory) -> Run:
 
 
 class TestCommandsTree:
-    """One tree holding a command that changes the lock or installs the project in each place a command is written."""
+    """One tree holding a command that changes the lock or installs the project in each place a command is written.
+
+    Attributes:
+        BYPASS: The finding text for a pip install that bypasses the lock.
+        LOCK: The finding text for a command that changes the lock.
+        DEV: The finding text for a command that installs development dependencies.
+        LINES: The finding lines the tree is expected to print.
+    """
 
     BYPASS = "installs the project with pip, bypassing its lock (PY-6)"
     LOCK = "changes the lock (PY-6)"
