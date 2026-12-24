@@ -686,6 +686,38 @@ def _feature_pins(root: Path, path: str, feature: str) -> list[Pin]:
     ]
 
 
+def _node_file_pins(root: Path, path: str) -> list[Pin]:
+    """Read the Node pins one tracked file holds as another manager's file.
+
+    Args:
+        root: The repository's root.
+        path: The file's repository-relative path.
+
+    Returns:
+        A pin named `volta.node` or `volta.extends` for each of those keys of a `package.json`, and a pin named `node` for
+        the `node` key of a `.prototools`; none for any other file.
+
+    Raises:
+        Unreadable: When a `package.json` does not parse.
+    """
+    name = PurePosixPath(path).name
+    if name == ".prototools":
+        document = _toml_document(root, path)
+        return [Pin(path, "node", _scalar(document["node"]))] if "node" in document else []
+    if name != "package.json":
+        return []
+    try:
+        package = json.loads((root / path).read_bytes().decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as error:
+        raise Unreadable(path, _DOES_NOT_PARSE) from error
+    volta = package.get("volta") if isinstance(package, dict) else None
+    return [
+        Pin(path, f"volta.{key}", _scalar(volta[key]))
+        for key in ("node", "extends")
+        if isinstance(volta, dict) and key in volta
+    ]
+
+
 def _file_pins(root: Path, path: str, language: Language) -> list[Pin]:
     """Read the pins one tracked file holds as another manager's file.
 
@@ -701,9 +733,11 @@ def _file_pins(root: Path, path: str, language: Language) -> list[Pin]:
         Unreadable: When a file that holds such a pin does not parse.
     """
     name = PurePosixPath(path).name
-    feature = {"python": "python", "go": "go"}.get(language)
+    feature = {"python": "python", "go": "go", "node": "node"}.get(language)
     if _DEVCONTAINER.fullmatch(path) and feature is not None:
         return _feature_pins(root, path, feature)
+    if language == "node":
+        return _node_file_pins(root, path)
     if language != "python":
         return []
     if name == "Pipfile":
