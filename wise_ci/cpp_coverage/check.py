@@ -417,7 +417,7 @@ def _coverage_units(
         try:
             done = subprocess.run(
                 [*command, *HEADER_FLAGS, "-x", "c++", "-c", "-"],
-                cwd=host.directory,
+                cwd=str(host.directory),
                 input=f'#include "{header.resolve()}"\n',
                 text=True,
                 capture_output=True,
