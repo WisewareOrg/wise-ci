@@ -10,16 +10,20 @@ the part the row names alone.
 
 import json
 import shutil
+import subprocess
 import tomllib
+from collections.abc import Callable
 from pathlib import Path
-from typing import NamedTuple
+from typing import NamedTuple, cast
 
 import pytest
 
-from wise_ci import _testing, _text
+from wise_ci import _runner, _testing, _text
+from wise_ci._runner import Verdict
 from wise_ci._testing import cpp_project, wiring
+from wise_ci._testing.package_copy import package_copy
 from wise_ci._testing.repo import FixtureRepo, Run, render_toml
-from wise_ci.cpp import fixtures
+from wise_ci.cpp import check, fixtures
 
 CHECK = "cpp"
 PARTS = ("toolchain", "floor", "format", "warnings", "docs", "line length", "utf-8", "pragmas", "tidy")
@@ -312,6 +316,7 @@ WARNING_SEEDS = (
         True,
     ),
 )
+DTOR = flight("class Heavy {", "  public:", "    virtual int run() const { return 1; }", "    ~Heavy() {}", "};")
 FLIGHT_FLAGS = (
     Seed(
         f"{FLIGHT}/old_cast.cpp",
@@ -342,7 +347,7 @@ FLIGHT_FLAGS = (
     ),
     Seed(
         f"{FLIGHT}/dtor.cpp",
-        flight("class Heavy {", "  public:", "    virtual int run() const { return 1; }", "    ~Heavy() {}", "};"),
+        DTOR,
         "warnings",
         "-Wnon-virtual-dtor",
         "class Heavy",
@@ -598,7 +603,329 @@ LINE_LENGTH = (
     ),
 )
 
-TREE = (HOST, *WARNING_SEEDS, *FORMAT, *FLIGHT_FLAGS, *BY_COMPILE, *DOCS, *LINE_LENGTH)
+TIDY_FILE = lines(
+    "#include <Fw/FwTypes.hpp>",
+    "#include <cstddef>",
+    "",
+    "#define SEED_LIMIT 4",
+    "",
+    "namespace Svc {",
+    "",
+    "class Plain {",
+    "  public:",
+    "    int m_value;",
+    "};",
+    "",
+    "class Other {",
+    "  public:",
+    "    int m_other;",
+    "};",
+    "",
+    "class Joined : public Plain, public Other {};",
+    "",
+    "class Implicit {",
+    "  public:",
+    "    Implicit(int value);",
+    "",
+    "  private:",
+    "    int m_value;",
+    "};",
+    "",
+    "int* nullPointer() {",
+    "    int* pointer = NULL;",
+    "    return pointer;",
+    "}",
+    "",
+    "int uninitialised() {",
+    "    int value;",
+    "    value = 3;",
+    "    return value;",
+    "}",
+    "",
+    "long reinterpreted(int* pointer) {",
+    "    return reinterpret_cast<long>(pointer);",
+    "}",
+    "",
+    "int* constCast(const int* pointer) {",
+    "    return const_cast<int*>(pointer);",
+    "}",
+    "",
+    "}  // namespace Svc",
+)
+NAMING_FILE = lines(
+    "#include <Fw/FwTypes.hpp>",
+    "",
+    "typedef unsigned int U32;",
+    "",
+    "#define badMacro 1",
+    "const U32 badConstant = 3;",
+    "enum EnumType { VALUE_OK, valueBad };",
+    "enum class ScopedType { SCOPED_OK, scopedBad };",
+    "U32 BadGlobal = 2;",
+    "namespace lower_ns {}",
+    "class lowerClass {};",
+    "struct lowerStruct {};",
+    "union lowerUnion {",
+    "    U32 m_first;",
+    "};",
+    "enum lowerEnum { LOWER_OK };",
+    "typedef U32 lowerTypedef;",
+    "using lowerAlias = U32;",
+    "",
+    "void Bad_Function() {}",
+    "",
+    "class Naming {",
+    "  public:",
+    "    static constexpr U32 badClassConstant = 4;",
+    "    static U32 badClassMember;",
+    "    static U32 m_Bad_ClassMember;",
+    "    U32 badMember;",
+    "    U32 m_Bad_Member;",
+    "    void Bad_Method() {}",
+    "    U32 first(U32 Bad_Param) { return Bad_Param; }",
+    "    U32 second(const U32 BadConstParam) { return BadConstParam; }",
+    "    U32 run() {",
+    "        constexpr U32 bufSize = 4;",
+    "        static U32 Bad_StaticVariable = 0;",
+    "        U32 Bad_Local = bufSize + Bad_StaticVariable;",
+    "        const U32 BadLocalConstant = 2;",
+    "        static const U32 badStaticLocal = 1;",
+    "        return Bad_Local + BadLocalConstant + badStaticLocal;",
+    "    }",
+    "};",
+)
+FLOAT_FILE = lines(
+    "#include <Fw/FwTypes.hpp>",
+    "",
+    "template <typename T, int N>",
+    "struct Matrix {",
+    "    T m_data[N];",
+    "};",
+    "typedef Matrix<double, 3> Vector3d;",
+    "typedef double Real;",
+    "",
+    "struct Gnc {",
+    "    F64 m_ok;",
+    "    double m_bad;",
+    "    const F32 m_okConst = 1.0F;",
+    "    long double m_badLong;",
+    "    double* m_badPtr;",
+    "    Vector3d m_eigenLike;",
+    "    Real m_projectTypedef;",
+    "    bool m_flag;",
+    "    F64& okReference(F64& value) { return value; }",
+    "    F64 badParameter(double value) { return value; }",
+    "    F64 badLocal() {",
+    "        float local = 1.0F;",
+    "        return local;",
+    "    }",
+    "    double badReturn(F32 value) { return value; }",
+    "};",
+)
+STATIC_FILE = flight(
+    "class Counter {",
+    "  public:",
+    "    static int total() { return 1; }",
+    "};",
+    "",
+    "int seedStatic(const Counter& counter) {",
+    "    return counter.total();",
+    "}",
+)
+NAMING = "readability-identifier-naming"
+NAMING_ROWS = (
+    "badMacro",
+    "badConstant",
+    "valueBad",
+    "scopedBad",
+    "badClassConstant",
+    "badStaticLocal",
+    "BadGlobal",
+    "Bad_Function",
+    "Bad_Method",
+    "Bad_Param",
+    "BadConstParam",
+    "Bad_StaticVariable",
+    "Bad_Local",
+    "BadLocalConstant",
+    "m_Bad_Member",
+    "m_Bad_ClassMember",
+    "badMember",
+    "badClassMember",
+    "lower_ns",
+    "lowerClass",
+    "lowerStruct",
+    "lowerUnion",
+    "lowerEnum",
+    "lowerTypedef",
+    "lowerAlias",
+)
+FLOAT_ROWS = (
+    "double m_bad;",
+    "long double m_badLong",
+    "double* m_badPtr",
+    "Real m_projectTypedef",
+    "double value",
+    "float local",
+)
+FLOAT_PASSING = ("F64 m_ok;", "const F32 m_okConst", "F64& okReference", "bool m_flag", "Vector3d m_eigenLike")
+
+
+def tidy_seed(name: str, text: str, marker: str | None, needle: str, also: tuple[str, ...] = ()) -> Seed:
+    """Write a flight seed the `tidy` part judges.
+
+    Args:
+        name: The source's base name in the flight seed directory.
+        text: The file's text.
+        marker: What the failing line holds, or None for a file no part names.
+        needle: What the failing line holds.
+        also: The other parts that name the file for a reason of their own.
+
+    Returns:
+        The seed.
+    """
+    return Seed(f"{FLIGHT}/{name}", text, "tidy", marker, needle, FLIGHT_ARGS, False, also)
+
+
+TIDY_CHECKS = (
+    ("cppcoreguidelines-macro-usage", "#define SEED_LIMIT"),
+    ("fuchsia-multiple-inheritance", "class Joined"),
+    ("google-explicit-constructor", "Implicit(int value)"),
+    ("modernize-use-nullptr", "NULL"),
+    ("cppcoreguidelines-init-variables", "int value;"),
+    ("cppcoreguidelines-pro-type-reinterpret-cast", "reinterpret_cast"),
+    ("cppcoreguidelines-pro-type-const-cast", "const_cast"),
+)
+TIDY = (
+    *(tidy_seed("Tidy.cpp", TIDY_FILE, check, needle) for check, needle in TIDY_CHECKS),
+    tidy_seed("dtor.cpp", DTOR, "cppcoreguidelines-virtual-class-destructor", "class Heavy", ("warnings",)),
+    tidy_seed("Static.cpp", STATIC_FILE, "readability-static-accessed-through-instance", "counter.total()"),
+    *(tidy_seed("Naming.cpp", NAMING_FILE, NAMING, name) for name in NAMING_ROWS),
+    *(tidy_seed("Float.cpp", FLOAT_FILE, "custom-bare-float", needle) for needle in FLOAT_ROWS),
+    tidy_seed("Float.cpp", FLOAT_FILE, "custom-bare-float-return", "double badReturn"),
+)
+
+NULL_BODY = ("int* seedNull() {", "    int* pointer = NULL;", "    return pointer;", "}")
+CSTDDEF = ("#include <Fw/FwTypes.hpp>", "#include <cstddef>", "")
+NULL_HEADER = header(
+    "SEEDS_FLIGHT_NULL_HPP",
+    "#include <Fw/FwTypes.hpp>",
+    "#include <cstddef>",
+    "",
+    "/** Give a null pointer. */",
+    "inline int* seedNullHeader() {",
+    "    int* pointer = NULL;",
+    "    return pointer;",
+    "}",
+)
+STALE = "suppresses no finding"
+TWO_RECORD = f"    int* pointer = NULL;  // NOLINT(modernize-use-nullptr,cppcoreguidelines-init-variables) {RECORD}"
+STALE_ROWS = (
+    tidy_seed(
+        "stale.cpp",
+        lines(
+            "#include <Fw/FwTypes.hpp>",
+            "",
+            "int seedStale() {",
+            f"    return 1;  // NOLINT(modernize-use-nullptr) {RECORD}",
+            "}",
+        ),
+        f"modernize-use-nullptr {STALE}",
+        "NOLINT",
+    ),
+    tidy_seed(
+        "two.cpp",
+        lines(*CSTDDEF, "int* seedTwo() {", TWO_RECORD, "    return pointer;", "}"),
+        f"cppcoreguidelines-init-variables {STALE}",
+        "NOLINT",
+    ),
+    tidy_seed(
+        "unenabled.cpp",
+        lines(
+            "#include <Fw/FwTypes.hpp>",
+            "",
+            "int seedUnenabled() {",
+            f"    return 1;  // NOLINT(readability-magic-numbers) {RECORD}",
+            "}",
+        ),
+        f"readability-magic-numbers {STALE}",
+        "NOLINT",
+    ),
+)
+TIDY_MORE = (
+    tidy_seed("Null.hpp", NULL_HEADER, "modernize-use-nullptr", "NULL"),
+    tidy_seed(
+        "uses_null.cpp",
+        lines(
+            "#include <Fw/FwTypes.hpp>",
+            "#include <Seeds/Null.hpp>",
+            "",
+            "int* seedUsesNull() {",
+            "    return seedNullHeader();",
+            "}",
+        ),
+        None,
+        "",
+    ),
+    tidy_seed("seed_test.cpp", lines(*CSTDDEF, *NULL_BODY), None, ""),
+    tidy_seed(
+        "vector.cpp",
+        lines(
+            "#include <Fw/FwTypes.hpp>",
+            "#include <vector>",
+            "",
+            "int seedVector() {",
+            "    std::vector<int> values;",
+            "    return static_cast<int>(values.size());",
+            "}",
+        ),
+        None,
+        "",
+    ),
+    Seed(f"{FLIGHT}/flag_dup.cpp", flight(*FLIGHT_BODY), "tidy", None, "", (*FLIGHT_ARGS, "-Wduplicated-cond")),
+    Seed(
+        f"{FLIGHT}/flag_conv.cpp",
+        flight("short seedConv(int value) {", "    short narrow = value;", "    return narrow;", "}"),
+        "warnings",
+        "-Wconversion",
+        "short narrow",
+        (*FLIGHT_ARGS, "-Wall", "-Wextra", "-Wconversion"),
+    ),
+    tidy_seed(
+        "nolint_ok.cpp",
+        lines(
+            *CSTDDEF,
+            "int* seedNolintOk() {",
+            f"    int* pointer = NULL;  // NOLINT(modernize-use-nullptr) {RECORD}",
+            "    return pointer;",
+            "}",
+        ),
+        None,
+        "",
+    ),
+    tidy_seed(
+        "nolint_next.cpp",
+        lines(
+            *CSTDDEF,
+            "int* seedNolintNext() {",
+            f"    // NOLINTNEXTLINE(modernize-use-nullptr) {RECORD}",
+            "    int* pointer = NULL;",
+            "    return pointer;",
+            "}",
+        ),
+        None,
+        "",
+    ),
+    tidy_seed(
+        "nolint_bare.cpp",
+        lines(*CSTDDEF, "int* seedNolintBare() {", "    int* pointer = NULL;  // NOLINT", "    return pointer;", "}"),
+        "",
+        "// NOLINT",
+    ),
+    *STALE_ROWS,
+)
+
+TREE = (HOST, *WARNING_SEEDS, *FORMAT, *FLIGHT_FLAGS, *BY_COMPILE, *DOCS, *LINE_LENGTH, *TIDY, *TIDY_MORE)
 UNTRACKED = {f"{SEEDS}/loose/loose.hpp": header("SEEDS_LOOSE_HPP", NARROW_HEADER)}
 
 COMPILER = cpp_project.pin(cpp_project.COMPILER_PIN)
@@ -867,6 +1194,51 @@ class TestSeedTree:
 
         assert not written.exists(), f"a recompile wrote {written}; output:\n{run.output}"
 
+    @pytest.mark.parametrize("row", STALE_ROWS, ids=Seed.identify)
+    def test_a_record_that_suppresses_nothing_prints_its_file_line_and_check_whole(self, run: Run, row: Seed) -> None:
+        """The stale-record line is `<path>:<line>: <check> suppresses no finding`, the record's own line.
+
+        Args:
+            run: The run.
+            row: The seed.
+        """
+        assert f"{row.path}:{row.line}: {row.marker}" in section_lines(run, "tidy"), f"tidy was:\n{run.output}"
+
+    def test_a_record_naming_two_checks_names_only_the_one_that_suppresses_nothing(self, run: Run) -> None:
+        """`two.cpp`'s record covers the nullptr finding, so it is stale for the other check alone.
+
+        Args:
+            run: The run.
+        """
+        path = f"{FLIGHT}/two.cpp"
+        wrong = [line for line in section_lines(run, "tidy") if path in line and "modernize-use-nullptr" in line]
+
+        assert wrong == [], f"the record's matched check was also named: {wrong!r}"
+
+    @pytest.mark.parametrize("needle", FLOAT_PASSING)
+    def test_a_floating_type_that_passes_is_named_by_no_tidy_finding(self, run: Run, needle: str) -> None:
+        """`F64`, `const F32`, `F64&`, `bool` and a template argument draw no custom finding at their line.
+
+        Args:
+            run: The run.
+            needle: What the passing line holds.
+        """
+        path = f"{FLIGHT}/Float.cpp"
+        line = at(FLOAT_FILE, needle)
+
+        assert lines_under(run, "tidy", path, "", line) == [], f"tidy named {path}:{line}:\n{run.output}"
+
+    def test_a_constexpr_local_named_in_camel_back_passes_the_naming_check(self, run: Run) -> None:
+        """`constexpr U32 bufSize` keeps its case: `ConstexprVariableCase` is unset, so the local-constant rule decides.
+
+        Args:
+            run: The run.
+        """
+        path = f"{FLIGHT}/Naming.cpp"
+        line = at(NAMING_FILE, "bufSize = 4")
+
+        assert lines_under(run, "tidy", path, "", line) == [], f"tidy named {path}:{line}:\n{run.output}"
+
     def test_a_recorded_dependency_file_in_the_build_tree_is_never_written(self, repo: FixtureRepo, run: Run) -> None:
         """An entry with `-MD -MF <build tree path>` leaves nothing there: the recompile writes its list elsewhere.
 
@@ -1059,6 +1431,49 @@ class TestOwnLaunches:
         assert section_lines(run, "utf-8") == [_text.not_utf8(path)], f"utf-8 was:\n{run.output}"
         assert others == [], f"the not-UTF-8 line was also in {others!r}"
 
+    def test_a_repository_clang_tidy_of_no_checks_leaves_every_seed_reported(self) -> None:
+        """A root `.clang-tidy` holding `Checks: "-*"` governs nothing: the shipped configuration is passed by file."""
+        path = f"{FLIGHT}/Tidy.cpp"
+        text = lines(*CSTDDEF, *NULL_BODY)
+
+        run = self.project.launch(CHECK, {".clang-tidy": 'Checks: "-*"\n', path: text}, {path: FLIGHT_ARGS})
+
+        self.assert_verdict(run, "failed")
+        assert lines_under(run, "tidy", path, "modernize-use-nullptr", at(text, "NULL")), f"tidy:\n{run.output}"
+
+    def test_a_flight_unit_gcc_compiles_and_clangs_front_end_cannot_is_not_judged_naming_it(self) -> None:
+        """A GCC-only builtin: the unit compiles for `warnings`, and `tidy` names it as not judged."""
+        path = f"{FLIGHT}/gcc_only.cpp"
+        text = flight("int seedGccOnly() {", "    return __builtin_speculation_safe_value(1);", "}")
+
+        run = self.project.launch(CHECK, {path: text}, {path: FLIGHT_ARGS})
+
+        self.assert_verdict(run, "not judged")
+        assert any(NOT_JUDGED in line and path in line for line in section_lines(run, "tidy")), f"tidy:\n{run.output}"
+
+    def test_a_misspelt_custom_matcher_in_the_shipped_configuration_makes_tidy_not_judged_printing_clang_tidys_line(
+        self,
+    ) -> None:
+        """A package copy whose `clang-tidy.yml` holds a misspelt matcher: the `[clang-tidy-config]` line is printed."""
+        parent = self.directory / "scratch"
+        configuration = package_copy(parent) / "cpp" / "clang-tidy.yml"
+        original = configuration.read_text(encoding="utf-8")
+        configuration.write_text(original.replace("realFloatingPointType", "realFloatingPointTypo"), encoding="utf-8")
+        assert configuration.read_text(encoding="utf-8") != original, "the shipped matcher was not found to misspell"
+
+        done = subprocess.run(
+            _runner.child_argv(_runner.PACKAGE, CHECK),
+            cwd=self.repo.root,
+            env={**self.repo.env, "PYTHONPATH": str(parent)},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        run = Run(_runner.words(done.returncode), done.stdout, done.stderr)
+        self.assert_verdict(run, "not judged")
+        assert any(line.endswith("[clang-tidy-config]") for line in section_lines(run, "tidy")), f"tidy:\n{run.output}"
+
     def test_a_source_in_the_first_database_only_fails_for_the_second_naming_it_and_the_database(self) -> None:
         """Two declared databases, the second the first less one entry: the dropped source fails for the second."""
         second = f"{cpp_project.BUILD}/second.json"
@@ -1179,6 +1594,74 @@ class TestOwnLaunches:
         ]
         self.assert_verdict(run, "failed")
         assert found, f"warnings held no line naming {wrapper}, 15.3.0 and {pin}:\n{run.output}"
+
+
+class TestStatusTable:
+    """A tool's error status is not judged, never a pass: the tool's answer is mocked, everything else real."""
+
+    @pytest.mark.parametrize(
+        ("tool", "part", "arguments", "words"),
+        [
+            pytest.param("clang-format", "format", (), ("clang-format", "2"), id="clang-format-exits-2"),
+            pytest.param("doxygen", "docs", (), ("doxygen", "2"), id="doxygen-exits-2"),
+            pytest.param("clang-tidy", "tidy", ("--vfsoverlay",), ("clang-tidy",), id="the-stale-record-rerun-errors"),
+        ],
+    )
+    def test_a_status_the_table_does_not_read_makes_its_part_not_judged_naming_the_tool(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capfd: pytest.CaptureFixture[str],
+        tool: str,
+        part: str,
+        arguments: tuple[str, ...],
+        words: tuple[str, ...],
+    ) -> None:
+        """The tool exits 2 (the stale-record rerun prints an `error:` line): the part prints a not-judged line, no pass.
+
+        Args:
+            tmp_path: The case's temporary directory.
+            monkeypatch: The case's patcher.
+            capfd: Captures what the check prints, at the descriptor.
+            tool: The tool whose answer is mocked.
+            part: The part that runs it.
+            arguments: A word the call to mock holds, none for every call of the tool.
+            words: What the part's not-judged line holds, lower-cased.
+        """
+        repo = FixtureRepo(tmp_path / "repo")
+        fixtures.build_valid(repo)
+        cpp_project.assert_toolchain()
+        repo.commit()
+        cpp_project.Compiled(repo).prepare()
+        monkeypatch.chdir(repo.root)
+        _testing.set_environ(monkeypatch, repo.env)
+        real = cast("Callable[..., subprocess.CompletedProcess[str]]", subprocess.run)
+        rerun = "error: seeded failure [clang-diagnostic-error]" if tool == "clang-tidy" else ""
+
+        def answer(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+            """Answer the one call under test; pass every other call through.
+
+            Args:
+                args: The command.
+                **kwargs: The call's keyword arguments.
+
+            Returns:
+                The completed process.
+            """
+            held = all(any(word.startswith(argument) for word in args) for argument in arguments)
+            if Path(str(args[0])).name == tool and held:
+                return subprocess.CompletedProcess(args, 1 if rerun else 2, rerun, "")
+            return real(args, **kwargs)
+
+        monkeypatch.setattr(subprocess, "run", answer)
+
+        verdict = check.main()
+
+        printed = capfd.readouterr().out.splitlines()
+        lines_of_part = [line for line in printed if line.startswith(NOT_JUDGED)]
+        assert verdict == Verdict.NOT_JUDGED, f"verdict was {verdict!r}; output:\n{printed}"
+        assert any(all(word in line.lower() for word in words) for line in lines_of_part), f"{part} printed {printed}"
+        assert not any("passed" in text for text in printed), f"a pass was printed: {printed}"
 
 
 class TestWiring(wiring.ConfigWiring, wiring.MiseWiring, wiring.NothingToJudge):
