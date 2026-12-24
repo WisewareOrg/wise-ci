@@ -773,9 +773,14 @@ class TestImagePins:
                 id="python",
             ),
             pytest.param("bash", "bash:5.2", ["from", "compose", "container", "devcontainer"], id="bash"),
+            pytest.param("cpp", "gcc:15", ["from", "compose", "container", "devcontainer"], id="cpp-gcc"),
             pytest.param(
-                "node", "node:24", ["from", "copy-from", "compose", "container", "devcontainer"], id="node"
+                "cpp",
+                "mcr.microsoft.com/devcontainers/cpp:1",
+                ["compose", "container", "devcontainer"],
+                id="cpp-devcontainers-cpp",
             ),
+            pytest.param("node", "node:24", ["from", "copy-from", "compose", "container", "devcontainer"], id="node"),
         ],
     )
     def test_a_language_reads_its_image_in_each_of_its_places(
@@ -1191,10 +1196,7 @@ class TestManagers:
             ),
             pytest.param({".prototools": 'node = "24"\n'}, Pin(".prototools", "node", "24"), id="prototools"),
             pytest.param(
-                {
-                    ".devcontainer.json": '{"features": {"ghcr.io/devcontainers/features/node:1": '
-                    '{"version": "24"}}}\n'
-                },
+                {".devcontainer.json": '{"features": {"ghcr.io/devcontainers/features/node:1": {"version": "24"}}}\n'},
                 Pin(".devcontainer.json", "ghcr.io/devcontainers/features/node:1", "24"),
                 id="devcontainer-node-feature",
             ),
@@ -1299,6 +1301,230 @@ class TestManagers:
         found = self.managers("python", files)
 
         assert found == expected, f"managers was {found}"
+
+    @pytest.mark.parametrize(
+        ("files", "expected"),
+        [
+            *[
+                pytest.param(
+                    {"environment.yml": f"dependencies:\n  - {package}\n  - pip\n"},
+                    Pin("environment.yml", package, ""),
+                    id=f"environment-yml-{package}",
+                )
+                for package in ("gcc", "gxx", "clang", "clangxx", "gcc_linux-64")
+            ],
+            pytest.param(
+                {
+                    "CMakePresets.json": '{"version": 3, "configurePresets": [{"name": "d", "cacheVariables": {"CMAKE_CXX_COMPILER": "g++"}}]}\n'
+                },
+                Pin("CMakePresets.json", "CMAKE_CXX_COMPILER", "g++"),
+                id="preset-cache-variable",
+            ),
+            pytest.param(
+                {
+                    "CMakePresets.json": '{"version": 3, "configurePresets": [{"name": "d", "cacheVariables": '
+                    '{"CMAKE_CXX_COMPILER": {"type": "FILEPATH", "value": "g++"}}}]}\n'
+                },
+                Pin("CMakePresets.json", "CMAKE_CXX_COMPILER", "g++"),
+                id="preset-cache-variable-with-a-type",
+            ),
+            pytest.param(
+                {
+                    "CMakePresets.json": '{"version": 3, "configurePresets": [{"name": "d", "toolchainFile": "x.cmake"}]}\n'
+                },
+                Pin("CMakePresets.json", "toolchainFile", "x.cmake"),
+                id="preset-toolchain-file",
+            ),
+            pytest.param(
+                {
+                    "CMakeUserPresets.json": '{"version": 3, "configurePresets": [{"name": "d", "cacheVariables": '
+                    '{"CMAKE_C_COMPILER": "gcc"}}]}\n'
+                },
+                Pin("CMakeUserPresets.json", "CMAKE_C_COMPILER", "gcc"),
+                id="user-preset-cache-variable",
+            ),
+            pytest.param(
+                {"CMakeLists.txt": "set(CMAKE_CXX_COMPILER g++)\n"},
+                Pin("CMakeLists.txt", "CMAKE_CXX_COMPILER", "g++"),
+                id="set-in-cmakelists",
+            ),
+            pytest.param(
+                {"CMakeLists.txt": "SET ( CMAKE_C_COMPILER gcc)\n"},
+                Pin("CMakeLists.txt", "CMAKE_C_COMPILER", "gcc"),
+                id="set-upper-case-with-spaces",
+            ),
+            pytest.param(
+                {"cmake/tools.cmake": "set(CMAKE_CXX_COMPILER g++)\n"},
+                Pin("cmake/tools.cmake", "CMAKE_CXX_COMPILER", "g++"),
+                id="set-in-a-cmake-file",
+            ),
+            pytest.param(
+                {"CMakeLists.txt": 'set(CMAKE_CXX_COMPILER "g++")\n'},
+                Pin("CMakeLists.txt", "CMAKE_CXX_COMPILER", '"g++"'),
+                id="set-with-a-quoted-value-keeps-its-quotes",
+            ),
+            pytest.param(
+                {"CMakeLists.txt": 'set(CMAKE_CXX_COMPILER g++ CACHE STRING "")\n'},
+                Pin("CMakeLists.txt", "CMAKE_CXX_COMPILER", "g++"),
+                id="set-with-a-cache-clause",
+            ),
+            pytest.param(
+                {"CMakeLists.txt": "set(CMAKE_CXX_COMPILER)\n"},
+                Pin("CMakeLists.txt", "CMAKE_CXX_COMPILER", ""),
+                id="set-with-no-value",
+            ),
+        ],
+    )
+    def test_a_compiler_in_another_managers_file_is_a_cpp_pin(self, files: dict[str, str], expected: Pin) -> None:
+        """A compiler package, a preset's compiler variable or toolchain file and a `set` of one each give one pin.
+
+        Args:
+            files: The files to seed.
+            expected: The pin.
+        """
+        found = self.managers("cpp", files)
+
+        assert found == (expected,), f"managers was {found}"
+
+    @pytest.mark.parametrize(
+        "files",
+        [
+            pytest.param({"CMakeLists.txt": "# set(CMAKE_CXX_COMPILER g++)\n"}, id="a-commented-set"),
+            pytest.param({"CMakeLists.txt": "set(CMAKE_BUILD_TYPE Release)\n"}, id="a-set-of-another-variable"),
+            pytest.param({"CMakeLists.txt": Untracked("set(CMAKE_CXX_COMPILER g++)\n")}, id="an-untracked-file"),
+        ],
+    )
+    def test_what_is_not_a_compiler_pin_in_a_cmake_file_gives_none(self, files: dict[str, str | Untracked]) -> None:
+        """A `#` line, a `set` of another variable and an untracked file name no compiler.
+
+        Args:
+            files: The files to seed.
+        """
+        found = self.managers("cpp", files)
+
+        assert found == (), f"managers was {found}"
+
+    def test_a_cmake_preset_file_that_does_not_parse_is_unreadable(self) -> None:
+        """A `CMakePresets.json` that is not JSON raises `Unreadable` naming it."""
+        with pytest.raises(Unreadable) as raised:
+            self.managers("cpp", {"CMakePresets.json": "{not json"})
+
+        assert (raised.value.path, raised.value.why) == ("CMakePresets.json", DOES_NOT_PARSE), (
+            f"raised {raised.value!r}"
+        )
+
+    @pytest.mark.parametrize(
+        ("files", "expected"),
+        [
+            pytest.param({"mise.toml": '[env]\nCC = "gcc"\n'}, Pin("mise.toml", "CC", "gcc"), id="cc-in-a-mise-env"),
+            pytest.param({"mise.toml": '[env]\nCXX = "g++"\n'}, Pin("mise.toml", "CXX", "g++"), id="cxx-in-a-mise-env"),
+            pytest.param(
+                {"mise.toml": '[env]\nCMAKE_CXX_COMPILER = "g++"\n'},
+                Pin("mise.toml", "CMAKE_CXX_COMPILER", "g++"),
+                id="cmake-compiler-in-a-mise-env",
+            ),
+            pytest.param(
+                {"Dockerfile": "FROM scratch\nENV CC=gcc\n"},
+                Pin("Dockerfile", "CC", "gcc"),
+                id="a-dockerfile-env-equals",
+            ),
+            pytest.param(
+                {"Dockerfile": "FROM scratch\nENV CXX g++\n"},
+                Pin("Dockerfile", "CXX", "g++"),
+                id="a-dockerfile-legacy-env",
+            ),
+        ],
+    )
+    def test_a_compiler_variable_is_a_cpp_pin_in_each_place_it_is_set(
+        self, files: dict[str, str], expected: Pin
+    ) -> None:
+        """`CC`, `CXX` and `CMAKE_<LANG>_COMPILER` of any value are pins, a Dockerfile `ENV` included.
+
+        Args:
+            files: The files to seed.
+            expected: The pin.
+        """
+        found = self.managers("cpp", files)
+
+        assert found == (expected,), f"managers was {found}"
+
+    @pytest.mark.parametrize(
+        ("line", "name", "value"),
+        [
+            pytest.param("cmake -S . -B b -DCMAKE_CXX_COMPILER=g++", "-DCMAKE_CXX_COMPILER", "g++", id="d-compiler"),
+            pytest.param(
+                "cmake -S . -B b -DCMAKE_C_COMPILER:FILEPATH=gcc",
+                "-DCMAKE_C_COMPILER:FILEPATH",
+                "gcc",
+                id="d-compiler-with-a-type",
+            ),
+            pytest.param(
+                "cmake -S . -B b -D CMAKE_TOOLCHAIN_FILE=x", "CMAKE_TOOLCHAIN_FILE", "x", id="d-as-a-separate-word"
+            ),
+            pytest.param("cmake -S . -B b --toolchain x", "--toolchain", "x", id="toolchain-with-a-word"),
+            pytest.param("cmake -S . -B b --toolchain=x", "--toolchain", "x", id="toolchain-with-an-equals"),
+        ],
+    )
+    def test_a_cmake_compiler_or_toolchain_flag_on_a_command_is_a_pin_named_to_its_equals(
+        self, line: str, name: str, value: str
+    ) -> None:
+        """A `-DCMAKE_<LANG>_COMPILER=`, `-DCMAKE_TOOLCHAIN_FILE=` or `--toolchain` word on a recipe line is a pin.
+
+        Args:
+            line: The recipe line.
+            name: The pin's expected name.
+            value: The pin's expected value.
+        """
+        found = self.managers("cpp", recipe(line))
+
+        assert found == (Pin("justfile", name, value),), f"managers was {found}"
+
+    def test_a_cmake_flag_that_names_no_compiler_is_no_pin(self) -> None:
+        """`-DCMAKE_BUILD_TYPE=Release` is not a compiler."""
+        found = self.managers("cpp", recipe("cmake -S . -B b -DCMAKE_BUILD_TYPE=Release"))
+
+        assert found == (), f"managers was {found}"
+
+    @pytest.mark.parametrize(
+        ("files", "expected"),
+        [
+            pytest.param({"Makefile": "CC = gcc\n"}, Pin("Makefile", "CC", "gcc"), id="makefile-cc"),
+            pytest.param({"Makefile": "override CXX := g++\n"}, Pin("Makefile", "CXX", "g++"), id="makefile-override"),
+            pytest.param({"Makefile": "export CC ?= x\n"}, Pin("Makefile", "CC", "x"), id="makefile-export"),
+            pytest.param({"x.mk": "CXX += -g\n"}, Pin("x.mk", "CXX", "-g"), id="mk-file-append"),
+            pytest.param(
+                {"native.ini": "[binaries]\nc = 'gcc'\n"}, Pin("native.ini", "c", "'gcc'"), id="meson-binaries"
+            ),
+            pytest.param(
+                {"profiles/default": "[settings]\ncompiler=gcc\n"},
+                Pin("profiles/default", "compiler", "gcc"),
+                id="conan-compiler",
+            ),
+            pytest.param(
+                {"profiles/default": "[settings]\ncompiler.version=16\n"},
+                Pin("profiles/default", "compiler.version", "16"),
+                id="conan-compiler-version",
+            ),
+            pytest.param(
+                {".bazelrc": "build --action_env=CC=gcc\n"}, Pin(".bazelrc", "CC", "gcc"), id="bazelrc-action-env"
+            ),
+            pytest.param(
+                {"ci/x.bazelrc": "build --action_env=CC=gcc\n"},
+                Pin("ci/x.bazelrc", "CC", "gcc"),
+                id="a-named-bazelrc-action-env",
+            ),
+        ],
+    )
+    def test_a_compiler_in_a_build_system_file_is_a_cpp_pin(self, files: dict[str, str], expected: Pin) -> None:
+        """A Makefile's `CC` or `CXX`, a Meson `[binaries]` entry, a Conan compiler setting and a `.bazelrc` action env.
+
+        Args:
+            files: The files to seed.
+            expected: The pin.
+        """
+        found = self.managers("cpp", files)
+
+        assert found == (expected,), f"managers was {found}"
 
     @pytest.mark.parametrize(
         ("files", "expected"),
