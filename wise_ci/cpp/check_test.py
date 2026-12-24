@@ -1628,6 +1628,35 @@ class TestOwnLaunches:
         assert section_lines(run, "utf-8") == [_text.not_utf8(path)], f"utf-8 was:\n{run.output}"
         assert others == [], f"the not-UTF-8 line was also in {others!r}"
 
+    def test_a_repository_whose_only_file_is_not_utf_8_has_nothing_for_format_docs_or_fpp_to_read(
+        self, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+    ) -> None:
+        """One tracked C source holding a byte that is not UTF-8, no header and no `.fpp`: the three parts run no tool.
+
+        Args:
+            monkeypatch: The case's patcher.
+            capfd: Captures what the check prints, at the descriptor.
+        """
+        bare = FixtureRepo(self.directory / "bare" / "repo")
+        bare.seed({"only.c": b"// a byte that is not UTF-8: \xff\nint only(void) { return 0; }\n"})
+        bare.commit()
+        monkeypatch.chdir(bare.root)
+        _testing.set_environ(monkeypatch, bare.env)
+        children = _testing.record_children(monkeypatch, run=True)
+
+        check.main()
+
+        parts = _testing.sections(capfd.readouterr().out, CHECK)
+        started = sorted(
+            {Path(child.args[0]).name for child in children} & {"clang-format", "doxygen", "fpp-locate-defs"}
+        )
+        assert {part: parts.get(part) for part in ("format", "docs", "fpp")} == {
+            "format": "\n",
+            "docs": "\n",
+            "fpp": "\n",
+        }, f"parts were {parts!r}"
+        assert started == [], f"tools started: {started!r}"
+
     def test_a_repository_clang_tidy_of_no_checks_leaves_every_seed_reported(self) -> None:
         """A root `.clang-tidy` holding `Checks: "-*"` governs nothing: the shipped configuration is passed by file."""
         path = f"{FLIGHT}/Tidy.cpp"
@@ -1718,15 +1747,36 @@ class TestOwnLaunches:
         assert any("seeded failure" in line for line in section_lines(run, "warnings")), f"warnings:\n{run.output}"
 
     def test_a_compiler_that_cannot_start_is_not_judged_naming_the_entry(self) -> None:
-        """An entry whose compiler path does not exist: not judged, a line naming the entry's source."""
+        """An entry whose compiler path does not exist: not judged, a line naming the entry's source and the header.
+
+        The header beside it has that entry for its host, so it does not preprocess alone.
+        """
         path = f"{SEEDS}/unstarted.cpp"
+        unit_header = f"{SEEDS}/unstarted.hpp"
 
         run = self.launch_entries(
-            {path: lines("int seedUnstarted() {", "    return 1;", "}")}, [(path, STD17, "/nonexistent/compiler/g++")]
+            {
+                path: lines("int seedUnstarted() {", "    return 1;", "}"),
+                unit_header: header("SEEDS_UNSTARTED_HPP", "int seedUnstartedHeader();"),
+            },
+            [(path, STD17, "/nonexistent/compiler/g++")],
         )
 
+        warnings = section_lines(run, "warnings")
         self.assert_verdict(run, "not judged")
-        assert any(path in line for line in section_lines(run, "warnings")), f"warnings:\n{run.output}"
+        assert any(path in line for line in warnings), f"warnings:\n{run.output}"
+        assert f"{NOT_JUDGED}{unit_header}: does not preprocess alone" in warnings, f"warnings:\n{run.output}"
+
+    def test_a_test_code_header_that_does_not_preprocess_alone_is_named_by_no_preprocessing_line(self) -> None:
+        """`cppsrc/test/helper.hpp` includes a header that is absent: only a product header is preprocessed alone."""
+        path = f"{GROUND}/test/helper.hpp"
+
+        run = self.launch_entries({path: header("TEST_HELPER_HPP", '#include "absent.hpp"')}, [])
+
+        named = [
+            line for line in section_lines(run, "warnings") if path in line and "does not preprocess alone" in line
+        ]
+        assert named == [], f"warnings:\n{run.output}"
 
     def test_a_missing_database_is_not_judged_for_the_part_and_every_part_is_still_printed(self) -> None:
         """The declared database absent: `warnings` names its path as not judged and the eleven parts still print."""
