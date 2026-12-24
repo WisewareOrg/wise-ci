@@ -118,8 +118,7 @@ A tool someone else maintains — zizmor, commitlint, and the like — is decide
 possible is centralised here, though many such tools carry configuration specific to each project.
 
 The org Python standard is the one tool set run from here: see
-[`wise_ci/python/README.md`](wise_ci/python/README.md) for the tools and
-[`wise_ci/python_floor/README.md`](wise_ci/python_floor/README.md) for the ruff floor, since ruff's
+[`wise_ci/python/README.md`](wise_ci/python/README.md) for the tools and the ruff floor, since ruff's
 configuration is read by the editor from the repository. How a repository's ruff configuration is held to the
 check's is [ADR 0002 rev 3](docs/decisions/0002-org-python-standards-in-wise-ci.md)'s.
 

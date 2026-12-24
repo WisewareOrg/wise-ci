@@ -3,9 +3,11 @@
 import re
 from pathlib import Path, PurePosixPath
 
-from wise_ci import _toolchain
+from wise_ci import _shebang, _toolchain
+from wise_ci.python.file_set import file_set
 
 PIN_FILE = ".python-version"
+SHEBANG_PREFIX = "#!/usr/bin/env "
 _EXACT = re.compile(r"\d+\.\d+\.\d+")
 
 
@@ -49,4 +51,8 @@ def problems(root: Path) -> tuple[str, ...]:
     found.extend(
         f"{pin.path}: {pin.name} {pin.value}: a second pin" for pin in _toolchain.mise_pins(root, {"core:python"})
     )
+    for path in sorted(file_set(root)):
+        found_line = _shebang.read(root / path)
+        if found_line is not None and not found_line.line.startswith(SHEBANG_PREFIX):
+            found.append(f"{path}: first line is not #!/usr/bin/env followed by a space: {found_line.line}")
     return tuple(found)

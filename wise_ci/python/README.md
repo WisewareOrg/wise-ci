@@ -1,8 +1,8 @@
 # python
 
-Runs the org Python standard against the repository at the working directory: the `toolchain` rule, `ruff check`,
-`ruff format --check`, `interrogate`, `pydoclint` and `ty check`, in that order, every tool every
-run. Each tool's own output follows a `python: <name>` header, unfiltered. The verdict is not judged if any tool was not judged, else
+Runs the org Python standard against the repository at the working directory: the `floor` and `toolchain` rules,
+`ruff check`, `ruff format --check`, `interrogate`, `pydoclint`, `ty check` and the `records` rule, in that order,
+every part every run. Each tool's own output follows a `python: <name>` header, unfiltered. The verdict is not judged if any tool was not judged, else
 failed if any tool failed. The tools are `==`-pinned in this package, so CI and a local run use the
 same versions; why they ride the one pin is
 [ADR 0003 rev 2](../../docs/decisions/0003-one-entry-pinned-once.md)'s.
@@ -16,20 +16,31 @@ same versions; why they ride the one pin is
   suffix that is Python by its first line (`python`, `python3`, `python3.N` or `python3.Nt` through `env` or
   directly, or `uv` with `--script`) or by a PEP 723 `# /// script` block. interrogate receives the `.py` and
   `.pyi` members alone, since it refuses any other path, and prints `no .py or .pyi file to read` where
-  there is none. ruff reads the repository's own `[tool.ruff]`, which
-  [`../python_floor/README.md`](../python_floor/README.md) holds to the floor. ty runs against `./.venv` on the shipped
+  there is none. ruff reads the repository's own `[tool.ruff]` (`--config pyproject.toml`), which the `floor`
+  part holds to [`ruff-floor.toml`](ruff-floor.toml). ty runs against `./.venv` on the shipped
   `ty-settings.toml` (`--config-file`), so a repository's `[tool.ty]` and `ty.toml` govern nothing: the default
   rules with warnings as errors, `# type: ignore` not honoured, and an unused or blanket `# ty: ignore` an error.
 
 **A repository tracking no `.py` file has nothing to judge**: it prints the one line `python: no Python — no
-tracked .py files.` and no tool runs, as `python_floor` does.
+tracked .py files.` and no part runs.
 
-**`toolchain` (LANG-3)**: the interpreter is pinned once, in a root `.python-version` holding one `X.Y.Z` line
+**`floor` (PY-1 to PY-5, LANG-6)**: the repository's root `[tool.ruff]` equals the `[tool.ruff]` table of
+`ruff-floor.toml`, which is shaped to paste. `src` is the one key excepted; `lint.select` and `lint.ignore` compare as
+sets, every other list in order, and a key the floor lacks is a difference. It also fails a tracked `ruff.toml` or
+`.ruff.toml` anywhere, a `[tool.ruff]` in a `pyproject.toml` below the root, and a `requires-python` whose lower
+bound is below 3.12. Each difference prints `pyproject.toml: [tool.ruff] <key>: differs from the floor`.
+
+**`toolchain` (LANG-3, PY-12)**: the interpreter is pinned once, in a root `.python-version` holding one `X.Y.Z` line
 (blank lines and whole-line `#` comments aside). It fails when that file is missing or holds anything else, when a
 tracked `.python-version` sits below the root, and when any tracked mise file or `.tool-versions` also pins `python`,
 even at the same version. A mise or `.tool-versions` file that cannot be read, or a tracked file naming a variable
 that moves mise's files, makes the part `not judged: <path>: <why>`; the other parts still run. The part reads
-mise's own registry to tell the names of Python (`mise tool <key> --backend`), so it needs `mise` on `PATH`.
+mise's own registry to tell the names of Python (`mise tool <key> --backend`), so it needs `mise` on `PATH`. A
+tracked Python script whose first line starts `#!` and not `#!/usr/bin/env ` (one space) also fails (PY-12), naming the
+file and the line.
+
+**`records` (COD-3, LANG-11)**: a `# noqa` or `# ty: ignore` comment with no ` -- <reason>` after its codes fails,
+naming the file and the line: `<path>:<line>: <marker> has no reason`.
 
 A tool's status 1 is a failure; any other nonzero status is `not judged: <tool> exited <status>`.
 
