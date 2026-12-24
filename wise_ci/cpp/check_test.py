@@ -951,6 +951,8 @@ FPP_BAD_LINES = (
     f'{FPP_BAD}: component bad_module.wheel_spinner: "bad_module" is not Pascal case',
     f'{FPP_BAD}: component bad_module.wheel_spinner: "wheel_spinner" is not Pascal case',
     f"{FPP_BAD}: component bad_module.wheel_spinner is not in bad_module/wheel_spinner/",
+    f'{FPP_BAD}: topology bad_module.Deployment: "bad_module" is not Pascal case',
+    f"{FPP_BAD}: topology bad_module.Deployment is not in Top/",
     f'{FPP_BAD}: port bad_module.lowerPort: "bad_module" is not Pascal case',
     f'{FPP_BAD}: port bad_module.lowerPort: "lowerPort" is not Pascal case',
     f"{FPP_BAD}: port bad_module.lowerPort is not in bad_module/Ports/lowerPort/",
@@ -965,7 +967,13 @@ FPP = (
             "module bad_module {",
             "    port lowerPort",
             "    type sample_type",
+            "    constant lower_constant = 1",
+            "    state machine lower_machine",
             "    passive component wheel_spinner {",
+            "    }",
+            "    instance lower_instance: wheel_spinner base id 0x100",
+            "    topology Deployment {",
+            "        instance lower_instance",
             "    }",
             "}",
         ),
@@ -1320,8 +1328,8 @@ class TestSeedTree:
 
         assert named == [], f"the untracked header was named: {named!r}"
 
-    def test_the_fpp_part_prints_exactly_the_nine_lines_of_the_flat_file_in_the_tools_order(self, run: Run) -> None:
-        """Six names and three layouts, each definition's names before its layout; nothing else, mock file included.
+    def test_the_fpp_part_prints_exactly_the_eleven_lines_of_the_flat_file_in_the_tools_order(self, run: Run) -> None:
+        """Seven names and four layouts, each definition's names before its layout; nothing else, the mock file included.
 
         Args:
             run: The run.
@@ -1331,7 +1339,7 @@ class TestSeedTree:
         assert printed == list(FPP_BAD_LINES), f"fpp printed {printed!r}"
 
     def test_the_undefined_part_prints_exactly_the_three_findings_each_as_one_whole_line(self, run: Run) -> None:
-        """The two defects and the suppressed one; the CWE-398 line, the untracked header and the valid project's files are no line.
+        """The two defects and the suppressed one; the CWE-398 line, the untracked header and the valid files are none.
 
         Args:
             run: The run.
@@ -1841,6 +1849,17 @@ class TestStatusTable:
                 ("not judged: fpp-locate-defs exited 1", "second"),
                 False,
                 id="fpp-locate-defs-exits-1-and-its-last-error-line-follows",
+            ),
+            pytest.param(
+                "fpp-syntax",
+                "fpp",
+                1,
+                (),
+                ("", "first\nsecond\n"),
+                ("fpp-syntax", "1"),
+                ("not judged: fpp-syntax exited 1", "second"),
+                False,
+                id="fpp-syntax-exits-1-and-its-last-error-line-follows",
             ),
             pytest.param(
                 "fpp-locate-defs",

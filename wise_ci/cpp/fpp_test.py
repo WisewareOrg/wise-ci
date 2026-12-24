@@ -1,11 +1,12 @@
 """Specifies `fpp`'s reader of `fpp-locate-defs`: the definitions its lines give and the lines it refuses."""
 
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 import pytest
 
 from wise_ci.cpp import fpp
 
+CAPTURE = Path(__file__).resolve().parent.parent / "_testing" / "captures" / "cpp" / "fpp-syntax.txt"
 LOCATE = 'locate component Gnc.Spinner at "Gnc/Spinner/Spinner.fpp"'
 
 
@@ -26,6 +27,14 @@ class TestDefinitions:
         found = fpp.definitions("")
 
         assert found == (), f"definitions returned {found!r}"
+
+    def test_a_kind_of_two_words_is_the_whole_kind(self) -> None:
+        """Every word between `locate ` and the qualified name is the kind, so a `state machine` is read."""
+        found = fpp.definitions('locate state machine Gnc.Mode at "Gnc/Mode.fpp"')
+
+        assert found == (fpp.Definition("state machine", ("Gnc", "Mode"), PurePosixPath("Gnc/Mode.fpp")),), (
+            f"definitions returned {found!r}"
+        )
 
     @pytest.mark.parametrize(
         ("text", "line"),
@@ -169,6 +178,11 @@ class TestFailures:
                 (),
                 id="an-instance-is-not-judged",
             ),
+            pytest.param(
+                [define("state machine", "bad_module.lower_machine", "flat/Machines.fpp")],
+                (),
+                id="a-state-machine-is-not-judged",
+            ),
         ],
     )
     def test_each_definition_gives_exactly_the_lines_the_guide_fails_it_with(
@@ -183,3 +197,13 @@ class TestFailures:
         failed = fpp.failures(tuple(found))
 
         assert failed == expected, f"failures returned {failed!r}, expected {expected!r}"
+
+
+class TestTopologies:
+    """`topologies(ast)`: the qualified names of the topologies `fpp-syntax -a` prints."""
+
+    def test_a_topology_under_two_modules_and_one_after_a_sibling_module_are_named_and_an_instance_is_not(self) -> None:
+        """The capture holds `Outer.Inner.First`, `Outer.Second` after the sibling module `Sibling`, and an instance."""
+        found = fpp.topologies(CAPTURE.read_text(encoding="utf-8"))
+
+        assert found == frozenset({("Outer", "Inner", "First"), ("Outer", "Second")}), f"topologies returned {found!r}"
