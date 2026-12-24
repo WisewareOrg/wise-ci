@@ -463,6 +463,7 @@ class TestStatusTable:
         (tmp_path / VENV).mkdir()
         monkeypatch.chdir(tmp_path)
         monkeypatch.setattr(check, "file_set", lambda _root: ("module.py",))
+        monkeypatch.setattr(check.toolchain, "problems", lambda _root: ())
 
         def answer(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
             """Exit 2 for the tool under test and 0 for every other.

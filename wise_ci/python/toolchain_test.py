@@ -47,17 +47,21 @@ class TestToolchain:
         [
             pytest.param("3.13.2\n", [], id="row-1-an-exact-pin"),
             pytest.param("# pinned for CI\n3.13.2\n", [], id="row-2-a-comment-beside-one-line"),
+            pytest.param("  3.13.2  \n", [], id="row-2a-padded-with-spaces"),
+            pytest.param("\n\n3.13.2\n\n", [], id="row-2b-between-blank-lines"),
             pytest.param("3.12\n", [NOT_ONE_LINE], id="row-3-two-components"),
             pytest.param("3.12.1.0\n", [NOT_ONE_LINE], id="row-4-four-components"),
             pytest.param("3.12.*\n", [NOT_ONE_LINE], id="row-5-a-wildcard"),
             pytest.param("cpython-3.12.1\n", [NOT_ONE_LINE], id="row-6-an-implementation-prefix"),
             pytest.param("system\n", [NOT_ONE_LINE], id="row-7-system"),
+            pytest.param("3.13.2 # pin\n", [NOT_ONE_LINE], id="row-7a-a-trailing-comment"),
+            pytest.param(b"\xff\xfe3.13.2\n", [NOT_ONE_LINE], id="row-7b-bytes-that-are-not-utf-8"),
             pytest.param("", [NOT_ONE_LINE], id="row-8-an-empty-file"),
             pytest.param("# only a comment\n", [NOT_ONE_LINE], id="row-9-a-comment-only-file"),
             pytest.param("3.12.1\n3.12.2\n", [NOT_ONE_LINE], id="row-10-two-version-lines"),
         ],
     )
-    def test_the_root_python_version_is_one_exact_pin(self, version: str, expected: list[str]) -> None:
+    def test_the_root_python_version_is_one_exact_pin(self, version: str | bytes, expected: list[str]) -> None:
         """A root `.python-version` passes with one `X.Y.Z` line and a comment; any other content fails.
 
         Args:

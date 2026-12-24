@@ -256,8 +256,8 @@ class TestIsRoot:
         ("path", "root"),
         [
             *((path, True) for path in ("mise.toml", ".mise.toml", "mise.local.toml", "mise/config.toml")),
-            (".config/mise/conf.d/a.toml", True),
-            *((path, False) for path in ("app/mise.toml", ".tool-versions")),
+            *((path, True) for path in (".config/mise/conf.d/a.toml", ".config/mise.toml")),
+            *((path, False) for path in ("app/mise.toml", ".tool-versions", "app/.config/mise.toml")),
         ],
     )
     def test_a_mise_toml_file_at_the_repository_root_is_a_root_file(self, path: str, root: bool) -> None:
@@ -305,6 +305,21 @@ class TestBackend:
             _toolchain.backend("python")
 
         assert (unreadable.value.path, unreadable.value.why) == (None, "mise is not on PATH"), (
+            f"raised {unreadable.value!r}"
+        )
+
+    def test_a_mise_exiting_with_an_unexpected_status_is_unreadable_naming_it(self) -> None:
+        """A mock mise exiting 3 with text that is no registry answer raises `Unreadable` naming the status."""
+        mise = self.tmp_path / "bin" / "mise"
+        mise.parent.mkdir()
+        mise.write_text("#!/bin/sh\necho 'something else broke' >&2\nexit 3\n")
+        mise.chmod(0o755)
+        self.monkeypatch.setenv("PATH", str(mise.parent))
+
+        with pytest.raises(Unreadable) as unreadable:
+            _toolchain.backend("x")
+
+        assert (unreadable.value.path, unreadable.value.why) == (None, "mise tool x --backend exited 3"), (
             f"raised {unreadable.value!r}"
         )
 
