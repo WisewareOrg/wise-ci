@@ -92,12 +92,13 @@ class TestDropUntracked:
 
     def test_a_relative_uri_under_the_source_root_is_a_repository_path(self) -> None:
         """A relative URI with `uriBaseId` `%SRCROOT%` is matched by its repository path."""
-        sarif = document([result("src/a.py", base="%SRCROOT%"), result("src/new.py", base="%SRCROOT%")])
+        kept = [result("src/a.py", base="%SRCROOT%"), result("a%20b.py", base="%SRCROOT%")]
+        sarif = document([*kept, result("src/new.py", base="%SRCROOT%")])
 
         dropped = self.drop(sarif)
 
         assert dropped == 1, f"{dropped} results were dropped, expected 1"
-        assert sarif == document([result("src/a.py", base="%SRCROOT%")]), f"the document was {sarif}"
+        assert sarif == document(kept), f"the document was {sarif}"
 
     def test_every_other_member_of_the_document_is_unchanged(self) -> None:
         """The tool, its rules and the invocations are left as they were."""

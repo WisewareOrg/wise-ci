@@ -268,6 +268,47 @@ class TestPython:
         assert run.verdict == "passed", f"verdict was {run.verdict!r}, expected 'passed'; output:\n{run.output}"
         assert "ignored/" not in run.output, f"standard output {run.output!r} names an ignored file"
 
+    def test_a_seed_in_an_extensionless_python_script_is_reported(self) -> None:
+        """A tracked script with no suffix and a Python shebang is judged: its seed is reported by its own tool."""
+        text = SEEDS["pydoclint"][1]
+        self.repo.write("bin/seeded", f"#!/usr/bin/env python3\n{text}")
+
+        run = self.repo.launch("python")
+
+        assert run.verdict == "failed", f"verdict was {run.verdict!r}, expected 'failed'; output:\n{run.output}"
+        sections = self.sections(run)
+        assert MARKERS["pydoclint"] in sections["pydoclint"], f"pydoclint's section was {sections['pydoclint']!r}"
+        assert "bin/seeded" in sections["pydoclint"], f"pydoclint's section does not name the script: {sections}"
+
+    def test_a_python_script_alone_is_enough_to_judge(self) -> None:
+        """A repository whose only Python is an extensionless script is judged, not nothing to judge."""
+        self.repo.remove(python_project.MODULE)
+        self.repo.write("bin/only", '#!/usr/bin/env python3\n"""A script."""\n')
+
+        run = self.repo.launch("python")
+
+        assert run.verdict != "nothing to judge", f"the repository's only Python was not found; output:\n{run.output}"
+
+    @pytest.mark.parametrize("seeded", TOOLS)
+    def test_a_tracked_file_under_a_gitignored_path_is_still_reported(self, seeded: str) -> None:
+        """A tracked `.py` file under a gitignored path, holding a seed, is reported in its own tool's section.
+
+        Args:
+            seeded: The tool whose seed the file carries.
+        """
+        name, text = SEEDS[seeded]
+        self.repo.write(python_project.GITIGNORE, IGNORED_GITIGNORE)
+        self.repo.write(f"ignored/{name}", text, tracked=False)
+        self.repo.run("git", "add", "--force", f"ignored/{name}")
+        self.repo.run("git", "check-ignore", "--no-index", "-q", f"ignored/{name}")
+
+        run = self.repo.launch("python")
+
+        sections = self.sections(run)
+        assert run.verdict == "failed", f"verdict was {run.verdict!r}, expected 'failed'; output:\n{run.output}"
+        assert MARKERS[seeded] in sections[seeded], f"{seeded}'s section was {sections[seeded]!r}"
+        assert f"ignored/{name}" in sections[seeded], f"{seeded}'s section does not name the file: {sections[seeded]!r}"
+
     @pytest.mark.parametrize("venv", [True, False], ids=["with a venv", "without a venv"])
     def test_no_tracked_python_has_nothing_to_judge_and_runs_no_tool(self, venv: bool) -> None:
         """A repository tracking no `.py` has only the no-Python line: no tool section, no not-judged line.

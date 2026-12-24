@@ -160,14 +160,17 @@ class TestRunner:
             body: The one line `main` runs.
             github_api: The `GITHUB_API` declaration, or None for none.
             codeql: The `CODEQL` declaration, or None for none.
-            file_set: The paths `file_set()` returns when `codeql` is declared.
+            file_set: The paths `file_set(root)` returns when `codeql` is declared and the file exists under the root.
             readme: Whether the check has its README.
         """
         text = MOCK_HEADER
         if github_api is not None:
             text += f"\nGITHUB_API = {github_api}\n"
         if codeql is not None:
-            text += f"\nCODEQL = {codeql!r}\n\n\ndef file_set():\n    return {file_set or []!r}\n"
+            text += (
+                f"\nCODEQL = {codeql!r}\n\n\ndef file_set(root):\n"
+                f"    return [path for path in {file_set or []!r} if (root / path).is_file()]\n"
+            )
         text += f"\n\ndef main():\n    {body}\n"
         tree = {f"{name}/__init__.py": INIT, f"{name}/check.py": text}
         if readme:
@@ -396,6 +399,15 @@ class TestRunner:
         assert len(lines) == 1 and lines[0].startswith("matrix="), f"output was not one matrix line: {lines}"
         return json.loads(lines[0].removeprefix("matrix="))["include"]
 
+    def add_language_checks(self) -> None:
+        """Track `x.a` and `x.c`; add `a_lang` and `c_lang` (each with a file), `b_lang` (none) and `plain`."""
+        self.repo.write("x.a", "")
+        self.repo.write("x.c", "")
+        self.add_check("a_lang", PASS, codeql={"language": "a", "build-mode": "none"}, file_set=["x.a"])
+        self.add_check("b_lang", PASS, codeql={"language": "b", "build-mode": "none"}, file_set=["x.b"])
+        self.add_check("c_lang", PASS, codeql={"language": "c", "build-mode": "none"}, file_set=["x.c"])
+        self.add_check("plain", PASS)
+
     def test_the_codeql_matrix_option_runs_no_check(self) -> None:
         """`--codeql-matrix` runs no check and prints no verdict."""
         self.add_check("fail_a", WRITE_MARKER_AND_FAIL)
@@ -409,10 +421,7 @@ class TestRunner:
 
     def test_the_codeql_matrix_lists_each_declared_language_with_files_then_actions(self) -> None:
         """The matrix lists each declared language that has files, then `actions`."""
-        self.add_check("a_lang", PASS, codeql={"language": "a", "build-mode": "none"}, file_set=["x.a"])
-        self.add_check("b_lang", PASS, codeql={"language": "b", "build-mode": "none"}, file_set=[])
-        self.add_check("c_lang", PASS, codeql={"language": "c", "build-mode": "none"}, file_set=["x.c"])
-        self.add_check("plain", PASS)
+        self.add_language_checks()
 
         result = self.run("--codeql-matrix")
 
@@ -424,6 +433,16 @@ class TestRunner:
         ], f"include was {include}"
         assert [list(leg) for leg in include] == [["language", "build-mode"]] * 3, f"key order was {include}"
         assert result.status == 0, f"exit status {result.status}, expected 0"
+
+    def test_the_codeql_matrix_reads_each_file_set_from_the_root_whatever_the_start(self) -> None:
+        """Started in a subdirectory, `--codeql-matrix` lists the same legs as from the root."""
+        self.add_language_checks()
+        self.repo.write("sub/file.txt", "x\n")
+        from_root = self.matrix(self.run("--codeql-matrix"))
+
+        from_subdirectory = self.matrix(self.run("--codeql-matrix", cwd=self.repo.root / "sub"))
+
+        assert from_subdirectory == from_root, f"include was {from_subdirectory}, from the root {from_root}"
 
     def test_the_real_python_declaration_reaches_the_matrix(self) -> None:
         """`python`'s own declaration reaches the matrix through the real package."""
@@ -833,17 +852,18 @@ class TestRunner:
         assert not any("a_check" in line for line in lines), f"a check ran: {lines}"
         assert result.status == 1, f"exit status {result.status}, expected 1"
 
-    def write_sarif(self, text: str) -> Path:
-        """Write `actions.sarif` where `--codeql-sarif` reads it under a case-owned `RUNNER_TEMP`.
+    def write_sarif(self, text: str, stem: str = "actions") -> Path:
+        """Write a `.sarif` file where `--codeql-sarif` reads it under a case-owned `RUNNER_TEMP`.
 
         Args:
             text: The file's content.
+            stem: The file's name without its suffix.
 
         Returns:
             The file's path.
         """
-        path = self.package_dir.parent / "runner-temp" / _runner.SARIF_DIRECTORY / "actions.sarif"
-        path.parent.mkdir(parents=True)
+        path = self.package_dir.parent / "runner-temp" / _runner.SARIF_DIRECTORY / f"{stem}.sarif"
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
         return path
 
@@ -888,6 +908,51 @@ class TestRunner:
             f"standard error was {result.stderr!r}"
         )
         assert path.read_text() == "{not json", f"the file became {path.read_text()!r}"
+        assert result.status == 1, f"exit status {result.status}, expected 1"
+
+    @pytest.mark.parametrize(
+        ("stem", "accepted"),
+        [
+            pytest.param("cpp", True, id="cpp-is-the-c-cpp-analysis"),
+            pytest.param("javascript", True, id="javascript-is-the-javascript-typescript-analysis"),
+            pytest.param("go", True, id="go-is-its-own-stem"),
+            pytest.param("c", False, id="c-is-no-analysis"),
+            pytest.param("x", False, id="x-is-no-analysis"),
+        ],
+    )
+    def test_a_sarif_file_is_matched_to_the_check_whose_analysis_it_is(self, stem: str, accepted: bool) -> None:
+        """`cpp.sarif`, `javascript.sarif` and `go.sarif` are accepted; any other stem is refused unread.
+
+        Args:
+            stem: The file's name without its suffix.
+            accepted: Whether a mock check declares the analysis.
+        """
+        for name, language in (("cpp_lang", "c-cpp"), ("ts_lang", "javascript-typescript"), ("go_lang", "go")):
+            self.add_check(name, PASS, codeql={"language": language, "build-mode": "none"}, file_set=[])
+        text = json.dumps(document([]))
+        path = self.write_sarif(text, stem)
+
+        result = self.run_codeql_sarif()
+
+        refusal = f"codeql-sarif: {path}: no check declares this analysis"
+        assert (refusal in result.stderr.splitlines()) == (not accepted), f"standard error was {result.stderr!r}"
+        assert result.status == (0 if accepted else 1), f"exit status {result.status}"
+        if not accepted:
+            assert path.read_text() == text, f"the file became {path.read_text()!r}"
+
+    def test_every_sarif_file_that_is_not_json_is_named(self) -> None:
+        """Two files that are not JSON are each named with their cause, and the run exits 1."""
+        for name, language in (("a_lang", "a"), ("b_lang", "b")):
+            self.add_check(name, PASS, codeql={"language": language, "build-mode": "none"}, file_set=[])
+        paths = [self.write_sarif("{not json", stem) for stem in ("a", "b")]
+
+        result = self.run_codeql_sarif()
+
+        lines = result.stderr.splitlines()
+        for path in paths:
+            named = [line for line in lines if line.startswith(f"codeql-sarif: {path}: ")]
+            assert named, f"standard error did not name {path}: {result.stderr!r}"
+            assert "no check declares" not in named[0], f"{path} was refused as no check's: {named}"
         assert result.status == 1, f"exit status {result.status}, expected 1"
 
     @pytest.mark.parametrize(
