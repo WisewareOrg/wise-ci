@@ -72,6 +72,30 @@ class TestFailures:
         assert found == second_line("a variable"), f"failures was {found} for {statement!r}"
 
     @pytest.mark.parametrize(
+        ("heredoc", "expected"),
+        [
+            pytest.param(
+                "cat <<EOF\n$x\nEOF\n", second_line("a variable"), id="an-unquoted-heredoc-holding-a-variable"
+            ),
+            pytest.param("cat <<EOF\nplain text\nEOF\n", (), id="an-unquoted-literal-heredoc"),
+            pytest.param("cat <<'EOF'\n$x\nEOF\n", (), id="a-quoted-heredoc-holding-a-variable"),
+        ],
+    )
+    def test_a_heredoc_body_is_a_variable_only_where_it_expands(
+        self, tree: Tree, heredoc: str, expected: tuple[tuple[int, str], ...]
+    ) -> None:
+        """A heredoc body is the command's input and expands at run time as an argument does, unless its tag is quoted.
+
+        Args:
+            tree: The pinned shfmt's reading of a text.
+            heredoc: The statement on the body's second line, with its body and tag.
+            expected: What `failures` gives.
+        """
+        found = inline.failures(body(tree, f"true\n{heredoc}"))
+
+        assert found == expected, f"failures was {found} for {heredoc!r}"
+
+    @pytest.mark.parametrize(
         "statement",
         [pytest.param("a | b", id="a-pipe"), pytest.param("a |& b", id="a-pipe-of-both-streams")],
     )
