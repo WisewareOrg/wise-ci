@@ -1,9 +1,11 @@
-"""LANG-11's inline-record forms: which records of a form in a file's text carry no reason."""
+"""LANG-11's inline-record forms: which records carry no reason, and which suppress no finding."""
 
 import io
 import re
 import tokenize
+from collections.abc import Collection
 from enum import Enum
+from typing import NamedTuple
 
 
 class Form(Enum):
@@ -67,3 +69,54 @@ def unexplained(text: str, form: Form) -> tuple[int, ...]:
     except (tokenize.TokenError, SyntaxError):
         return ()
     return tuple(lines)
+
+
+class Record(NamedTuple):
+    """One record's place, the lines it suppresses on and the codes it names.
+
+    Attributes:
+        path: The file's repository-relative path.
+        line: The record's own line.
+        covers: The lines it suppresses findings on.
+        codes: The codes it names in order, `()` where it names none.
+    """
+
+    path: str
+    line: int
+    covers: tuple[int, ...]
+    codes: tuple[str, ...]
+
+
+class Stale(NamedTuple):
+    """A code of a record that suppresses no finding.
+
+    Attributes:
+        record: The record.
+        code: The code, or `""` for a record that names none.
+    """
+
+    record: Record
+    code: str
+
+
+def stale(records: Collection[Record], findings: Collection[tuple[str, int, str]]) -> tuple[Stale, ...]:
+    """Find, per record and per code, the records that suppress no finding of a rerun with every record blanked.
+
+    Args:
+        records: The records of the files the rerun read.
+        findings: The rerun's findings, as `(path, line, code)`.
+
+    Returns:
+        One entry for each code of a record that no finding of exactly that code on one of the record's covered
+        lines matches, and one with code `""` for a record naming no code that no finding on its lines matches,
+        ordered by path, line, then the code's place in the record's codes, a repeated code giving one entry.
+    """
+    result = []
+    for record in sorted(records, key=lambda found: (found.path, found.line)):
+        on_lines = {code for path, line, code in findings if path == record.path and line in record.covers}
+        if not record.codes:
+            if not on_lines:
+                result.append(Stale(record, ""))
+            continue
+        result.extend(Stale(record, code) for code in dict.fromkeys(record.codes) if code not in on_lines)
+    return tuple(result)

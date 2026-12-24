@@ -1,16 +1,22 @@
 """The pin readers LANG-3's parts share: mise's files, `.tool-versions` and mise's own names."""
 
+import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
 import tomllib
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
-from wise_ci import _mise
+from wise_ci import _mise, _workflows
 
+_EXACT = re.compile(r"\d+\.\d+\.\d+")
+_STRING = r'"(?:[^"\\]|\\.)*"'
+_COMMENTS = re.compile(rf"({_STRING})|//[^\n]*|/\*.*?\*/", re.DOTALL)
+_TRAILING_COMMAS = re.compile(rf"({_STRING})|,(\s*[}}\]])")
 MISE_TOML = (
     "mise.toml",
     "mise.*.toml",
@@ -271,3 +277,65 @@ def mise_pins(root: Path, names: Collection[str]) -> tuple[Pin, ...]:
         if resolved[pin.name] in names:
             chosen.append(pin)
     return tuple(chosen)
+
+
+def one_pin(pins: Sequence[Pin], others: Sequence[Pin], names: Collection[str]) -> tuple[str, ...]:
+    """Judge that a language's toolchain is pinned once, to an exact version, in a root mise file.
+
+    Args:
+        pins: What `mise_pins` returned.
+        others: Every other reader's pins, each a second pin.
+        names: The backends and keys the language's pin is named by.
+
+    Returns:
+        One line for each failure, none when the part passes: the missing pin or the pin that is not `X.Y.Z`,
+        then every second pin.
+    """
+    ordered = sorted(pins, key=lambda pin: pin.path)
+    chosen = next((pin for pin in ordered if is_root(pin.path)), None)
+    lines = [f"no pin of {', '.join(sorted(names))} in a root mise file"] if chosen is None else []
+    if chosen is not None and not _EXACT.fullmatch(chosen.value):
+        lines.append(f"{chosen.path}: {chosen.name} {chosen.value}: not an exact X.Y.Z")
+    lines.extend(
+        f"{pin.path}: {pin.name} {pin.value}: a second pin" for pin in [*ordered, *others] if pin is not chosen
+    )
+    return tuple(lines)
+
+
+def setup_pins(root: Path, action: str, keys: Collection[str]) -> tuple[Pin, ...]:
+    """Read every input of a setup action that selects a version, in every file whose steps can name one.
+
+    Args:
+        root: The repository's root.
+        action: The action, as `owner/name`.
+        keys: The inputs that select a version.
+
+    Returns:
+        A pin for each of the keys a step using the action holds, whatever its value, named by the key.
+
+    Raises:
+        Unreadable: When a step file does not load.
+    """
+    pins = []
+    for path in _workflows.step_files(root):
+        document = _workflows.load(root, path)
+        if document is None:
+            raise Unreadable(path, _DOES_NOT_PARSE)
+        for step in _workflows.steps(document):
+            uses, inputs = step.get("uses"), step.get("with")
+            if isinstance(uses, str) and uses.startswith(f"{action}@") and isinstance(inputs, dict):
+                pins.extend(Pin(path, key, str(inputs[key])) for key in inputs if key in keys)
+    return tuple(pins)
+
+
+def jsonc(text: str) -> object:
+    """Parse JSON with comments and trailing commas, as the devcontainer specification reads it.
+
+    Args:
+        text: The text.
+
+    Returns:
+        The parsed value.
+    """
+    without_comments = _COMMENTS.sub(lambda found: found[1] or "", text)
+    return json.loads(_TRAILING_COMMAS.sub(lambda found: found[1] or found[2], without_comments))

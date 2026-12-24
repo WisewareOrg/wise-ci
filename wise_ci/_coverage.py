@@ -4,7 +4,7 @@ import fnmatch
 import os
 import re
 import subprocess
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path, PurePosixPath
 from typing import Literal, NamedTuple
 
@@ -34,6 +34,19 @@ class Unreached(NamedTuple):
     where: str
 
 
+class FileReach(NamedTuple):
+    """What a coverage tool reports of one file, in one neutral shape.
+
+    Attributes:
+        lines: A line number to its count; where a tool reports several blocks or statements starting on one line,
+            the adapter keeps their minimum.
+        branches: A branch label to its count.
+    """
+
+    lines: Mapping[int, int]
+    branches: Mapping[str, int]
+
+
 class Locations(NamedTuple):
     """The files under a check's stated locations.
 
@@ -46,6 +59,52 @@ class Locations(NamedTuple):
     files: frozenset[str]
     failed: tuple[str, ...]
     not_judged: tuple[str, ...]
+
+
+def unreached(
+    report: Mapping[str, FileReach], population: Collection[str], system: Collection[str]
+) -> tuple[Unreached, ...]:
+    """Find what a coverage report leaves unreached in the population, and what it reaches of the system tier.
+
+    Args:
+        report: Each reported file's counts.
+        population: The product files, each of which must be reached.
+        system: The system-tier files, none of which may be.
+
+    Returns:
+        In path order, each file's items in the report's order: `absent` for a file of the population not in the
+        report, `line` and `branch` for each count of 0 with the lines first, and `system` for a file of the system
+        tier with any count above 0.
+    """
+    nothing = FileReach({}, {})
+    by_path: dict[str, list[Unreached]] = {
+        path: [Unreached(path, "system", "")]
+        for path in system
+        if path not in population and any(count > 0 for count in _counts(report.get(path, nothing)))
+    }
+    for path in population:
+        reached = report.get(path)
+        by_path[path] = (
+            [Unreached(path, "absent", "")]
+            if reached is None
+            else [
+                *(Unreached(path, "line", str(line)) for line, count in reached.lines.items() if count == 0),
+                *(Unreached(path, "branch", label) for label, count in reached.branches.items() if count == 0),
+            ]
+        )
+    return tuple(item for path in sorted(by_path) for item in by_path[path])
+
+
+def _counts(reached: FileReach) -> list[int]:
+    """List every count of a file's report.
+
+    Args:
+        reached: The file's report.
+
+    Returns:
+        Its line counts, then its branch counts.
+    """
+    return [*reached.lines.values(), *reached.branches.values()]
 
 
 def describe(item: Unreached) -> str:
