@@ -7,14 +7,18 @@ session's snapshot (`_testing/advisories/`), which names `minimist` and no packa
 """
 
 import json
+import subprocess
+from collections.abc import Callable
 from pathlib import Path
+from typing import cast
 
 import pytest
 
 from wise_ci import _testing
+from wise_ci._runner import Verdict
 from wise_ci._testing import advisories, proxy, wiring
 from wise_ci._testing.repo import FixtureRepo, Run
-from wise_ci.typescript_audit import fixtures
+from wise_ci.typescript_audit import check, fixtures
 
 CHECK = "typescript_audit"
 PARTS = ("committed", "current", "advisories", "installs")
@@ -417,6 +421,53 @@ class TestAudit:
         run = self.launch(PATH=path)
 
         assert run.verdict == "passed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
+
+
+class TestStatusTable:
+    """An `npm ci --dry-run` that exits with a status other than 0 fails `current`, whatever the status: its answer is mocked."""
+
+    @pytest.mark.parametrize("status", [1, 2])
+    def test_an_npm_ci_dry_run_that_exits_non_zero_fails_current_naming_the_lock_and_the_status(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str], status: int
+    ) -> None:
+        """The one `npm ci --dry-run` over the valid project answers the status and writes nothing: `current` holds one line.
+
+        Args:
+            tmp_path: The case's temporary directory.
+            monkeypatch: The case's patcher.
+            capfd: Captures what the check prints, at the descriptor.
+            status: The status the call exits with.
+        """
+        repo = FixtureRepo(tmp_path / "repo")
+        fixtures.build_valid(repo)
+        repo.commit()
+        monkeypatch.chdir(repo.root)
+        _testing.set_environ(monkeypatch, repo.env)
+        real = cast("Callable[..., subprocess.CompletedProcess[str]]", subprocess.run)
+
+        def answer(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+            """Answer the status with no text for the one `npm ci --dry-run` call; pass every other call through.
+
+            Args:
+                args: The command.
+                **kwargs: The call's keyword arguments.
+
+            Returns:
+                The completed process.
+            """
+            if "ci" in args and "--dry-run" in args:
+                return subprocess.CompletedProcess(args, status, "", "")
+            return real(args, **kwargs)
+
+        monkeypatch.setattr(subprocess, "run", answer)
+
+        verdict = check.main()
+
+        found = _testing.sections(capfd.readouterr().out, CHECK)
+        assert verdict == Verdict.FAILED, f"verdict was {verdict!r}; sections were {found!r}"
+        assert found["current"].strip("\n").splitlines() == [
+            f"tssrc/package-lock.json: npm ci --dry-run exited {status}"
+        ], f"current was {found['current']!r}"
 
 
 class TestWiring(
