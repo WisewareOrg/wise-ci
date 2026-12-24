@@ -17,7 +17,7 @@ MACHINE = "x86_64-conda-linux-gnu"
 VERSION = "15.2.0"
 GCOV_BANNER = "gcov (conda-forge gcc {version}-7) {version}\nCopyright (C) 2025 Free Software Foundation, Inc.\n"
 NO_SUCH_FILE = "no such file"
-BARE_CAUSE = "the compiler answered a bare name for readelf, not a path"
+BARE_CAUSE = "the compiler answered a bare name for readelf, and no absolute PATH entry holds it"
 
 
 def executable(path: Path, text: str) -> None:
@@ -48,6 +48,7 @@ class TestFind:
         self.work.mkdir()
         self.bin = tmp_path / "bin"
         self.bin.mkdir()
+        self.monkeypatch = monkeypatch
         monkeypatch.chdir(self.work)
 
     @property
@@ -104,20 +105,62 @@ class TestFind:
 
         assert found == tools.Tools(gcov=self.gcov, readelf=self.readelf), f"find returned {found!r}"
 
-    def test_a_bare_name_answer_is_refused_before_any_resolution(self) -> None:
-        """`readelf` alone would resolve against the working directory, which here holds a whole toolchain."""
+    def decoy(self) -> None:
+        """Make the working directory hold a whole toolchain reachable by the bare name `readelf`."""
+        banner = GCOV_BANNER.format(version=VERSION)
+        executable(self.work / f"{MACHINE}-gcov", f"#!/bin/sh\nprintf '%s' '{banner}'\n")
+        executable(self.work / f"{MACHINE}-readelf", "#!/bin/sh\n")
+        executable(self.work / "readelf", "#!/bin/sh\n")
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            pytest.param("{bin}", id="an-absolute-entry-holding-no-readelf"),
+            pytest.param(".", id="the-working-directory"),
+            pytest.param(":{bin}", id="a-leading-empty-entry"),
+        ],
+    )
+    def test_a_bare_name_answer_resolving_through_no_absolute_entry_is_refused(self, path: str) -> None:
+        """`readelf` alone is refused when no absolute `PATH` entry holds it, though the working directory does.
+
+        Args:
+            path: The `PATH`, with the mock compiler's directory at `{bin}`.
+        """
         self.toolchain()
-        self.gcov.rename(self.work / self.gcov.name)
-        self.readelf.rename(self.work / self.readelf.name)
-        path = self.mock("readelf")
+        self.decoy()
+        compiler_path = self.mock("readelf")
+        self.monkeypatch.setenv("PATH", path.format(bin=self.bin))
 
         with pytest.raises(tools.ToolsError) as raised:
-            tools.find(path)
+            tools.find(compiler_path)
 
         error = raised.value
-        assert (error.compiler, error.tried, error.cause) == (path, "readelf", BARE_CAUSE), (
+        assert (error.compiler, error.tried, error.cause) == (compiler_path, "readelf", BARE_CAUSE), (
             f"the error was {error.compiler!r}, {error.tried!r}, {error.cause!r}"
         )
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            pytest.param("{bin}:{directory}", id="an-absolute-entry-holding-readelf"),
+            pytest.param(".:{directory}", id="the-working-directory-first"),
+        ],
+    )
+    def test_a_bare_name_answer_resolves_through_an_absolute_entry_to_the_toolchains_directory(self, path: str) -> None:
+        """`readelf`, a link in `D` to `<machine>-readelf`, gives `D`'s tools whole, never the working directory's.
+
+        Args:
+            path: The `PATH`, with the mock compiler's directory at `{bin}` and `D` at `{directory}`.
+        """
+        self.toolchain()
+        (self.directory / "readelf").symlink_to(self.readelf)
+        self.decoy()
+        compiler_path = self.mock("readelf")
+        self.monkeypatch.setenv("PATH", path.format(bin=self.bin, directory=self.directory))
+
+        found = tools.find(compiler_path)
+
+        assert found == tools.Tools(gcov=self.gcov, readelf=self.readelf), f"find returned {found!r}"
 
     @pytest.mark.parametrize("missing", ["gcov", "readelf"])
     def test_a_toolchain_directory_missing_a_tool_names_the_first_missing_one(self, missing: str) -> None:
