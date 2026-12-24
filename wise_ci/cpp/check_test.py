@@ -10,14 +10,15 @@ the part the row names alone.
 
 import json
 import shutil
+import tomllib
 from pathlib import Path
 from typing import NamedTuple
 
 import pytest
 
-from wise_ci import _config, _runner, _testing
+from wise_ci import _testing
 from wise_ci._testing import cpp_project, wiring
-from wise_ci._testing.repo import FixtureRepo, Run
+from wise_ci._testing.repo import FixtureRepo, Run, render_toml
 from wise_ci.cpp import fixtures
 
 CHECK = "cpp"
@@ -91,17 +92,20 @@ class Seed(NamedTuple):
         path: The file's path in the repository.
         text: The file's text.
         part: The part that prints the failure.
-        marker: What the failure's line holds, beside the file's path and line.
+        marker: What the failure's line holds, beside the file's path and line; `""` for a failure that names only the
+            file, None for a file no part names.
         needle: What the failing line holds, or `""` for a failure that names no line.
         arguments: The recorded compile's arguments before `-c`, or None for a file with no database entry.
+        relative: Whether the entry is hand-written, a `command` string and a `file` relative to its directory.
     """
 
     path: str
     text: str
     part: str
-    marker: str
+    marker: str | None
     needle: str
     arguments: tuple[str, ...] | None = STD17
+    relative: bool = False
 
     @property
     def line(self) -> int:
@@ -133,6 +137,9 @@ def user(include: str) -> str:
         The file's text.
     """
     return lines(f"#include {include}", "", "short seedUse() {", "    return seedNarrow(1);", "}")
+
+
+FLIGHT_BODY = ("int seedFlightStandard() {", "    return 1;", "}")
 
 
 WARNINGS = (
@@ -204,11 +211,11 @@ WARNINGS = (
         "int values",
     ),
     Seed(
-        f"{SEEDS}/nested.cpp",
-        lines("namespace A::B {", "int seedNested() {", "    return 1;", "}", "}  // namespace A::B"),
+        f"{SEEDS}/int128.cpp",
+        lines("int seedInt128() {", "    __int128 wide = 1;", "    return static_cast<int>(wide);", "}"),
         "warnings",
-        "-Wc++17-extensions",
-        "namespace A::B",
+        "-Wpedantic",
+        "__int128",
         STD14,
     ),
     Seed(
@@ -223,7 +230,7 @@ WARNINGS = (
         f"{SEEDS}/depfile.cpp",
         lines("int seedDepfile() {", "    return 1;", "}"),
         "warnings",
-        "",
+        None,
         "",
         ("-MD", "-MF", "{root}/" + cpp_project.BUILD + "/seed.d", "-std=c++17"),
     ),
@@ -234,7 +241,7 @@ WARNINGS = (
         f"{SEEDS}/uses_sys.cpp",
         user("<sys.hpp>"),
         "warnings",
-        "",
+        None,
         "",
         ("-isystem", "{root}/" + f"{SEEDS}/sys", "-std=c++17"),
     ),
@@ -250,7 +257,7 @@ WARNINGS = (
         f"{SEEDS}/uses_vendor.cpp",
         user("<vendor.hpp>"),
         "warnings",
-        "",
+        None,
         "",
         ("-I{root}/" + f"{SEEDS}/vendor", "-std=c++17"),
     ),
@@ -262,8 +269,38 @@ WARNINGS = (
         "short narrow",
         None,
     ),
+    Seed(
+        f"{SEEDS}/no_entry.cpp",
+        lines("int seedNoEntry() {", "    return 1;", "}"),
+        "warnings",
+        "compile_commands.json",
+        "",
+        None,
+    ),
+    Seed(
+        f"{SEEDS}/uses_loose.cpp", user("<loose.hpp>"), "warnings", None, "", ("-I{root}/" + f"{SEEDS}/loose", *STD17)
+    ),
+    Seed(f"{SEEDS}/no_std.cpp", lines("int seedNoStd() {", "    return 1;", "}"), "warnings", "", "", ()),
+    Seed(
+        f"{FLIGHT}/gnu17.cpp",
+        flight(*FLIGHT_BODY),
+        "warnings",
+        "-std=gnu++17",
+        "",
+        ("-I{root}/" + f"{GROUND}/fprime", "-std=gnu++17"),
+    ),
+    Seed(f"{FLIGHT}/std14.cpp", flight(*FLIGHT_BODY), "warnings", None, "", FLIGHT_ARGS),
+    Seed(
+        f"{SEEDS}/relative.cpp",
+        lines("int seedRelative() {", "    int unused = 1;", "    return 0;", "}"),
+        "warnings",
+        "-Wunused-variable",
+        "int unused",
+        STD17,
+        True,
+    ),
 )
-ENTRY_OBJECT = "seed.o"
+UNTRACKED = {f"{SEEDS}/loose/loose.hpp": header("SEEDS_LOOSE_HPP", NARROW_HEADER)}
 
 
 def section_lines(run: Run, part: str) -> list[str]:
@@ -296,73 +333,37 @@ def lines_under(run: Run, part: str, path: str, marker: str, line: int = 0) -> l
     return [found for found in section_lines(run, part) if found.startswith(prefix) and marker in found]
 
 
-def prepare(repo: FixtureRepo) -> None:
-    """Run the repository's own prepare, as the runner does, so its database exists.
-
-    Args:
-        repo: The committed repository.
-    """
-    config = _config.read(repo.root)
-    assert config is not None, "the valid project declares no wise-ci.toml"
-    answer = _runner._run_prepare(repo.root, config.prepare)
-    assert answer == "passed", f"the repository's prepare was {answer!r}"
-
-
-def entry(repo: FixtureRepo, path: str, arguments: tuple[str, ...]) -> dict[str, object]:
-    """Write a database entry compiling one tracked source with the real compiler.
-
-    Args:
-        repo: The repository.
-        path: The source's repository path.
-        arguments: The arguments before `-c`, `{root}` standing for the repository's root.
-
-    Returns:
-        The entry, in the JSON Compilation Database format.
-    """
-    compiler = shutil.which("g++")
-    assert compiler is not None, "g++ is not on PATH"
-    root = str(repo.root)
-    return {
-        "directory": str(repo.root / cpp_project.BUILD),
-        "file": str(repo.root / path),
-        "arguments": [
-            compiler,
-            *(word.format(root=root) for word in arguments),
-            "-c",
-            str(repo.root / path),
-            "-o",
-            ENTRY_OBJECT,
-        ],
-    }
-
-
-def extend(repo: FixtureRepo, entries: list[dict[str, object]]) -> None:
-    """Add entries to the database the prepare wrote.
-
-    Args:
-        repo: The repository.
-        entries: The entries to add.
-    """
-    path = repo.root / DATABASE
-    path.write_text(json.dumps([*json.loads(path.read_text(encoding="utf-8")), *entries]), encoding="utf-8")
-
-
-def launch_seeds(repo: FixtureRepo, seeds: tuple[Seed, ...]) -> Run:
+def launch_seeds(repo: FixtureRepo, seeds: tuple[Seed, ...], untracked: dict[str, str] | None = None) -> Run:
     """Track the seeds, commit, prepare, add the seeds' own entries and launch `cpp`.
 
     Args:
         repo: The repository holding the valid project.
         seeds: The seeds to write.
+        untracked: Files written after the commit, never tracked, by path.
 
     Returns:
         The run.
     """
-    cpp_project.assert_toolchain()
-    repo.seed({seed.path: seed.text for seed in seeds})
-    repo.commit()
-    prepare(repo)
-    extend(repo, [entry(repo, seed.path, seed.arguments) for seed in seeds if seed.arguments is not None])
-    return repo.launch(CHECK)
+    return cpp_project.Compiled(repo).launch(
+        CHECK,
+        {seed.path: seed.text for seed in seeds},
+        {seed.path: seed.arguments for seed in seeds if seed.arguments is not None},
+        {seed.path for seed in seeds if seed.relative},
+        untracked,
+    )
+
+
+def rewrite_cpp(repo: FixtureRepo, **keys: list[str] | None) -> None:
+    """Write `wise-ci.toml` again with the given `[cpp]` keys set or dropped, every other key kept.
+
+    Args:
+        repo: The repository.
+        **keys: Each `[cpp]` key and its list of strings, or None to drop it.
+    """
+    tables = tomllib.loads((repo.root / "wise-ci.toml").read_text(encoding="utf-8"))
+    merged = {**tables["cpp"], **keys}
+    tables["cpp"] = {key: value for key, value in merged.items() if value is not None}
+    repo.write("wise-ci.toml", render_toml(tables))
 
 
 class TestWarningSeeds:
@@ -392,7 +393,7 @@ class TestWarningSeeds:
         Returns:
             The run.
         """
-        return launch_seeds(repo, WARNINGS)
+        return launch_seeds(repo, WARNINGS, UNTRACKED)
 
     def test_the_run_ends_failed_with_the_nine_parts_in_order(self, run: Run) -> None:
         """Every seed fails, so the run is `failed`, and the headers are the nine parts' in order.
@@ -413,7 +414,9 @@ class TestWarningSeeds:
 
         assert named == [], f"the valid project's files were reported: {named!r}"
 
-    @pytest.mark.parametrize("seed", [seed for seed in WARNINGS if seed.marker], ids=lambda seed: Path(seed.path).stem)
+    @pytest.mark.parametrize(
+        "seed", [seed for seed in WARNINGS if seed.marker is not None], ids=lambda seed: Path(seed.path).stem
+    )
     def test_a_seed_fails_warnings_naming_its_file_line_and_option(self, run: Run, seed: Seed) -> None:
         """The seed's file has a `warnings` line at the failing line holding its option, and no other part names it.
 
@@ -421,7 +424,7 @@ class TestWarningSeeds:
             run: The run.
             seed: The seed.
         """
-        found = lines_under(run, seed.part, seed.path, seed.marker, seed.line)
+        found = lines_under(run, seed.part, seed.path, seed.marker or "", seed.line)
         elsewhere = [
             part
             for part, text in _testing.sections(run.output, CHECK).items()
@@ -430,6 +433,30 @@ class TestWarningSeeds:
 
         assert found, f"{seed.part} held no {seed.marker} line at {seed.path}:{seed.line}:\n{run.output}"
         assert elsewhere == [], f"{seed.path} was also named in {elsewhere!r}"
+
+    @pytest.mark.parametrize(
+        "seed", [seed for seed in WARNINGS if seed.marker is None], ids=lambda seed: Path(seed.path).stem
+    )
+    def test_a_seed_that_passes_is_named_by_no_part(self, run: Run, seed: Seed) -> None:
+        """The flag, include and standard shapes that must pass leave no line naming the source, in any part.
+
+        Args:
+            run: The run.
+            seed: The seed.
+        """
+        named = [line for line in run.output.splitlines() if seed.path in line]
+
+        assert named == [], f"{seed.path} was named: {named!r}"
+
+    def test_a_warning_in_an_untracked_header_is_named_by_no_part(self, run: Run) -> None:
+        """A framework clone or fetched header is outside the population, even where a tracked source's use triggers it.
+
+        Args:
+            run: The run.
+        """
+        named = [line for line in run.output.splitlines() if "loose.hpp" in line]
+
+        assert named == [], f"the untracked header was named: {named!r}"
 
     def test_a_recorded_dependency_file_in_the_build_tree_is_never_written(self, repo: FixtureRepo, run: Run) -> None:
         """An entry with `-MD -MF <build tree path>` leaves nothing there: the recompile writes its list elsewhere.
@@ -457,7 +484,46 @@ class TestOwnLaunches:
         fixtures.build_valid(self.repo)
         cpp_project.assert_toolchain()
         self.repo.commit()
-        prepare(self.repo)
+        self.project = cpp_project.Compiled(self.repo)
+        self.project.prepare()
+        self.directory = tmp_path
+
+    def compiler(self, body: str) -> str:
+        """Write a compiler that answers as the real one except where the body decides.
+
+        Args:
+            body: Shell lines run before the real compiler gets the arguments.
+
+        Returns:
+            The compiler's absolute path.
+        """
+        real = shutil.which("g++")
+        assert real is not None, "g++ is not on PATH"
+        path = self.directory / "compiler.sh"
+        path.write_text(f'#!/bin/sh\n{body}\nexec {real} "$@"\n', encoding="utf-8")
+        path.chmod(0o755)
+        return str(path)
+
+    def launch_entries(
+        self,
+        files: dict[str, str],
+        entries: list[tuple[str, tuple[str, ...], str | None]],
+        untracked: dict[str, str] | None = None,
+    ) -> Run:
+        """Stage the files, add each entry with the compiler it names, and launch `cpp`.
+
+        Args:
+            files: The tracked files to write, by path.
+            entries: Each entry's source, its arguments and the compiler it runs, None for the real one.
+            untracked: Files written after the commit, never tracked, by path.
+
+        Returns:
+            The run.
+        """
+        self.project.stage(files, untracked)
+        made = [self.project.entry(path, arguments, compiler=compiler) for path, arguments, compiler in entries]
+        self.project.extend(made)
+        return self.repo.launch(CHECK)
 
     def test_the_valid_project_passes_with_every_part_run(self) -> None:
         """The shared project: `passed`, the nine parts in order, and no finding naming any of its files."""
@@ -480,6 +546,136 @@ class TestOwnLaunches:
         assert run.verdict == "failed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
         assert any(".clang-format" in line for line in section_lines(run, "floor")), f"floor was:\n{run.output}"
 
+    def assert_verdict(self, run: Run, verdict: str) -> None:
+        """Assert the run ended with a verdict.
+
+        Args:
+            run: The run.
+            verdict: The expected verdict words.
+        """
+        assert run.verdict == verdict, f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
+
+    def test_a_source_in_the_first_database_only_fails_for_the_second_naming_it_and_the_database(self) -> None:
+        """Two declared databases, the second the first less one entry: the dropped source fails for the second."""
+        second = f"{cpp_project.BUILD}/second.json"
+        dropped = f"{GROUND}/src/clean.cpp"
+        entries = json.loads((self.repo.root / DATABASE).read_text(encoding="utf-8"))
+        kept = [entry for entry in entries if not str(entry["file"]).endswith(dropped)]
+        assert len(kept) == len(entries) - 1, f"the entry of {dropped} was not found once in {len(entries)} entries"
+        self.repo.write(second, json.dumps(kept), tracked=False)
+        rewrite_cpp(self.repo, **{"compile-commands": [DATABASE, second]})
+
+        run = self.repo.launch(CHECK)
+
+        found = [line for line in section_lines(run, "warnings") if dropped in line and "second.json" in line]
+        self.assert_verdict(run, "failed")
+        assert found, f"warnings held no line naming {dropped} and second.json:\n{run.output}"
+
+    def test_a_compile_error_in_a_tracked_file_fails_naming_it_and_its_warnings_are_still_failed(self) -> None:
+        """An entry that does not compile, its error in a tracked file: failed, error and warning both located."""
+        path = f"{SEEDS}/broken.cpp"
+        text = lines("int seedBroken() {", "    int unused = 1;", "    return undeclared;", "}")
+
+        run = self.launch_entries({path: text}, [(path, STD17, None)])
+
+        self.assert_verdict(run, "failed")
+        assert lines_under(run, "warnings", path, "undeclared", at(text, "undeclared")), f"warnings:\n{run.output}"
+        assert lines_under(run, "warnings", path, "-Wunused-variable", at(text, "int unused")), (
+            f"warnings:\n{run.output}"
+        )
+
+    def test_an_error_only_in_an_untracked_header_is_not_judged_naming_the_first_error(self) -> None:
+        """A tracked source including an untracked header holding `#error`: the entry does not compile, not judged."""
+        path = f"{SEEDS}/uses_broken.cpp"
+        header_path = f"{SEEDS}/broken/broken.hpp"
+
+        run = self.launch_entries(
+            {path: lines("#include <broken.hpp>")},
+            [(path, ("-I{root}/" + f"{SEEDS}/broken", *STD17), None)],
+            {header_path: lines("#error seeded failure")},
+        )
+
+        self.assert_verdict(run, "not judged")
+        assert any("seeded failure" in line for line in section_lines(run, "warnings")), f"warnings:\n{run.output}"
+
+    def test_a_compiler_that_cannot_start_is_not_judged_naming_the_entry(self) -> None:
+        """An entry whose compiler path does not exist: not judged, a line naming the entry's source."""
+        path = f"{SEEDS}/unstarted.cpp"
+
+        run = self.launch_entries(
+            {path: lines("int seedUnstarted() {", "    return 1;", "}")}, [(path, STD17, "/nonexistent/compiler/g++")]
+        )
+
+        self.assert_verdict(run, "not judged")
+        assert any(path in line for line in section_lines(run, "warnings")), f"warnings:\n{run.output}"
+
+    def test_a_missing_database_is_not_judged_for_the_part_and_every_part_is_still_printed(self) -> None:
+        """The declared database absent: `warnings` names its path as not judged and the nine parts still print."""
+        (self.repo.root / DATABASE).unlink()
+
+        run = self.repo.launch(CHECK)
+
+        self.assert_verdict(run, "not judged")
+        assert any(NOT_JUDGED in line and DATABASE in line for line in section_lines(run, "warnings")), (
+            f"warnings:\n{run.output}"
+        )
+        assert list(_testing.sections(run.output, CHECK)) == list(PARTS), f"parts were {run.output!r}"
+
+    def test_no_compile_commands_key_is_not_judged_for_warnings_while_a_format_seed_is_still_reported(self) -> None:
+        """Without `[cpp] compile-commands`, `warnings` prints the key's absence; `format` still fails a seed."""
+        path = f"{SEEDS}/misformatted.cpp"
+        self.project.stage({path: lines("int  seedMisformatted(){return 1;}")})
+        rewrite_cpp(self.repo, **{"compile-commands": None})
+
+        run = self.repo.launch(CHECK)
+
+        self.assert_verdict(run, "not judged")
+        assert section_lines(run, "warnings") == [f"{NOT_JUDGED}wise-ci.toml has no [cpp] compile-commands"], (
+            f"warnings:\n{run.output}"
+        )
+        assert any(path in line for line in section_lines(run, "format")), f"format:\n{run.output}"
+
+    def test_a_header_that_compiles_under_no_entry_is_not_judged_naming_it(self) -> None:
+        """A tracked header holding `#error`, in no entry's dependency list: compiled alone it fails, not judged."""
+        path = f"{SEEDS}/refuses.hpp"
+
+        run = self.launch_entries({path: header("SEEDS_REFUSES_HPP", "#error seeded failure")}, [])
+
+        self.assert_verdict(run, "not judged")
+        assert any(NOT_JUDGED in line and path in line for line in section_lines(run, "warnings")), (
+            f"warnings:\n{run.output}"
+        )
+
+    def test_a_compiler_defining_clang_is_not_judged_since_the_warning_set_is_gccs(self) -> None:
+        """A wrapper whose predefined macros hold `__clang__`: the entry is not judged, with the set's reason."""
+        path = f"{SEEDS}/wrapped.cpp"
+        real = shutil.which("g++")
+        assert real is not None, "g++ is not on PATH"
+        wrapper = self.compiler(f'case "$*" in *-dM*) {real} "$@"; echo "#define __clang__ 1"; exit 0 ;; esac')
+
+        run = self.launch_entries({path: lines("int seedWrapped() {", "    return 1;", "}")}, [(path, STD17, wrapper)])
+
+        self.assert_verdict(run, "not judged")
+        assert any("(the standard's warning set is GCC's)" in line for line in section_lines(run, "warnings")), (
+            f"warnings:\n{run.output}"
+        )
+
+    def test_a_compiler_of_another_version_than_the_pin_fails_naming_the_compiler_and_both_versions(self) -> None:
+        """A compiler whose `-dumpfullversion` prints 15.3.0 against the pin: failed, naming it and both versions."""
+        path = f"{SEEDS}/other_version.cpp"
+        pin = cpp_project.pin(cpp_project.COMPILER_PIN)
+        wrapper = self.compiler('case "$1" in -dumpfullversion) echo 15.3.0; exit 0 ;; esac')
+
+        run = self.launch_entries(
+            {path: lines("int seedOtherVersion() {", "    return 1;", "}")}, [(path, STD17, wrapper)]
+        )
+
+        found = [
+            line for line in section_lines(run, "warnings") if wrapper in line and "15.3.0" in line and pin in line
+        ]
+        self.assert_verdict(run, "failed")
+        assert found, f"warnings held no line naming {wrapper}, 15.3.0 and {pin}:\n{run.output}"
+
 
 class TestWiring(wiring.ConfigWiring, wiring.MiseWiring, wiring.NothingToJudge):
     """The shapes every language check carries, instantiated for `cpp`.
@@ -493,4 +689,3 @@ class TestWiring(wiring.ConfigWiring, wiring.MiseWiring, wiring.NothingToJudge):
     CHECK = CHECK
     NOTHING_LINE = None
     build_valid = staticmethod(fixtures.build_valid)
-

@@ -12,12 +12,16 @@ framework. It declares `[environment] prepare`, `[cpp] compile-commands`, `[cpp]
 """
 
 import json
+import os
+import shlex
 import shutil
 import subprocess
 import tomllib
+from collections.abc import Collection, Mapping
 from pathlib import Path
 
-from wise_ci._testing.repo import FixtureRepo
+from wise_ci import _config, _runner
+from wise_ci._testing.repo import FixtureRepo, Run
 
 ROOT = Path(__file__).resolve().parents[2]
 ROOT_MISE = ROOT / "mise.toml"
@@ -37,6 +41,7 @@ LONG_LINE = (
 )[:120]
 FLIGHT_UNIT = f"{DIRECTORY}/fprime/Svc/Flight/Flight.cpp"
 FPRIME_HEADER = f"{DIRECTORY}/fprime/Fw/FwTypes.hpp"
+ENTRY_OBJECT = "seed.o"
 
 FILES = {
     f"{DIRECTORY}/.gitignore": "build/\n",
@@ -331,3 +336,105 @@ def assert_toolchain() -> None:
     assert tidy is not None, "clang-tidy: expected 23.1.8, found none on PATH"
     named = subprocess.run([tidy, "--version"], capture_output=True, text=True, check=False).stdout
     assert "23.1.8" in named, f"clang-tidy: expected 23.1.8, found {named.strip()!r}"
+
+
+class Compiled:
+    """A committed project over a repository, the compile database its own prepare writes and the entries a case adds.
+
+    Attributes:
+        repo: The repository holding the valid project.
+    """
+
+    def __init__(self, repo: FixtureRepo) -> None:
+        """Hold the repository.
+
+        Args:
+            repo: The repository holding the valid project.
+        """
+        self.repo = repo
+
+    def prepare(self) -> None:
+        """Run the repository's own prepare, as the runner does, so its database exists."""
+        config = _config.read(self.repo.root)
+        assert config is not None, "the valid project declares no wise-ci.toml"
+        answer = _runner._run_prepare(self.repo.root, config.prepare)
+        assert answer == "passed", f"the repository's prepare was {answer!r}"
+
+    def entry(
+        self, path: str, arguments: tuple[str, ...], relative: bool = False, compiler: str | None = None
+    ) -> dict[str, object]:
+        """Write a database entry compiling one tracked source with the real compiler.
+
+        Args:
+            path: The source's repository path.
+            arguments: The arguments before `-c`, `{root}` standing for the repository's root.
+            relative: Whether the entry is hand-written: a `command` string and a `file` relative to its directory.
+            compiler: The compiler's path, or None for the real one on `PATH`.
+
+        Returns:
+            The entry, in the JSON Compilation Database format.
+        """
+        compiler = compiler or shutil.which("g++")
+        assert compiler is not None, "g++ is not on PATH"
+        root = str(self.repo.root)
+        directory = self.repo.root / BUILD
+        words = [compiler, *(word.format(root=root) for word in arguments), "-c"]
+        if relative:
+            file = os.path.relpath(self.repo.root / path, directory)
+            return {
+                "directory": str(directory),
+                "command": shlex.join([*words, file, "-o", ENTRY_OBJECT]),
+                "file": file,
+            }
+        return {
+            "directory": str(directory),
+            "file": str(self.repo.root / path),
+            "arguments": [*words, str(self.repo.root / path), "-o", ENTRY_OBJECT],
+        }
+
+    def extend(self, entries: list[dict[str, object]]) -> None:
+        """Add entries to the database the prepare wrote.
+
+        Args:
+            entries: The entries to add.
+        """
+        path = self.repo.root / DATABASE
+        path.write_text(json.dumps([*json.loads(path.read_text(encoding="utf-8")), *entries]), encoding="utf-8")
+
+    def stage(self, files: Mapping[str, str], untracked: Mapping[str, str] | None = None) -> None:
+        """Track the files, commit, write the untracked files and run the repository's prepare.
+
+        Args:
+            files: The tracked files to write, by path.
+            untracked: Files written after the commit, never tracked, by path.
+        """
+        assert_toolchain()
+        self.repo.seed(dict(files))
+        self.repo.commit()
+        for path, text in (untracked or {}).items():
+            self.repo.write(path, text, tracked=False)
+        self.prepare()
+
+    def launch(
+        self,
+        check: str,
+        files: Mapping[str, str],
+        arguments: Mapping[str, tuple[str, ...]],
+        relative: Collection[str] = (),
+        untracked: Mapping[str, str] | None = None,
+    ) -> Run:
+        """Stage the files, add each one's own database entry and launch a check.
+
+        Args:
+            check: The check to launch.
+            files: The tracked files to write, by path.
+            arguments: The arguments before `-c` of each file's own database entry; a file not named has none.
+            relative: The files whose entry is hand-written, a `command` and a relative `file`.
+            untracked: Files written after the commit, never tracked, by path.
+
+        Returns:
+            The run.
+        """
+        self.stage(files, untracked)
+        self.extend([self.entry(path, words, path in relative) for path, words in arguments.items()])
+        return self.repo.launch(check)
