@@ -43,11 +43,13 @@ class TestChildEnv:
         _testing.set_environ(monkeypatch, CALLER)
 
     def assert_child_env_is(self, expected: dict[str, str]) -> None:
-        """Assert the returned mapping, whole.
+        """Assert the returned mapping, whole, with the variable pytest sets for the running phase taken out first.
 
         Args:
             expected: The mapping `child_env()` must return.
         """
+        self.monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+
         found = environment.child_env()
 
         assert found == expected, f"child_env was {found}, expected {expected}"

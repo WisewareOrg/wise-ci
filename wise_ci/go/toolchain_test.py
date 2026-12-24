@@ -86,18 +86,29 @@ class TestOwnPins:
 
         assert found == [], f"pins were {found!r}"
 
-    @pytest.mark.parametrize("path", ["broken/go.mod", "broken/go.work"])
-    def test_a_go_mod_or_go_work_that_go_cannot_read_raises_unreadable_naming_it(self, path: str) -> None:
-        """`go mod edit -json` or `go work edit -json` exits non-zero over it, so the part is not judged, naming it.
-
-        Args:
-            path: The file go cannot read.
-        """
-        self.repo.seed({path: "this is not a go file {\n"})
+    def test_a_go_mod_that_go_cannot_read_raises_unreadable_naming_it(self) -> None:
+        """`go mod edit -json` exits non-zero over it, so the part is not judged, naming the file."""
+        self.repo.seed({"broken/go.mod": "this is not a go.mod {\n"})
 
         with pytest.raises(Unreadable) as raised:
             toolchain.own_pins(self.repo.root)
 
-        assert (raised.value.path, raised.value.why) == (path, "does not parse"), (
+        assert (raised.value.path, raised.value.why) == ("broken/go.mod", "does not parse"), (
             f"raised {raised.value.path!r}, {raised.value.why!r}"
         )
+
+    def test_a_go_work_toolchain_line_after_leading_space_is_a_pin_of_its_next_word_as_written(self) -> None:
+        """The line is read as text: leading space and a trailing comment do not change the pin."""
+        self.repo.seed({"go.work": "go 1.26\n\n  toolchain go1.26.0 // pinned for the build\n"})
+
+        found = self.own_pins()
+
+        assert found == [Pin("go.work", "toolchain", "go1.26.0")], f"pins were {found!r}"
+
+    def test_a_commented_toolchain_line_in_a_go_work_is_no_pin(self) -> None:
+        """A `//` comment naming a toolchain is no `toolchain` line."""
+        self.repo.seed({"go.work": "go 1.26\n\n// toolchain go1.25.0\n"})
+
+        found = self.own_pins()
+
+        assert found == [], f"pins were {found!r}"
