@@ -898,3 +898,381 @@ class TestImagePins:
             self.pins("go", {path: text})
 
         assert (raised.value.path, raised.value.why) == (path, why), f"raised {raised.value!r}"
+
+
+def recipe(line: str) -> dict[str, str]:
+    """Write a justfile whose one recipe holds one line.
+
+    Args:
+        line: The recipe's line.
+
+    Returns:
+        The justfile as a path-to-text mapping.
+    """
+    return {"justfile": f"build:\n    {line}\n"}
+
+
+def step(run: str, *, env: str = "") -> dict[str, str]:
+    """Write a workflow whose one step runs one command.
+
+    Args:
+        run: The step's `run:` text.
+        env: Lines placed at the workflow's top level, before `jobs:`.
+
+    Returns:
+        The workflow as a path-to-text mapping.
+    """
+    return {".github/workflows/a.yml": f"on: push\n{env}jobs:\n  a:\n    steps:\n      - run: {run}\n"}
+
+
+WORKFLOW_PATH = ".github/workflows/a.yml"
+UV_PIN = Pin("justfile", "--python", "3.12")
+SHORT_PIN = Pin("justfile", "-p", "3.12")
+
+
+class TestManagers:
+    """`managers`: every pin of another manager's file, environment variable or command, sorted, for one language."""
+
+    @pytest.fixture(autouse=True)
+    def setup(self, tmp_path: Path) -> None:
+        """Create the fixture repository.
+
+        Args:
+            tmp_path: The case's temporary directory.
+        """
+        self.repo = FixtureRepo(tmp_path / "repo")
+        self.repo.commit()
+
+    def managers(self, language: _toolchain.Language, files: Mapping[str, str | bytes | Untracked]) -> tuple[Pin, ...]:
+        """Seed the files and read the other managers' pins of one language.
+
+        Args:
+            language: The language.
+            files: The files to seed, by path.
+
+        Returns:
+            The pins `managers` gives.
+        """
+        self.repo.seed(dict(files))
+        return _toolchain.managers(self.repo.root, language)
+
+    @pytest.mark.parametrize(
+        ("files", "expected"),
+        [
+            pytest.param(
+                {"Pipfile": '[requires]\npython_version = "3.12"\n'},
+                Pin("Pipfile", "python_version", "3.12"),
+                id="pipfile-python-version",
+            ),
+            pytest.param(
+                {"Pipfile": '[requires]\npython_full_version = "3.12.1"\n'},
+                Pin("Pipfile", "python_full_version", "3.12.1"),
+                id="pipfile-python-full-version",
+            ),
+            pytest.param(
+                {"runtime.txt": "python-3.12.1\n"}, Pin("runtime.txt", "runtime.txt", "python-3.12.1"), id="runtime-txt"
+            ),
+            pytest.param(
+                {"environment.yml": "dependencies:\n  - python=3.12\n  - pip\n"},
+                Pin("environment.yml", "python", "=3.12"),
+                id="environment-yml-equals",
+            ),
+            pytest.param(
+                {"environment.yaml": "dependencies:\n  - python>=3.12\n"},
+                Pin("environment.yaml", "python", ">=3.12"),
+                id="environment-yaml-at-least",
+            ),
+            pytest.param(
+                {"environment.yml": "dependencies:\n  - python\n"},
+                Pin("environment.yml", "python", ""),
+                id="environment-yml-with-no-version",
+            ),
+            pytest.param(
+                {"pyproject.toml": '[tool.poetry.dependencies]\npython = "^3.12"\n'},
+                Pin("pyproject.toml", "python", "^3.12"),
+                id="poetry",
+            ),
+            pytest.param(
+                {"pyproject.toml": '[tool.pixi.dependencies]\npython = "3.12.*"\n'},
+                Pin("pyproject.toml", "python", "3.12.*"),
+                id="pixi",
+            ),
+            pytest.param({".prototools": 'python = "3.12"\n'}, Pin(".prototools", "python", "3.12"), id="prototools"),
+            pytest.param(
+                {
+                    ".devcontainer.json": '{"features": {"ghcr.io/devcontainers/features/python:1": '
+                    '{"version": "3.12"}}}\n'
+                },
+                Pin(".devcontainer.json", "ghcr.io/devcontainers/features/python:1", "3.12"),
+                id="devcontainer-python-feature",
+            ),
+            pytest.param(
+                {"mise.toml": '[env]\nUV_PYTHON = "3.12"\n'}, Pin("mise.toml", "UV_PYTHON", "3.12"), id="uv-python"
+            ),
+            pytest.param(
+                {"mise.toml": '[env]\nUV_PYTHON = ""\n'}, Pin("mise.toml", "UV_PYTHON", ""), id="empty-uv-python"
+            ),
+        ],
+    )
+    def test_a_python_pin_in_another_managers_file_is_a_pin(self, files: dict[str, str], expected: Pin) -> None:
+        """Each of python's files, and `UV_PYTHON` in a mise file's `[env]`, gives its one pin.
+
+        Args:
+            files: The files to seed.
+            expected: The pin.
+        """
+        found = self.managers("python", files)
+
+        assert found == (expected,), f"managers was {found}"
+
+    @pytest.mark.parametrize(
+        ("files", "expected"),
+        [
+            pytest.param(recipe("uv sync --python 3.12"), UV_PIN, id="python-flag-and-a-word"),
+            pytest.param(recipe("uv sync --python=3.12"), UV_PIN, id="python-flag-with-an-equals"),
+            pytest.param(recipe("uv run -p 3.12 pytest"), SHORT_PIN, id="short-flag-and-a-word"),
+            pytest.param(recipe("uv run -p=3.12 pytest"), SHORT_PIN, id="short-flag-with-an-equals"),
+            pytest.param(recipe("uv run -p3.12 pytest"), SHORT_PIN, id="short-flag-attached"),
+            pytest.param(recipe("uvx -p 3.12 ruff"), SHORT_PIN, id="uvx"),
+            pytest.param(recipe("uv tool run --python 3.12 x"), UV_PIN, id="uv-tool-run"),
+            pytest.param(
+                step("uv sync --python 3.12"), Pin(WORKFLOW_PATH, "--python", "3.12"), id="in-a-workflow-step"
+            ),
+            pytest.param(
+                {"Dockerfile": "FROM scratch\nRUN uv sync --python 3.12\n"},
+                Pin("Dockerfile", "--python", "3.12"),
+                id="in-a-dockerfile-run",
+            ),
+        ],
+    )
+    def test_a_python_flag_of_uv_is_a_pin(self, files: dict[str, str], expected: Pin) -> None:
+        """A `--python` or `-p` among uv's own options, in a recipe, a step or a `RUN`, is a pin: flag and version.
+
+        Args:
+            files: The files to seed.
+            expected: The pin.
+        """
+        found = self.managers("python", files)
+
+        assert found == (expected,), f"managers was {found}"
+
+    @pytest.mark.parametrize(
+        "files",
+        [
+            pytest.param(recipe("uv run --with x pytest -p xdist"), id="the-flag-belongs-to-pytest"),
+            pytest.param(recipe("uvx ruff -p 3"), id="the-flag-belongs-to-the-tool-uvx-runs"),
+            pytest.param(recipe("uv run -- python -p 3"), id="the-flag-is-after-the-double-dash"),
+            pytest.param(
+                {"pyproject.toml": '[project]\nname = "x"\nrequires-python = ">=3.12"\n'},
+                id="requires-python-is-a-floor",
+            ),
+            pytest.param({"Pipfile": Untracked('[requires]\npython_version = "3.12"\n')}, id="an-untracked-pipfile"),
+            pytest.param({"build.sh": "#!/usr/bin/env bash\nuv sync -p 3.12\n"}, id="a-shell-file-is-not-read"),
+            pytest.param(recipe("uv sync $FLAG"), id="a-word-that-is-not-a-literal"),
+            pytest.param(
+                {"environment.yml": "dependencies:\n  - python-dateutil=2.9\n"}, id="another-package-named-python-x"
+            ),
+        ],
+    )
+    def test_what_is_not_another_managers_python_pin_gives_none(self, files: dict[str, str | Untracked]) -> None:
+        """A flag that is not uv's, a floor, an untracked file, a script and a non-literal word give no pin.
+
+        Args:
+            files: The files to seed.
+        """
+        found = self.managers("python", files)
+
+        assert found == (), f"managers was {found}"
+
+    @pytest.mark.parametrize(
+        ("files", "expected"),
+        [
+            pytest.param(
+                {"Pipfile": "[requires\n"}, Unreadable("Pipfile", DOES_NOT_PARSE), id="a-pipfile-that-does-not-parse"
+            ),
+            pytest.param(
+                {"environment.yml": "a: [unclosed\n"},
+                Unreadable("environment.yml", DOES_NOT_PARSE),
+                id="an-environment-file-that-does-not-parse",
+            ),
+        ],
+    )
+    def test_a_file_that_does_not_parse_is_unreadable(self, files: dict[str, str], expected: Unreadable) -> None:
+        """A `Pipfile` and an `environment.yml` that do not parse raise `Unreadable`, naming the file.
+
+        Args:
+            files: The files to seed.
+            expected: The `Unreadable` the call raises.
+        """
+        with pytest.raises(Unreadable) as raised:
+            self.managers("python", files)
+
+        assert (raised.value.path, raised.value.why) == (expected.path, expected.why), f"raised {raised.value!r}"
+
+    @pytest.mark.parametrize(
+        ("files", "expected"),
+        [
+            pytest.param(
+                recipe("GOTOOLCHAIN=go1.26.0 go build ./..."),
+                (Pin("justfile", "GOTOOLCHAIN", "go1.26.0"),),
+                id="gotoolchain-a-version",
+            ),
+            pytest.param(
+                recipe("GOTOOLCHAIN=$V go build ./..."),
+                (Pin("justfile", "GOTOOLCHAIN", ""),),
+                id="gotoolchain-not-a-literal",
+            ),
+            pytest.param(recipe("GOTOOLCHAIN=local go build ./..."), (), id="gotoolchain-local-is-none"),
+            pytest.param(recipe("GOROOT=/x go build ./..."), (Pin("justfile", "GOROOT", "/x"),), id="goroot-any-value"),
+            pytest.param(
+                {"Dockerfile": "FROM scratch\nENV GOTOOLCHAIN=go1.26.0\n"}, (), id="a-dockerfile-env-is-not-read"
+            ),
+        ],
+    )
+    def test_gos_environment_forms_are_pins_except_the_literal_local(
+        self, files: dict[str, str], expected: tuple[Pin, ...]
+    ) -> None:
+        """`GOTOOLCHAIN` of any value but `local` and `GOROOT` of any value are pins; a Dockerfile `ENV` is not read.
+
+        Args:
+            files: The files to seed.
+            expected: The pins.
+        """
+        found = self.managers("go", files)
+
+        assert found == expected, f"managers was {found}"
+
+    @pytest.mark.parametrize(
+        ("line", "name"),
+        [
+            pytest.param("go1.26.12 download", "go1.26.12", id="a-versioned-wrapper"),
+            pytest.param("go1.27rc1 download", "go1.27rc1", id="a-release-candidate-wrapper"),
+            pytest.param("go1.26 download", "go1.26", id="a-wrapper-with-no-patch"),
+            pytest.param(
+                "go install golang.org/dl/go1.26.12@latest",
+                "golang.org/dl/go1.26.12@latest",
+                id="go-install-of-the-wrapper",
+            ),
+            pytest.param(
+                "go run golang.org/dl/go1.26.12@latest download",
+                "golang.org/dl/go1.26.12@latest",
+                id="go-run-of-the-wrapper",
+            ),
+            pytest.param("go get golang.org/dl/go1.26.12", "golang.org/dl/go1.26.12", id="go-get-of-the-wrapper"),
+        ],
+    )
+    def test_a_golang_org_dl_wrapper_is_a_pin_named_by_the_word_that_names_it(self, line: str, name: str) -> None:
+        """A first word `go1.26.12` and the like, or a `golang.org/dl/` word of `go install`, `run` or `get`, is a pin.
+
+        Args:
+            line: The recipe line.
+            name: The pin's expected name, the word as written.
+        """
+        found = self.managers("go", recipe(line))
+
+        assert found == (Pin("justfile", name, ""),), f"managers was {found}"
+
+    def test_go_build_is_no_pin(self) -> None:
+        """A `go build ./...` names no wrapper."""
+        found = self.managers("go", recipe("go build ./..."))
+
+        assert found == (), f"managers was {found}"
+
+    def test_a_devcontainer_go_feature_is_a_pin_named_by_its_key(self) -> None:
+        """The `go` feature's key is the pin's name; its value is empty when the feature has no version."""
+        files = {".devcontainer.json": '{"features": {"ghcr.io/devcontainers/features/go:1": {}}}\n'}
+
+        found = self.managers("go", files)
+
+        assert found == (Pin(".devcontainer.json", "ghcr.io/devcontainers/features/go:1", ""),), f"managers was {found}"
+
+    @pytest.mark.parametrize(
+        ("files", "expected"),
+        [
+            pytest.param(
+                {"mise.toml": '[env]\nUV_PYTHON = "3.12"\n'}, (Pin("mise.toml", "UV_PYTHON", "3.12"),), id="mise-env"
+            ),
+            pytest.param({"mise.toml": '[env]\n_.file = ".env"\n'}, (), id="a-directive-key-is-skipped"),
+            pytest.param(
+                step("echo", env="env:\n  UV_PYTHON: 3.12\n"),
+                (Pin(WORKFLOW_PATH, "UV_PYTHON", "3.12"),),
+                id="workflow-env",
+            ),
+            pytest.param(
+                {
+                    WORKFLOW_PATH: "on: push\njobs:\n  a:\n    env:\n      UV_PYTHON: 3.12\n    steps:\n      - run: echo\n"
+                },
+                (Pin(WORKFLOW_PATH, "UV_PYTHON", "3.12"),),
+                id="job-env",
+            ),
+            pytest.param(
+                {
+                    WORKFLOW_PATH: "on: push\njobs:\n  a:\n    steps:\n      - run: echo\n        env:\n          UV_PYTHON: 3.12\n"
+                },
+                (Pin(WORKFLOW_PATH, "UV_PYTHON", "3.12"),),
+                id="step-env",
+            ),
+            pytest.param(
+                recipe("UV_PYTHON=3.12 uv sync"),
+                (Pin("justfile", "UV_PYTHON", "3.12"),),
+                id="a-recipes-prefix-assignment",
+            ),
+            pytest.param(
+                step("UV_PYTHON=3.12 uv sync"),
+                (Pin(WORKFLOW_PATH, "UV_PYTHON", "3.12"),),
+                id="a-steps-prefix-assignment",
+            ),
+            pytest.param(
+                recipe("export UV_PYTHON=3.12"), (Pin("justfile", "UV_PYTHON", "3.12"),), id="an-export-clause"
+            ),
+            pytest.param({"Dockerfile": "FROM scratch\nENV UV_PYTHON=3.12\n"}, (), id="a-dockerfile-env-is-not-read"),
+        ],
+    )
+    def test_uv_python_is_read_in_each_place_an_environment_variable_is_set(
+        self, files: dict[str, str], expected: tuple[Pin, ...]
+    ) -> None:
+        """A mise `[env]` key, a workflow, job or step `env:`, a prefix assignment and an `export` clause give a pin.
+
+        Args:
+            files: The files to seed.
+            expected: The pins.
+        """
+        found = self.managers("python", files)
+
+        assert found == expected, f"managers was {found}"
+
+    @pytest.mark.parametrize(
+        ("files", "expected"),
+        [
+            pytest.param(
+                {
+                    "runtime.txt": "python-3.12.1\n",
+                    "Pipfile": '[requires]\npython_version = "3.12"\npython_full_version = "3.12.1"\n',
+                },
+                (
+                    Pin("Pipfile", "python_full_version", "3.12.1"),
+                    Pin("Pipfile", "python_version", "3.12"),
+                    Pin("runtime.txt", "runtime.txt", "python-3.12.1"),
+                ),
+                id="in-path-then-name-order-not-the-order-found",
+            ),
+            pytest.param(
+                {
+                    WORKFLOW_PATH: 'on: push\njobs:\n  a:\n    env:\n      UV_PYTHON: "3.12"\n    steps:\n'
+                    '      - run: echo\n        env:\n          UV_PYTHON: "3.12"\n'
+                },
+                (Pin(WORKFLOW_PATH, "UV_PYTHON", "3.12"), Pin(WORKFLOW_PATH, "UV_PYTHON", "3.12")),
+                id="equal-pins-are-both-kept",
+            ),
+        ],
+    )
+    def test_the_pins_come_sorted_with_duplicates_kept(self, files: dict[str, str], expected: tuple[Pin, ...]) -> None:
+        """`managers` gives `tuple(sorted(pins))` by `Pin`'s fields, and drops no equal pin.
+
+        Args:
+            files: The files to seed.
+            expected: The pins, written in sorted order.
+        """
+        found = self.managers("python", files)
+
+        assert found == expected, f"managers was {found}"

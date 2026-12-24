@@ -151,7 +151,7 @@ class TestExecutable:
         self.home = tmp_path / "home"
         self.home.mkdir()
         self.lint = tool_key("golangci-lint")
-        self.vuln = tool_key("govulncheck")
+        self.other = tool_key("sh")
         monkeypatch.setenv("HOME", str(self.home))
 
     def trusted_marker(self, config: Path) -> Path:
@@ -217,12 +217,12 @@ class TestExecutable:
         assert found.name == "golangci-lint", f"executable returned {found}"
 
     def test_another_tools_zeroed_checksums_leave_the_named_tool_installable(self) -> None:
-        """With govulncheck's lock entries zeroed in the package copy, golangci-lint still installs."""
+        """With shfmt's lock entries zeroed in the package copy, golangci-lint still installs."""
         parent = self.tmp_path / "scratch"
         lock = package_copy(parent) / "_tools" / "mise.lock"
         original = lock.read_text()
-        lock.write_text(zero_checksums(original, self.vuln))
-        assert lock.read_text() != original, f"{self.vuln} has no checksum in the shipped lock to zero"
+        lock.write_text(zero_checksums(original, self.other))
+        assert lock.read_text() != original, f"{self.other} has no checksum in the shipped lock to zero"
 
         done = run_in_copy(parent, PROGRAM, self.lint, "golangci-lint")
 
@@ -246,7 +246,6 @@ class TestNotJudged:
         self.copy = package_copy(self.parent)
         self.cold = tmp_path / "cold-cache"
         self.lint = tool_key("golangci-lint")
-        self.vuln = tool_key("govulncheck")
 
     def run(self, tool: str, binary: str, **env: str) -> tuple[str, list[str]]:
         """Run `executable("probe", ...)` in a child over the copy, under a cold cache unless the case sets another.
