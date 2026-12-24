@@ -197,13 +197,15 @@ class UntouchedTree(Wiring):
 
 
 class NothingToJudge:
-    """A repository holding only a README is nothing to judge: exit 0 and no part section.
+    """A repository holding only a README is nothing to judge: exit 0, no part section and the check's one line.
 
     Attributes:
         CHECK: The check's name.
+        NOTHING_LINE: The one line the check prints on standard output, or None when it prints nothing.
     """
 
     CHECK: str
+    NOTHING_LINE: str | None
 
     @pytest.fixture(autouse=True)
     def nothing_setup(self, tmp_path: Path) -> None:
@@ -217,11 +219,13 @@ class NothingToJudge:
         self.bare.commit()
 
     def test_a_repository_with_nothing_for_the_check_is_nothing_to_judge(self) -> None:
-        """The check ends `nothing to judge`, printing no part."""
+        """The check ends `nothing to judge`, printing no part and exactly its one line, or nothing."""
         run = self.bare.launch(self.CHECK)
 
         assert run.verdict == "nothing to judge", f"verdict was {run.verdict!r}; output:\n{run.output}"
         assert _testing.sections(run.output, self.CHECK) == {}, f"a part ran; output:\n{run.output}"
+        expected = "" if self.NOTHING_LINE is None else f"{self.NOTHING_LINE}\n"
+        assert run.output == expected, f"standard output was {run.output!r}, expected {expected!r}"
 
 
 class AuditRecordWiring:

@@ -493,11 +493,13 @@ class TestWiring(wiring.ConfigWiring, wiring.NothingToJudge, wiring.AuditRecordW
 
     Attributes:
         CHECK: The check's name.
+        NOTHING_LINE: The line printed with nothing to judge; the check prints none.
         ECOSYSTEM: The ecosystem as `wise-ci.toml` spells it.
         build_valid: The check's builder of its valid repository.
     """
 
     CHECK = CHECK
+    NOTHING_LINE = None
     ECOSYSTEM = "PyPI"
     build_valid = staticmethod(fixtures.build_valid)
 

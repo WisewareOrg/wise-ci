@@ -943,11 +943,13 @@ class TestWiring(
 
     Attributes:
         CHECK: The check's name.
+        NOTHING_LINE: The line printed with nothing to judge; the check prints none.
         JUNIT_PART: The part that reads the JUnit report.
         build_valid: The check's builder of its valid repository.
     """
 
     CHECK = CHECK
+    NOTHING_LINE = None
     JUNIT_PART = "skips"
     build_valid = staticmethod(fixtures.build_valid)
 
