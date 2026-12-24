@@ -1176,6 +1176,33 @@ class TestOwnLaunches:
         assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
         assert line in section_lines(run, "reach"), f"reach was:\n{run.output}"
 
+    def test_a_header_whose_host_entry_names_an_absent_directory_makes_reach_not_judged_naming_each_header(
+        self,
+    ) -> None:
+        """Every entry's `directory` is absent: each product header prints the error of the compile that could not start."""
+        absent = "/nonexistent/directory"
+        self.repo.declare_key("cpp", "test", BUILD_AND_TEST)
+        self.compiled.stage({})
+        entries = _entries(self.repo.root / cpp_project.DATABASE)
+        for entry in entries:
+            entry["file"] = str((Path(str(entry["directory"])) / str(entry["file"])).resolve())
+            entry["directory"] = absent
+        _write_entries(self.repo.root / cpp_project.DATABASE, entries)
+
+        run = self.repo.launch(CHECK)
+
+        cause = str(FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), absent))
+        headers = [
+            f"{GROUND}/binding/Python.h",
+            f"{GROUND}/fprime/Fw/FwTypes.hpp",
+            f"{GROUND}/fprime/Svc/Flight/Flight.hpp",
+            f"{GROUND}/include/cppsrc/clean.h",
+        ]
+        assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
+        assert section_lines(run, "reach") == [f"not judged: {header}: {cause}" for header in headers], (
+            f"reach was:\n{run.output}"
+        )
+
     def test_the_test_command_runs_with_the_sanitizer_runtimes_preloaded_and_the_two_option_variables(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
