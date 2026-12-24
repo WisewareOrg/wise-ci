@@ -849,6 +849,49 @@ class TestStatusTable:
             f"tests' section was {found.get('tests')!r}"
         )
 
+    def test_a_vitest_that_exits_2_with_no_failing_test_fails_tests_naming_the_project_and_the_status(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+    ) -> None:
+        """The one Vitest call runs for real and is reported as exiting 2: `tests` holds the one line, and the run fails.
+
+        Args:
+            tmp_path: The case's temporary directory.
+            monkeypatch: The case's patcher.
+            capfd: Captures what the check prints, at the descriptor, since npm streams its output.
+        """
+        repo = FixtureRepo(tmp_path / "repo")
+        fixtures.build_valid(repo)
+        typescript_project.assert_toolchain()
+        repo.commit()
+        monkeypatch.chdir(repo.root)
+        _testing.set_environ(monkeypatch, repo.env)
+        real = cast("Callable[..., subprocess.CompletedProcess[str]]", subprocess.run)
+
+        def answer(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+            """Run the one Vitest call and report its status as 2; pass every other call through.
+
+            Args:
+                args: The command.
+                **kwargs: The call's keyword arguments.
+
+            Returns:
+                The completed process.
+            """
+            done = real(args, **kwargs)
+            if len(args) > 1 and "node_modules/vitest/vitest.mjs" in str(args[1]):
+                return subprocess.CompletedProcess(args, 2, done.stdout, done.stderr)
+            return done
+
+        monkeypatch.setattr(subprocess, "run", answer)
+
+        verdict = check.main()
+
+        found = _testing.sections(capfd.readouterr().out, CHECK)
+        assert verdict == Verdict.FAILED, f"verdict was {verdict!r}; sections were {found!r}"
+        assert found["tests"].strip("\n").splitlines() == [f"{SRC}: vitest exited 2"], (
+            f"tests' section was {found['tests']!r}"
+        )
+
 
 class TestWiring(wiring.ConfigWiring, wiring.NothingToJudge, wiring.AbsentLocation, wiring.CoverageKeys):
     """The shapes every coverage check carries, instantiated for `typescript_coverage`.
