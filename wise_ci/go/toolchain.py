@@ -50,9 +50,16 @@ def _work_toolchains(root: Path, path: str) -> list[str]:
 
     Returns:
         The word after `toolchain` on each line whose first word, outside a `//` comment, is `toolchain`.
+
+    Raises:
+        Unreadable: When the file is not UTF-8.
     """
+    try:
+        text = (root / path).read_bytes().decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise Unreadable(path, "does not parse") from error
     found = []
-    for line in (root / path).read_text(encoding="utf-8", errors="replace").splitlines():
+    for line in text.splitlines():
         words = line.split("//", 1)[0].split()
         if len(words) > 1 and words[0] == "toolchain":
             found.append(words[1])
@@ -70,7 +77,7 @@ def own_pins(root: Path) -> tuple[Pin, ...]:
         `go.mod` and each `toolchain` line of a tracked `go.work`.
 
     Raises:
-        Unreadable: When `go` cannot read a `go.mod`.
+        Unreadable: When `go` cannot read a `go.mod`, or a `go.work` is not UTF-8.
     """
     pins: list[Pin] = []
     for path in sorted(tracked(root)):
