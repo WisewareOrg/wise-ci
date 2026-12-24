@@ -1,0 +1,90 @@
+{
+  "config": {
+    "protocol_version": "v1.0.0",
+    "scanner_name": "govulncheck",
+    "scanner_version": "v1.11.0",
+    "db": "file:///advisory-fixture",
+    "db_last_modified": "2026-12-16T21:59:06Z",
+    "go_version": "go1.26.12",
+    "scan_level": "symbol",
+    "scan_mode": "source"
+  }
+}
+{
+  "osv": {
+    "schema_version": "1.3.1",
+    "id": "GO-2099-0001",
+    "modified": "2026-12-16T21:59:06Z",
+    "published": "2026-12-16T21:59:06Z",
+    "aliases": [
+      "CVE-2099-0001"
+    ],
+    "summary": "A fixture advisory against the standard library",
+    "details": "A fixture advisory against fmt.Println, written for the adapter's standard-library row.",
+    "affected": [
+      {
+        "package": {
+          "name": "stdlib",
+          "ecosystem": "Go"
+        },
+        "ranges": [
+          {
+            "type": "SEMVER",
+            "events": [
+              {
+                "introduced": "0"
+              },
+              {
+                "fixed": "1.99.0"
+              }
+            ]
+          }
+        ],
+        "ecosystem_specific": {
+          "imports": [
+            {
+              "path": "fmt",
+              "symbols": [
+                "Println"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "database_specific": {
+      "url": "https://pkg.go.dev/vuln/GO-2099-0001"
+    }
+  }
+}
+{
+  "finding": {
+    "osv": "GO-2099-0001",
+    "fixed_version": "v1.99.0",
+    "trace": [
+      {
+        "module": "stdlib",
+        "version": "v1.26.12",
+        "package": "fmt",
+        "function": "Println",
+        "position": {
+          "filename": "src/fmt/print.go",
+          "offset": 9500,
+          "line": 314,
+          "column": 6
+        }
+      },
+      {
+        "module": "example.com/m",
+        "package": "example.com/m",
+        "function": "main",
+        "position": {
+          "filename": "main.go",
+          "offset": 88,
+          "line": 6,
+          "column": 26
+        }
+      }
+    ]
+  }
+}
