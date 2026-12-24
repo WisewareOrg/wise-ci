@@ -1,8 +1,10 @@
 """Specifies the runner: verdicts, selection, what a child sees, CI reporting and discovery."""
 
+import errno
 import importlib
 import itertools
 import json
+import os
 import sys
 from collections.abc import Iterator, Mapping
 from contextlib import ExitStack
@@ -11,8 +13,10 @@ from typing import NamedTuple, cast
 
 import pytest
 
-from wise_ci import _runner
+from wise_ci import _config, _runner
 from wise_ci._testing.repo import FixtureRepo, compose
+from wise_ci._testing.sarif import document
+from wise_ci._testing.sarif import result as sarif_result
 
 PASS = "return Verdict.PASSED"
 FAIL = "return Verdict.FAILED"
@@ -40,6 +44,10 @@ PRINT_ARGUMENTS = 'import json, sys\nprint("arguments=" + json.dumps(sys.argv[1:
 PRINT_WORKING_DIRECTORY = 'import os\nprint("cwd=" + os.getcwd())'
 PRINT_TOKEN = 'import os\nprint("token=" + str(os.environ.get("GITHUB_TOKEN")))'
 WRITE_PREPARED_MARKER = f'from pathlib import Path\nPath("{MARKER_FILE}").write_text("ran")'
+REWRITE_TRACKED_FILE = 'from pathlib import Path\nPath("tracked.txt").write_text("changed\\n")'
+DELETE_TRACKED_FILE = 'from pathlib import Path\nPath("tracked.txt").unlink()'
+WRITE_UNTRACKED_FILE = 'from pathlib import Path\nPath("new.txt").write_text("new\\n")'
+RUNNER_TEMP_UNSET = "codeql-sarif: RUNNER_TEMP is not set; this option runs in the CodeQL analysis job\n"
 PRINT_PREPARED_MARKER = f'print("prepared=" + str(Path("{MARKER_FILE}").exists())); return Verdict.PASSED'
 
 
@@ -561,8 +569,6 @@ class TestRunner:
 
     def test_an_invalid_file_is_a_not_judged_row_with_the_readers_message(self) -> None:
         """An invalid file's row reads `not judged (<message>)` with the reader's own message; checks still run."""
-        from wise_ci import _config
-
         self.write_config("[environment]\n\nprepare ==\n")
         self.add_a_and_z_checks()
         with pytest.raises(_config.ConfigError) as refused:
@@ -691,6 +697,213 @@ class TestRunner:
         assert result.verdicts == {}, f"a verdict table was printed: {result.verdicts}"
         assert not (self.repo.root / MARKER_FILE).exists(), "the prepare ran under --codeql-matrix"
         assert result.status == 0, f"exit status {result.status}, expected 0"
+
+    @pytest.mark.parametrize(
+        "source",
+        [
+            pytest.param(REWRITE_TRACKED_FILE, id="row-14-rewrites-a-tracked-file"),
+            pytest.param(DELETE_TRACKED_FILE, id="row-15-deletes-a-tracked-file"),
+        ],
+    )
+    def test_a_prepare_that_changes_a_tracked_file_fails_the_row_naming_it(self, source: str) -> None:
+        """A prepare that rewrites or deletes a tracked file fails the row, and the words name the file.
+
+        Args:
+            source: The prepare program's text.
+        """
+        self.repo.write("tracked.txt", "original\n")
+        self.use_prepare(source)
+        self.add_a_and_z_checks()
+
+        result = self.run()
+
+        words = result.verdicts.get(FILE_ROW, "")
+        assert words == "failed (the prepare changed tracked files: tracked.txt)", (
+            f"the file row's words were {words!r}"
+        )
+        assert result.status == 1, f"exit status {result.status}, expected 1"
+
+    def test_a_prepare_that_writes_an_untracked_file_passes(self) -> None:
+        """A prepare that leaves an untracked file behind passes the row."""
+        self.use_prepare(WRITE_UNTRACKED_FILE)
+        self.add_a_and_z_checks()
+
+        result = self.run()
+
+        assert result.verdicts[FILE_ROW] == "passed", f"the file row's words were {result.verdicts[FILE_ROW]!r}"
+        assert result.status == 0, f"exit status {result.status}, expected 0"
+
+    def run_prepare_option(self) -> tuple[RunResult, list[str]]:
+        """Run `--prepare` over two passing mock checks.
+
+        Returns:
+            The run, and its output and error lines together.
+        """
+        self.add_a_and_z_checks()
+        result = self.run("--prepare")
+        return result, (result.output + result.stderr).splitlines()
+
+    def test_the_prepare_option_runs_the_prepare_and_the_file_row_alone(self) -> None:
+        """`--prepare` runs the prepare and prints the file row, and runs no check."""
+        self.use_prepare(WRITE_PREPARED_MARKER)
+
+        result, lines = self.run_prepare_option()
+
+        assert f"wise-ci: {FILE_ROW}: passed" in lines, f"output was {lines}"
+        assert (self.repo.root / MARKER_FILE).exists(), "the prepare did not run"
+        assert not any("a_check" in line or "z_check" in line for line in lines), f"a check ran: {lines}"
+        assert result.status == 0, f"exit status {result.status}, expected 0"
+
+    def test_the_prepare_option_fails_on_a_failing_prepare(self) -> None:
+        """`--prepare` with a prepare exiting 3 prints `failed (exit 3)` and exits 1."""
+        self.use_prepare("import sys\nsys.exit(3)")
+
+        result, lines = self.run_prepare_option()
+
+        assert f"wise-ci: {FILE_ROW}: failed (exit 3)" in lines, f"output was {lines}"
+        assert result.status == 1, f"exit status {result.status}, expected 1"
+
+    def test_the_prepare_option_prints_nothing_without_a_tracked_file(self) -> None:
+        """`--prepare` with no tracked `wise-ci.toml` prints nothing, runs no check and exits 0."""
+        result, _ = self.run_prepare_option()
+
+        assert (result.output, result.stderr) == ("", ""), f"output was {result.output!r}, error {result.stderr!r}"
+        assert result.status == 0, f"exit status {result.status}, expected 0"
+
+    def test_the_prepare_option_passes_a_file_with_no_prepare(self) -> None:
+        """`--prepare` over a valid file with no prepare prints a passed row alone and exits 0."""
+        self.write_config("[environment]\n")
+
+        result, lines = self.run_prepare_option()
+
+        assert f"wise-ci: {FILE_ROW}: passed" in lines, f"output was {lines}"
+        assert not any("a_check" in line for line in lines), f"a check ran: {lines}"
+        assert result.status == 0, f"exit status {result.status}, expected 0"
+
+    def test_the_prepare_option_reports_a_file_that_does_not_parse(self) -> None:
+        """`--prepare` over a file that does not parse prints the not judged row alone and exits 1."""
+        self.write_config("[environment]\n\nprepare ==\n")
+        with pytest.raises(_config.ConfigError) as refused:
+            _config.read(self.repo.root)
+
+        result, lines = self.run_prepare_option()
+
+        assert f"wise-ci: {FILE_ROW}: not judged ({refused.value})" in lines, f"output was {lines}"
+        assert not any("a_check" in line for line in lines), f"a check ran: {lines}"
+        assert result.status == 1, f"exit status {result.status}, expected 1"
+
+    def write_sarif(self, text: str) -> Path:
+        """Write `actions.sarif` where `--codeql-sarif` reads it under a case-owned `RUNNER_TEMP`.
+
+        Args:
+            text: The file's content.
+
+        Returns:
+            The file's path.
+        """
+        path = self.package_dir.parent / "runner-temp" / _runner.SARIF_DIRECTORY / "actions.sarif"
+        path.parent.mkdir(parents=True)
+        path.write_text(text)
+        return path
+
+    def run_codeql_sarif(self) -> RunResult:
+        """Run `--codeql-sarif` with `RUNNER_TEMP` naming the case's directory.
+
+        Returns:
+            The run.
+        """
+        return self.run("--codeql-sarif", env={"RUNNER_TEMP": str(self.package_dir.parent / "runner-temp")})
+
+    def test_the_codeql_sarif_option_drops_results_in_untracked_files(self) -> None:
+        """`--codeql-sarif` rewrites `actions.sarif` without its untracked results and prints their count."""
+        self.repo.write("src/tracked.py", "x\n")
+        self.repo.write("src/untracked.py", "x\n", tracked=False)
+        path = self.write_sarif(
+            json.dumps(document([sarif_result("src/tracked.py", "kept"), sarif_result("src/untracked.py", "gone")]))
+        )
+
+        result = self.run_codeql_sarif()
+
+        assert json.loads(path.read_text()) == document([sarif_result("src/tracked.py", "kept")]), (
+            f"the rewritten file was {path.read_text()!r}"
+        )
+        count = f"codeql-sarif: {path}: 1 results in untracked files dropped"
+        assert count in result.output.splitlines(), f"standard output was {result.output!r}"
+        assert result.status == 0, f"exit status {result.status}, expected 0"
+
+    def test_the_codeql_sarif_option_refuses_a_file_that_is_not_json(self) -> None:
+        """A file that is not JSON is named with its cause, left as it was, and the run exits 1."""
+        path = self.write_sarif("{not json")
+
+        result = self.run_codeql_sarif()
+
+        assert any(line.startswith(f"codeql-sarif: {path}: ") for line in result.stderr.splitlines()), (
+            f"standard error was {result.stderr!r}"
+        )
+        assert path.read_text() == "{not json", f"the file became {path.read_text()!r}"
+        assert result.status == 1, f"exit status {result.status}, expected 1"
+
+    @pytest.mark.parametrize(
+        "runner_temp",
+        [pytest.param(None, id="unset"), pytest.param("", id="empty")],
+    )
+    def test_the_codeql_sarif_option_needs_runner_temp(self, runner_temp: str | None) -> None:
+        """An unset or empty `RUNNER_TEMP` is refused with one line, and no file is read.
+
+        Args:
+            runner_temp: The variable's value, or None when unset.
+        """
+        path = self.repo.root / _runner.SARIF_DIRECTORY / "actions.sarif"
+        path.parent.mkdir()
+        path.write_text("{not json")
+
+        result = self.run("--codeql-sarif", env=None if runner_temp is None else {"RUNNER_TEMP": runner_temp})
+
+        assert result.stderr == RUNNER_TEMP_UNSET, f"standard error was {result.stderr!r}"
+        assert str(path) not in result.stderr + result.output, f"the file was read: {result.stderr!r}"
+        assert path.read_text() == "{not json", f"the file became {path.read_text()!r}"
+        assert result.status == 1, f"exit status {result.status}, expected 1"
+
+    def test_the_codeql_matrix_option_appends_its_lines_to_github_output(self) -> None:
+        """`--codeql-matrix` appends exactly the lines it prints, each ending in a newline, to the file."""
+        output_file = self.package_dir.parent / "github-output"
+        output_file.write_text("existing=1\n")
+        self.add_a_and_z_checks()
+
+        result = self.run("--codeql-matrix", env={"GITHUB_OUTPUT": str(output_file)})
+
+        assert result.output.startswith("matrix=") and result.output.endswith("\n"), f"output was {result.output!r}"
+        assert output_file.read_text() == "existing=1\n" + result.output, f"the file held {output_file.read_text()!r}"
+
+    @pytest.mark.parametrize(
+        "github_output",
+        [pytest.param(None, id="unset"), pytest.param("", id="empty")],
+    )
+    def test_the_codeql_matrix_option_only_prints_without_github_output(self, github_output: str | None) -> None:
+        """With `GITHUB_OUTPUT` unset or empty the option prints its lines and creates no file.
+
+        Args:
+            github_output: The variable's value, or None when unset.
+        """
+        self.add_a_and_z_checks()
+        tmp_path = self.package_dir.parent
+        before = (sorted(os.listdir(self.repo.root)), sorted(os.listdir(tmp_path)))
+
+        result = self.run("--codeql-matrix", env=None if github_output is None else {"GITHUB_OUTPUT": github_output})
+
+        assert result.output.startswith("matrix="), f"output was {result.output!r}"
+        assert (sorted(os.listdir(self.repo.root)), sorted(os.listdir(tmp_path))) == before, "a file was created"
+
+    def test_the_codeql_matrix_option_names_an_unwritable_github_output(self) -> None:
+        """A `GITHUB_OUTPUT` under a directory that does not exist is named with the OS's message; the run exits 1."""
+        target = self.package_dir.parent / "no-such-directory" / "output"
+        self.add_a_and_z_checks()
+
+        result = self.run("--codeql-matrix", env={"GITHUB_OUTPUT": str(target)})
+
+        expected = f"wise-ci: --codeql-matrix: cannot write GITHUB_OUTPUT {target}: {os.strerror(errno.ENOENT)}"
+        assert expected in result.stderr, f"standard error was {result.stderr!r}"
+        assert result.status == 1, f"exit status {result.status}, expected 1"
 
     DISCOVERY_ROWS = [
         pytest.param({"__pycache__/x.pyc": ""}, {}, {}, id="row-1-pycache-is-not-a-check"),

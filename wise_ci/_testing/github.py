@@ -5,12 +5,15 @@ from collections.abc import Mapping
 from email.message import Message
 from pathlib import Path
 from typing import NamedTuple
+from urllib.parse import parse_qsl, urlsplit
 
 import pytest
 
 from wise_ci import _github
 
 Reply = tuple[int, Message, object]
+
+JSON_API = "application/vnd.github+json"
 
 
 class Call(NamedTuple):
@@ -19,39 +22,71 @@ class Call(NamedTuple):
     Attributes:
         url: The requested URL.
         payload: The request body, or None.
+        accept: The `Accept` header asked for.
     """
 
     url: str
     payload: bytes | None
+    accept: str = JSON_API
 
 
 class GithubMock:
     """Answers `request` from a table; a URL not in the table is a lookup miss.
 
-    Every call is recorded, in order, as `calls`.
+    Every call is recorded, in order, as `calls`. A URL is told by its host, path and query, so how a value is
+    escaped does not matter. By default the query must equal the answer's; with `query_subset` a request may carry
+    more parameters than the answer's key names, and the answer naming the most of them wins.
     """
 
-    def __init__(self, answers: Mapping[str, tuple[int, Message, object]]) -> None:
+    def __init__(self, answers: Mapping[str, tuple[int, Message, object]], *, query_subset: bool = False) -> None:
         """Hold the answers.
 
         Args:
             answers: Each URL's status, headers and parsed body.
+            query_subset: Whether a request's query may hold parameters its answer's key does not name.
         """
         self._answers = answers
+        self._query_subset = query_subset
         self.calls: list[Call] = []
 
-    def request(self, url: str, payload: bytes | None = None) -> tuple[int, Message, object]:
+    def request(self, url: str, payload: bytes | None = None, accept: str = JSON_API) -> tuple[int, Message, object]:
         """Record the call and answer it.
 
         Args:
             url: The requested URL.
             payload: The request body, if any.
+            accept: The `Accept` header asked for.
 
         Returns:
             The URL's status, headers and parsed body.
+
+        Raises:
+            KeyError: When no answer is held for the URL.
         """
-        self.calls.append(Call(url, payload))
-        return self._answers[url]
+        self.calls.append(Call(url, payload, accept))
+        wanted = split(url)
+        matches = []
+        for key, answer in self._answers.items():
+            held = split(key)
+            same_query = held[1] <= wanted[1] if self._query_subset else held[1] == wanted[1]
+            if held[0] == wanted[0] and same_query:
+                matches.append((len(held[1]), answer))
+        if matches:
+            return max(matches, key=lambda match: match[0])[1]
+        raise KeyError(url)
+
+
+def split(url: str) -> tuple[str, frozenset[tuple[str, str]]]:
+    """Split a URL into what tells it apart: host and path, and its decoded query parameters.
+
+    Args:
+        url: The URL.
+
+    Returns:
+        The scheme, host and path, and the query's name and value pairs.
+    """
+    parts = urlsplit(url)
+    return f"{parts.scheme}://{parts.netloc}{parts.path}", frozenset(parse_qsl(parts.query, keep_blank_values=True))
 
 
 def reply(body: object, status: int = 200, headers: Mapping[str, str] | None = None) -> Reply:
@@ -137,16 +172,17 @@ def write_event(directory: Path, monkeypatch: pytest.MonkeyPatch, event: Mapping
     return path
 
 
-def install(monkeypatch: pytest.MonkeyPatch, answers: Mapping[str, Reply]) -> GithubMock:
+def install(monkeypatch: pytest.MonkeyPatch, answers: Mapping[str, Reply], *, query_subset: bool = False) -> GithubMock:
     """Put a mock in place of `_github.request`.
 
     Args:
         monkeypatch: The patcher that undoes the change.
         answers: Each URL's answer; the mapping may gain entries after this call.
+        query_subset: Whether a request's query may hold parameters its answer's key does not name.
 
     Returns:
         The mock, which records every call.
     """
-    mock = GithubMock(answers)
+    mock = GithubMock(answers, query_subset=query_subset)
     monkeypatch.setattr(_github, "request", mock.request)
     return mock

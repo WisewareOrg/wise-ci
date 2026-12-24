@@ -257,6 +257,15 @@ class TestGithub:
         assert sent.data == payload, f"the request body was {sent.data!r}, expected {payload!r}"
         assert sent.get_method() == "POST", f"the request method was {sent.get_method()}, expected POST"
 
+    def test_the_accept_header_is_the_one_asked_for_and_defaults_to_the_json_api(self) -> None:
+        """A call names its `Accept` header, and a call that does not sends GitHub's JSON media type."""
+        _github.request(URL, accept="application/sarif+json")
+        _github.request(URL)
+
+        asked, defaulted = (sent.get_header("Accept") for sent in self.requests)
+        assert asked == "application/sarif+json", f"the asked-for call sent Accept {asked!r}"
+        assert defaulted == "application/vnd.github+json", f"the default call sent Accept {defaulted!r}"
+
     @pytest.mark.parametrize(
         ("link", "expected"),
         [

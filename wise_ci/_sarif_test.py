@@ -1,0 +1,151 @@
+"""Specifies the SARIF edits the runner's `--codeql-sarif` applies to a CodeQL leg's analysis."""
+
+import copy
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from wise_ci import _sarif
+from wise_ci._testing.sarif import document, result
+
+TRACKED = frozenset({"src/a.py", "src/b.py"})
+
+
+class TestLoad:
+    """`_sarif.load` over files on disk."""
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            pytest.param("{not json", id="not-json"),
+            pytest.param('{"runs": 1}', id="runs-not-a-list"),
+            pytest.param('{"runs": [{"tool": {}}]}', id="a-run-with-no-results-list"),
+        ],
+    )
+    def test_a_document_that_is_not_sarif_is_refused_naming_the_path(self, tmp_path: Path, text: str) -> None:
+        """Text that is not JSON, `runs` that is not a list, or a run with no `results` list raises `SarifError`.
+
+        Args:
+            tmp_path: The case's temporary directory.
+            text: The file's content.
+        """
+        path = tmp_path / "actions.sarif"
+        path.write_text(text)
+
+        with pytest.raises(_sarif.SarifError) as refused:
+            _sarif.load(path)
+
+        assert refused.value.path == str(path), f"the error named {refused.value.path!r}, expected {str(path)!r}"
+        assert refused.value.cause, "the error carried no cause"
+
+
+class TestDropUntracked:
+    """`_sarif.drop_untracked` over constructed documents, observed as the mapping and the count it returns."""
+
+    @pytest.fixture(autouse=True)
+    def setup(self, tmp_path: Path) -> None:
+        """Name the repository root the results' paths are read against.
+
+        Args:
+            tmp_path: The case's temporary directory, the root.
+        """
+        self.root = tmp_path
+
+    def drop(self, sarif: dict[str, Any]) -> int:
+        """Drop the results outside `TRACKED`.
+
+        Args:
+            sarif: The document, edited in place.
+
+        Returns:
+            The count `drop_untracked` returned.
+        """
+        return _sarif.drop_untracked(sarif, tracked=TRACKED, root=self.root)
+
+    def test_a_result_in_a_tracked_file_is_kept(self) -> None:
+        """A result whose primary location is a tracked file stays."""
+        sarif = document([result("src/a.py")])
+
+        dropped = self.drop(sarif)
+
+        assert dropped == 0, f"{dropped} results were dropped, expected 0"
+        assert sarif == document([result("src/a.py")]), f"the document was {sarif}"
+
+    def test_a_result_in_an_untracked_file_is_dropped_and_counted(self) -> None:
+        """A result whose primary location is not a tracked file is removed and counted."""
+        sarif = document([result("src/a.py", "kept"), result("src/new.py", "gone")])
+
+        dropped = self.drop(sarif)
+
+        assert dropped == 1, f"{dropped} results were dropped, expected 1"
+        assert sarif == document([result("src/a.py", "kept")]), f"the document was {sarif}"
+
+    def test_each_run_is_filtered(self) -> None:
+        """Results across two runs are each filtered, and the count is their total."""
+        sarif = document([result("src/a.py"), result("x.py")], [result("y.py"), result("src/b.py")])
+
+        dropped = self.drop(sarif)
+
+        assert dropped == 2, f"{dropped} results were dropped, expected 2"
+        assert sarif == document([result("src/a.py")], [result("src/b.py")]), f"the document was {sarif}"
+
+    def test_a_relative_uri_under_the_source_root_is_a_repository_path(self) -> None:
+        """A relative URI with `uriBaseId` `%SRCROOT%` is matched by its repository path."""
+        sarif = document([result("src/a.py", base="%SRCROOT%"), result("src/new.py", base="%SRCROOT%")])
+
+        dropped = self.drop(sarif)
+
+        assert dropped == 1, f"{dropped} results were dropped, expected 1"
+        assert sarif == document([result("src/a.py", base="%SRCROOT%")]), f"the document was {sarif}"
+
+    def test_every_other_member_of_the_document_is_unchanged(self) -> None:
+        """The tool, its rules and the invocations are left as they were."""
+        sarif = document([result("src/new.py")])
+        before = copy.deepcopy(sarif)
+
+        self.drop(sarif)
+
+        assert sarif["runs"][0]["tool"] == before["runs"][0]["tool"], f"the tool became {sarif['runs'][0]['tool']}"
+        assert sarif["runs"][0]["invocations"] == before["runs"][0]["invocations"], "the invocations changed"
+        assert sarif["version"] == before["version"], "the version changed"
+
+    def test_a_document_with_no_results_is_returned_unchanged(self) -> None:
+        """With no results nothing is dropped and the document stays."""
+        sarif = document([])
+
+        dropped = self.drop(sarif)
+
+        assert dropped == 0, f"{dropped} results were dropped, expected 0"
+        assert sarif == document([]), f"the document was {sarif}"
+
+    def test_a_result_with_no_location_is_kept_and_not_counted(self) -> None:
+        """A result with no `locations` stays, since nothing shows it outside tracked code."""
+        sarif = document([result(None)])
+
+        dropped = self.drop(sarif)
+
+        assert dropped == 0, f"{dropped} results were dropped, expected 0"
+        assert sarif == document([result(None)]), f"the document was {sarif}"
+
+    @pytest.mark.parametrize(
+        ("path", "kept"),
+        [
+            pytest.param("src/a.py", True, id="under-the-root"),
+            pytest.param("/elsewhere/src/a.py", False, id="outside-the-root"),
+        ],
+    )
+    def test_a_file_uri_is_a_repository_path_only_under_the_root(self, path: str, kept: bool) -> None:
+        """A `file:` URI under the root is matched by its relative path; one outside the root is untracked.
+
+        Args:
+            path: The path the URI names, relative to the root or absolute outside it.
+            kept: Whether the result stays.
+        """
+        uri = f"file://{self.root / path}" if kept else f"file://{path}"
+        sarif = document([result(uri)])
+
+        dropped = self.drop(sarif)
+
+        assert dropped == (0 if kept else 1), f"{dropped} results were dropped for {uri}"
+        assert sarif == document([result(uri)] if kept else []), f"the document was {sarif}"
