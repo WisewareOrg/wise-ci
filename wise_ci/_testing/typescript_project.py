@@ -321,7 +321,7 @@ CARD_TEXT = """<!-- @component A card showing a label and how many items it hold
     count: number;
   }
 
-  let { label, count }: Props = $props();
+  const { label, count }: Props = $props();
   const shown = $derived(count > MAX_ITEMS ? `${String(MAX_ITEMS)}+` : String(count));
 </script>
 
