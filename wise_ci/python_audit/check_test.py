@@ -468,6 +468,20 @@ class TestAudit:
         )
         assert len(lines) >= 2, f"uv's own text did not follow the line: {lines!r}"
 
+    def test_a_recipe_shfmt_cannot_parse_makes_committed_not_judged_and_every_part_still_prints(self) -> None:
+        """A stray `fi` in a recipe leaves `committed` one not-judged line naming the recipe, and prints every part."""
+        fixtures.build_valid(self.repo)
+        self.repo.write("justfile", "build:\n    echo a\n    fi\n")
+        self.repo.commit()
+
+        run = self.launch()
+
+        assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
+        assert list(_testing.sections(run.output, CHECK)) == list(PARTS), f"output:\n{run.output}\n{run.stderr}"
+        assert section_lines(run, "committed") == ["not judged: justfile:2: does not parse"], (
+            f"committed was {section_lines(run, 'committed')!r}"
+        )
+
     def test_a_lock_with_no_package_whose_project_then_declares_one_is_stale_and_fails_current(self) -> None:
         """The probe of pip-audit's reach is vacuous over an empty lock, and `failed` is still right."""
         self.project(".")

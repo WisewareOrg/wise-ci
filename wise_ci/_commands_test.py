@@ -75,11 +75,6 @@ class TestCommands(Reading):
                 [("justfile", 2, "recipe", ("echo", "a")), ("justfile", 4, "recipe", ("uv", "lock"))],
                 id="a-blank-body-line-is-counted",
             ),
-            pytest.param(
-                "empty:\nbuild:\n    uv lock\n",
-                [("justfile", 3, "recipe", ("uv", "lock"))],
-                id="a-recipe-with-no-body-gives-no-command",
-            ),
         ],
     )
     def test_a_recipe_line_is_a_command_on_its_own_file_line(
@@ -135,7 +130,7 @@ class TestCommands(Reading):
         [
             pytest.param("FROM node:24\nRUN npm install\n", 2, ("npm", "install"), id="a-run"),
             pytest.param(
-                "FROM node:24\n\n# install\nRUN npm install\n", 4, ("npm", "install"), id="after-a-blank-and-a-comment"
+                "FROM node:24\n\n# note \\\nRUN npm install\n", 4, ("npm", "install"), id="after-a-blank-and-a-comment"
             ),
             pytest.param(
                 "FROM node:24\nRUN --mount=type=cache,target=/x npm install\n",
@@ -448,6 +443,16 @@ class TestBodies(Reading):
         statements = {b.path: len(cast("list[object]", b.tree["Stmts"])) for b in found}
         assert [b.tree["Type"] for b in found] == ["File", "File"], f"trees were {[b.tree for b in found]}"
         assert statements == {WORKFLOW: 2, "justfile": 1}, f"statements were {statements}"
+
+    def test_a_recipe_with_no_body_gives_no_body(self) -> None:
+        """A recipe whose header has nothing under it is no body; the next recipe's is the only one."""
+        self.repo.seed({"justfile": "empty:\nbuild:\n    uv lock\n"})
+
+        found = _commands.bodies(self.repo.root)
+
+        assert [(b.path, b.line, b.kind, b.shebang) for b in found] == [("justfile", 3, "recipe", False)], (
+            f"bodies were {found}"
+        )
 
     def test_a_shebang_recipe_is_marked_and_has_an_empty_tree(self) -> None:
         """A recipe whose first line starts `#!` has `shebang` true and tree `{}`."""
