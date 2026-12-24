@@ -27,6 +27,10 @@ defective is committed for wise-ci's own checks to trip on. A test gives the sam
 machine and in CI: the machine's own git configuration is shut out, and each case sets any CI-only
 environment variable the check reads, such as `GITHUB_ACTIONS`.
 
+No case reads a live advisory service. The audit checks' cases are answered from the captured advisories in
+`wise_ci/_testing/advisories/`, which a session-wide mitmproxy serves, so a case's result is a function of the
+revision and not of what a service holds on the day.
+
 ## In CI
 
 [`../.github/workflows/wise-ci.yml`](../.github/workflows/wise-ci.yml) runs every check on the tree

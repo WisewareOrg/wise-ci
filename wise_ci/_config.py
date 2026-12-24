@@ -3,6 +3,7 @@
 import subprocess
 import sys
 import tomllib
+from enum import StrEnum
 from pathlib import Path
 from typing import NamedTuple
 
@@ -14,6 +15,32 @@ class ConfigError(Exception):
     """The repository's `wise-ci.toml` is not valid; the message names the line or the key at fault."""
 
 
+class Ecosystem(StrEnum):
+    """The closed set of ecosystems an audit record may name, each as OSV spells it.
+
+    Attributes:
+        PYPI: Python packages.
+    """
+
+    PYPI = "PyPI"
+
+
+class Record(NamedTuple):
+    """One `[[audit.not-exploitable]]` entry.
+
+    Attributes:
+        ecosystem: The ecosystem whose audit the record is for.
+        id: The advisory ID, or one of its aliases.
+        package: The affected package.
+        reason: Why the vulnerable code path cannot be reached.
+    """
+
+    ecosystem: Ecosystem
+    id: str
+    package: str
+    reason: str
+
+
 class Config(NamedTuple):
     """The repository's `wise-ci.toml`, read.
 
@@ -21,11 +48,13 @@ class Config(NamedTuple):
         system: The `[tests] system` locations, `()` when stated empty, or None when absent.
         product_code: The `[tests] product-code` locations, `()` when absent.
         prepare: The `[environment] prepare` argv, or None when absent.
+        not_exploitable: The `[[audit.not-exploitable]]` records, `()` when absent.
     """
 
     system: tuple[str, ...] | None
     product_code: tuple[str, ...]
     prepare: tuple[str, ...] | None
+    not_exploitable: tuple[Record, ...]
 
 
 def _tracked(root: Path) -> bool:
@@ -86,6 +115,43 @@ def _strings(table: dict[str, object], key: str, section: str) -> tuple[str, ...
     return tuple(value)
 
 
+def _records(audit: dict[str, object]) -> tuple[Record, ...]:
+    """Read the `[[audit.not-exploitable]]` entries.
+
+    Args:
+        audit: The `[audit]` table.
+
+    Returns:
+        The records, in file order.
+
+    Raises:
+        ConfigError: When the value is not an array of tables, an entry holds an unknown key or lacks one, a value
+            is not a string, or the ecosystem is not one of the closed set.
+    """
+    entries = audit.get("not-exploitable", [])
+    if not isinstance(entries, list) or not all(isinstance(entry, dict) for entry in entries):
+        raise ConfigError("[audit] not-exploitable must be an array of tables")
+    records = []
+    for entry in entries:
+        for name in entry:
+            if name not in Record._fields:
+                raise ConfigError(f"unknown key {name!r} in [[audit.not-exploitable]]")
+        for name in Record._fields:
+            if name not in entry:
+                raise ConfigError(f"[[audit.not-exploitable]] lacks the key {name!r}")
+            if not isinstance(entry[name], str):
+                raise ConfigError(f"[[audit.not-exploitable]] {name} must be a string")
+        try:
+            ecosystem = Ecosystem(entry["ecosystem"])
+        except ValueError as error:
+            allowed = ", ".join(repr(member.value) for member in Ecosystem)
+            raise ConfigError(
+                f"[[audit.not-exploitable]] ecosystem {entry['ecosystem']!r} is not one of {allowed}"
+            ) from error
+        records.append(Record(ecosystem, entry["id"], entry["package"], entry["reason"]))
+    return tuple(records)
+
+
 def read(root: Path) -> Config | None:
     """Read the repository's `wise-ci.toml`.
 
@@ -108,14 +174,17 @@ def read(root: Path) -> Config | None:
     except tomllib.TOMLDecodeError as error:
         raise ConfigError(f"{FILE} does not parse: {error}") from error
     for name in data:
-        if name not in ("environment", "tests"):
+        if name not in ("audit", "environment", "tests"):
             raise ConfigError(f"unknown key {name!r}")
     environment = _table(data, "environment", {"prepare"})
     tests = _table(data, "tests", {"system", "product-code"})
+    audit = _table(data, "audit", {"not-exploitable"})
     prepare = _strings(environment, "prepare", "environment")
     if prepare is not None and not prepare:
         raise ConfigError("[environment] prepare must not be empty")
-    return Config(_strings(tests, "system", "tests"), _strings(tests, "product-code", "tests") or (), prepare)
+    return Config(
+        _strings(tests, "system", "tests"), _strings(tests, "product-code", "tests") or (), prepare, _records(audit)
+    )
 
 
 def load(root: Path, check: str) -> Config | None:
