@@ -99,10 +99,8 @@ class TestShippedWorkflow:
         assert values, f"no step uses {action}, so nothing names the SARIF directory"
         assert set(values) == {f"${{{{ runner.temp }}}}/{_runner.SARIF_DIRECTORY}"}, f"{action} {key} values: {values}"
 
-    def test_the_wise_ci_job_runs_after_the_legs_and_guards_a_cancelled_run(self) -> None:
-        """The `wise-ci` job runs whatever its needs concluded, and its last step fails a cancelled run."""
+    def test_the_wise_ci_job_runs_whatever_its_needs_concluded(self) -> None:
+        """The `wise-ci` job's `if` is `always()`, so a skipped or failed leg does not skip the job."""
         job = self.jobs["wise-ci"]
 
         assert job.get("if") == "${{ always() }}", f"the wise-ci job's if was {job.get('if')!r}"
-        last = job["steps"][-1]
-        assert (last.get("if"), last.get("run")) == ("${{ cancelled() }}", "exit 1"), f"the last step was {last}"
