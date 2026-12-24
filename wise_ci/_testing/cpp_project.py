@@ -220,6 +220,7 @@ typedef float F32;
 
 #include <Fw/FwTypes.hpp>
 
+/** The services namespace. */
 namespace Svc {
 
 /** Scales a reading. */
@@ -401,7 +402,7 @@ class Compiled:
         path = self.repo.root / DATABASE
         path.write_text(json.dumps([*json.loads(path.read_text(encoding="utf-8")), *entries]), encoding="utf-8")
 
-    def stage(self, files: Mapping[str, str], untracked: Mapping[str, str] | None = None) -> None:
+    def stage(self, files: Mapping[str, str | bytes], untracked: Mapping[str, str] | None = None) -> None:
         """Track the files, commit, write the untracked files and run the repository's prepare.
 
         Args:
@@ -418,7 +419,7 @@ class Compiled:
     def launch(
         self,
         check: str,
-        files: Mapping[str, str],
+        files: Mapping[str, str | bytes],
         arguments: Mapping[str, tuple[str, ...]],
         relative: Collection[str] = (),
         untracked: Mapping[str, str] | None = None,

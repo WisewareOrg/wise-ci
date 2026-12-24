@@ -16,7 +16,7 @@ from typing import NamedTuple
 
 import pytest
 
-from wise_ci import _testing
+from wise_ci import _testing, _text
 from wise_ci._testing import cpp_project, wiring
 from wise_ci._testing.repo import FixtureRepo, Run, render_toml
 from wise_ci.cpp import fixtures
@@ -108,6 +108,16 @@ class Seed(NamedTuple):
     arguments: tuple[str, ...] | None = STD17
     relative: bool = False
     also: tuple[str, ...] = ()
+
+    def identify(self) -> str:
+        """Name the seed's row for a test id.
+
+        Returns:
+            The file's stem, the part and the needle.
+        """
+        return "-".join(
+            word for word in (Path(self.path).stem, self.part, self.needle.split()[-1] if self.needle else "") if word
+        )
 
     @property
     def line(self) -> int:
@@ -432,10 +442,119 @@ BY_COMPILE = (
     ),
 )
 
-COLUMNS = "int seedColumns(" + ", ".join(["long long"] * 10) + ");"
+
+def documented(name: str, guard: str, *rows: str) -> str:
+    """Write a header whose file carries its own comment, so only the rows decide what is documented.
+
+    Args:
+        name: The header's base name.
+        guard: The include guard's name.
+        *rows: The lines inside the guard.
+
+    Returns:
+        The file's text.
+    """
+    return lines("/**", f" * \\file {name}", " * A seed header.", " */") + header(guard, *rows)
+
+
+DOCS_DIR = f"{SEEDS}/docs"
+FUNCTION = documented("function.hpp", "SEEDS_DOCS_FUNCTION_HPP", "int seedUndocumentedFunction(int value);")
+PRIVATE = documented(
+    "private.hpp",
+    "SEEDS_DOCS_PRIVATE_HPP",
+    "/** A class with a hidden member. */",
+    "class SeedPrivate {",
+    "  private:",
+    "    int m_hidden;",
+    "};",
+)
+TWO = documented("two.hpp", "SEEDS_DOCS_TWO_HPP", "int seedFirst(int value);", "int seedSecond(int value);")
+DOCS = (
+    Seed(
+        f"{DOCS_DIR}/function.hpp",
+        FUNCTION,
+        "docs",
+        f"seedUndocumentedFunction{UNDOCUMENTED}",
+        "seedUndocumentedFunction",
+        None,
+    ),
+    Seed(f"{DOCS_DIR}/private.hpp", PRIVATE, "docs", f"SeedPrivate::m_hidden{UNDOCUMENTED}", "m_hidden", None),
+    Seed(
+        f"{DOCS_DIR}/nofile.hpp",
+        header("SEEDS_DOCS_NOFILE_HPP", "int seedNoFile(int value);"),
+        "docs",
+        f"seedNoFile{UNDOCUMENTED}",
+        "seedNoFile",
+        None,
+    ),
+    Seed(
+        f"{DOCS_DIR}/empty.hpp",
+        documented("empty.hpp", "SEEDS_DOCS_EMPTY_HPP", "class SeedEmpty {};"),
+        "docs",
+        f"SeedEmpty{UNDOCUMENTED}",
+        "class SeedEmpty",
+        None,
+    ),
+    Seed(
+        f"{DOCS_DIR}/enumerator.hpp",
+        documented(
+            "enumerator.hpp",
+            "SEEDS_DOCS_ENUMERATOR_HPP",
+            "/** Colours. */",
+            "enum SeedColor {",
+            "    /** Red. */",
+            "    SeedRed,",
+            "    SeedGreen",
+            "};",
+        ),
+        "docs",
+        f"SeedColor::SeedGreen{UNDOCUMENTED}",
+        "enum SeedColor",
+        None,
+    ),
+    Seed(f"{DOCS_DIR}/two.hpp", TWO, "docs", f"seedFirst{UNDOCUMENTED}", "seedFirst", None),
+    Seed(f"{DOCS_DIR}/two.hpp", TWO, "docs", f"seedSecond{UNDOCUMENTED}", "seedSecond", None),
+    Seed(
+        f"{DOCS_DIR}/param.hpp",
+        documented(
+            "param.hpp",
+            "SEEDS_DOCS_PARAM_HPP",
+            "/**",
+            " * Add one.",
+            " * \\param nothing Names no parameter.",
+            " */",
+            "int seedParam(int value);",
+        ),
+        "docs",
+        "nothing",
+        "",
+        None,
+    ),
+    Seed(
+        f"{DOCS_DIR}/extra.tcc",
+        lines("/**", " * \\file extra.tcc", " * A seed header.", " */", "", "int seedTcc(int value);"),
+        "docs",
+        f"seedTcc{UNDOCUMENTED}",
+        "seedTcc",
+        None,
+    ),
+    Seed(
+        f"{DOCS_DIR}/extra.hp",
+        lines("/**", " * \\file extra.hp", " * A seed header.", " */", "", "int seedHp(int value);"),
+        "docs",
+        f"seedHp{UNDOCUMENTED}",
+        "seedHp",
+        None,
+    ),
+)
+
+COLUMNS = lines(
+    "int seedColumns(long long first, long long second, long long third, long long fourth,",
+    "                long long fifth);",
+)
 FORMAT = (
     Seed(f"{SEEDS}/indent.cpp", lines("int seedIndent() {", "  return 1;", "}"), "format", "", ""),
-    Seed(f"{SEEDS}/columns.cpp", lines(COLUMNS), "format", "", ""),
+    Seed(f"{SEEDS}/columns.cpp", COLUMNS, "format", "", ""),
     Seed(
         f"{SEEDS}/access.cpp",
         lines("class SeedAccess {", "public:", "    int value() const { return 1; }", "};"),
@@ -446,7 +565,40 @@ FORMAT = (
     Seed(f"{SEEDS}/eof.cpp", lines("int seedEof() {", "    return 1;", "}").rstrip("\n"), "format", "", ""),
     Seed(f"{SEEDS}/based.cpp", lines("int *seedPointer(int *p) {", "    return p;", "}"), "format", "", ""),
 )
-TREE = (*WARNING_SEEDS, *FORMAT, *FLIGHT_FLAGS, *BY_COMPILE)
+HOST_DEPFILE = f"{cpp_project.BUILD}/host.d"
+HOST = Seed(
+    f"{FLIGHT}/host.cpp",
+    flight(*FLIGHT_BODY),
+    "warnings",
+    None,
+    "",
+    (*FLIGHT_ARGS, "-MD", "-MF", "{root}/" + HOST_DEPFILE),
+)
+DEEP = "/".join(["d" * 19] * 6) + "/" + "h" * 19 + ".hpp"
+INCLUDER = header("SEEDS_LONG_INCLUDER_HPP", f'#include "{DEEP}"')
+LINE_LENGTH = (
+    Seed(
+        f"{SEEDS}/long/includer.hpp", INCLUDER, "line length", "longer than 120 characters (LANG-7)", "#include", None
+    ),
+    Seed(
+        f"{SEEDS}/long/{DEEP}",
+        documented("h" * 19 + ".hpp", "SEEDS_LONG_DEEP_HPP", "/** Deep. */", "int seedDeep();"),
+        "line length",
+        None,
+        "",
+        None,
+    ),
+    Seed(
+        f"{SEEDS}/pragma.hpp",
+        header("SEEDS_PRAGMA_HPP", "#pragma once"),
+        "pragmas",
+        "",
+        "#pragma once",
+        None,
+    ),
+)
+
+TREE = (HOST, *WARNING_SEEDS, *FORMAT, *FLIGHT_FLAGS, *BY_COMPILE, *DOCS, *LINE_LENGTH)
 UNTRACKED = {f"{SEEDS}/loose/loose.hpp": header("SEEDS_LOOSE_HPP", NARROW_HEADER)}
 
 COMPILER = cpp_project.pin(cpp_project.COMPILER_PIN)
@@ -542,7 +694,7 @@ def section_lines(run: Run, part: str) -> list[str]:
 
 
 def lines_under(run: Run, part: str, path: str, marker: str, line: int = 0) -> list[str]:
-    """Find the lines of one part that begin with a file's path, and its line when given, and hold a marker.
+    """Find the lines of one part that name a file's path, and its line when given, and hold a marker.
 
     Args:
         run: The run.
@@ -555,7 +707,7 @@ def lines_under(run: Run, part: str, path: str, marker: str, line: int = 0) -> l
         The matching lines.
     """
     prefix = f"{path}:{line}:" if line else f"{path}:"
-    return [found for found in section_lines(run, part) if found.startswith(prefix) and marker in found]
+    return [found for found in section_lines(run, part) if prefix in found and marker in found]
 
 
 def launch_seeds(repo: FixtureRepo, seeds: tuple[Seed, ...], untracked: dict[str, str] | None = None) -> Run:
@@ -639,9 +791,7 @@ class TestSeedTree:
 
         assert named == [], f"the valid project's files were reported: {named!r}"
 
-    @pytest.mark.parametrize(
-        "seed", [seed for seed in TREE if seed.marker is not None], ids=lambda seed: Path(seed.path).stem
-    )
+    @pytest.mark.parametrize("seed", [seed for seed in TREE if seed.marker is not None], ids=Seed.identify)
     def test_a_seed_fails_its_part_naming_its_file_line_and_marker(self, run: Run, seed: Seed) -> None:
         """The seed's file has a line of its part at the failing line holding its marker, and no other part names it.
 
@@ -659,9 +809,7 @@ class TestSeedTree:
         assert found, f"{seed.part} held no {seed.marker} line at {seed.path}:{seed.line}:\n{run.output}"
         assert elsewhere == [], f"{seed.path} was also named in {elsewhere!r}"
 
-    @pytest.mark.parametrize(
-        "seed", [seed for seed in TREE if seed.marker is None], ids=lambda seed: Path(seed.path).stem
-    )
+    @pytest.mark.parametrize("seed", [seed for seed in TREE if seed.marker is None], ids=Seed.identify)
     def test_a_seed_that_passes_is_named_by_no_part(self, run: Run, seed: Seed) -> None:
         """The flag, include and standard shapes that must pass leave no line naming the source, in any part.
 
@@ -682,6 +830,42 @@ class TestSeedTree:
         named = [line for line in run.output.splitlines() if "loose.hpp" in line]
 
         assert named == [], f"the untracked header was named: {named!r}"
+
+    def test_the_docs_part_prints_exactly_the_undocumented_declarations_each_as_one_whole_line(self, run: Run) -> None:
+        """Each undocumented seed is one line of file, line and name; no other declaration, guard or namespace is.
+
+        Args:
+            run: The run.
+        """
+        expected = sorted({f"{seed.path}:{seed.line}: {seed.marker}" for seed in DOCS if seed.needle})
+        printed = sorted(line for line in section_lines(run, "docs") if UNDOCUMENTED in line)
+
+        assert printed == expected, f"docs printed {printed!r}; output:\n{run.output}"
+
+    def test_the_line_length_part_prints_the_154_character_include_as_one_whole_line(self, run: Run) -> None:
+        """The include clang-format cannot break is LANG-7's one finding of the tree.
+
+        Args:
+            run: The run.
+        """
+        path = f"{SEEDS}/long/includer.hpp"
+
+        assert section_lines(run, "line length") == [_text.long_line(path, at(INCLUDER, "#include"))], (
+            f"line length was:\n{run.output}"
+        )
+
+    def test_a_flight_header_unit_leaves_the_hosting_entrys_dependency_file_unwritten(
+        self, repo: FixtureRepo, run: Run
+    ) -> None:
+        """The entry hosting `Alone.hpp`'s unit records `-MD -MF` in the build tree: the unit's own `-MF` wins.
+
+        Args:
+            repo: The repository.
+            run: The run.
+        """
+        written = repo.root / HOST_DEPFILE
+
+        assert not written.exists(), f"a recompile wrote {written}; output:\n{run.output}"
 
     def test_a_recorded_dependency_file_in_the_build_tree_is_never_written(self, repo: FixtureRepo, run: Run) -> None:
         """An entry with `-MD -MF <build tree path>` leaves nothing there: the recompile writes its list elsewhere.
@@ -851,6 +1035,29 @@ class TestOwnLaunches:
 
         self.assert_verdict(run, "failed")
         assert lines_under(run, "tidy", path, "modernize-use-nullptr", at(text, "NULL")), f"tidy:\n{run.output}"
+
+    def test_a_repository_doxyfile_setting_extract_private_off_governs_nothing(self) -> None:
+        """The shipped settings are the only ones: a private member is still undocumented beside such a `Doxyfile`."""
+        path = f"{DOCS_DIR}/private.hpp"
+
+        run = self.project.launch(CHECK, {"Doxyfile": "EXTRACT_PRIVATE = NO\n", path: PRIVATE}, {})
+
+        expected = f"{path}:{at(PRIVATE, 'm_hidden')}: SeedPrivate::m_hidden{UNDOCUMENTED}"
+        self.assert_verdict(run, "failed")
+        assert expected in section_lines(run, "docs"), f"docs was:\n{run.output}"
+
+    def test_a_file_that_is_not_utf_8_fails_utf_8_naming_it_and_no_other_part_holds_the_marker(self) -> None:
+        """A tracked source whose bytes do not decode: `utf-8` prints its line whole."""
+        path = f"{SEEDS}/undecodable.cpp"
+
+        run = self.project.launch(CHECK, {path: b"// a byte that is not UTF-8: \xff\nint seedUndecodable() {}\n"}, {})
+
+        others = [
+            part for part, text in _testing.sections(run.output, CHECK).items() if part != "utf-8" and "LANG-10" in text
+        ]
+        self.assert_verdict(run, "failed")
+        assert section_lines(run, "utf-8") == [_text.not_utf8(path)], f"utf-8 was:\n{run.output}"
+        assert others == [], f"the not-UTF-8 line was also in {others!r}"
 
     def test_a_source_in_the_first_database_only_fails_for_the_second_naming_it_and_the_database(self) -> None:
         """Two declared databases, the second the first less one entry: the dropped source fails for the second."""
