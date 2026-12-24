@@ -41,6 +41,7 @@ class TestChangesLock:
             pytest.param(("uv", "lock", "-U"), id="uv-lock-short-upgrade"),
             pytest.param(("uv", "sync", "--upgrade-package", "x"), id="uv-sync-upgrade-package"),
             pytest.param(("uv", "sync", "-P", "x"), id="uv-sync-short-upgrade-package"),
+            pytest.param(("uv", "sync", "--upgrade-package=x"), id="uv-sync-upgrade-package-with-an-equals-sign"),
         ],
     )
     def test_a_command_that_changes_the_lock_is_one(self, words: tuple[str, ...]) -> None:
@@ -106,6 +107,12 @@ class TestInstallsProject:
             pytest.param(("python", "-m", "pip", "install", "./pkg"), id="python-m-pip"),
             pytest.param(("python3", "-m", "pip", "install", "./pkg"), id="python3-m-pip"),
             pytest.param(("uv", "pip", "install", "-e", "./pkg"), id="an-editable-install"),
+            pytest.param(("pip", "install", "--editable", "./pkg"), id="the-long-editable-flag"),
+            pytest.param(("pip", "install", "--editable=./pkg"), id="the-long-editable-flag-with-an-equals-sign"),
+            pytest.param(("pip", "install", "--no-deps", "./pkg"), id="a-flag-with-no-value-before-the-target"),
+            pytest.param(
+                ("pip", "install", "--requirement=requirements.txt", "./pkg"), id="an-equals-option-before-the-target"
+            ),
             pytest.param(("uv", "pip", "install", "./pkg[notebook]"), id="a-path-with-extras"),
             pytest.param(("uv", "pip", "install", "Wise_CI"), id="the-name-normalised-as-pep-503-does"),
             pytest.param(("uv", "pip", "install", "wise-ci @ git+file://x"), id="a-requirement-at-a-url"),
@@ -126,6 +133,9 @@ class TestInstallsProject:
             pytest.param(("uv", "pip", "install", "ruff"), id="another-package"),
             pytest.param(("echo", "pip install ./pkg"), id="an-argument-of-echo"),
             pytest.param(("pip", "install", "-r", "requirements.txt"), id="an-options-value-is-no-target"),
+            pytest.param(
+                ("pip", "install", "--requirement", "requirements.txt"), id="a-long-options-value-is-no-target"
+            ),
             pytest.param(("pip", "install", "../other"), id="a-path-resolving-to-no-tracked-project"),
         ],
     )
