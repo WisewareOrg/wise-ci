@@ -349,7 +349,11 @@ class TestCodeScanning:
         ],
     )
     def test_every_leg_analysed_at_the_commit_with_no_alert_passes_after_the_four_reads(self, ref: str) -> None:
-        """With each leg's newest analysis of the run's commit and key, no alerts passes, reading from `ref` only."""
+        """With each leg's newest analysis of the run's commit and key, no alerts passes, reading from `ref` only.
+
+        Args:
+            ref: The run's `GITHUB_REF`.
+        """
         self.ref = ref
         self.track_python()
         self.give_legs(PYTHON_LEG, ACTIONS_LEG)
