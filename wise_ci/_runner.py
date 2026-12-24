@@ -11,7 +11,7 @@ import sys
 from collections.abc import Callable, Collection, Mapping, Sequence
 from enum import IntEnum
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import yaml
 
@@ -51,6 +51,7 @@ class Check(NamedTuple):
         github_api: Whether the check declares `GITHUB_API`.
         codeql: The check's `CODEQL` mapping, or None when undeclared.
         file_set: The check's `file_set`, or None when `CODEQL` is undeclared.
+        sarif_review: The check's `sarif_review` hook, or None when it defines none.
     """
 
     name: str
@@ -58,6 +59,7 @@ class Check(NamedTuple):
     github_api: bool
     codeql: Mapping[str, str] | None
     file_set: Callable[[Path], Collection[str]] | None
+    sarif_review: Callable[[Path, Mapping[str, Any]], _sarif.Review] | None = None
 
 
 class Reported(NamedTuple):
@@ -129,7 +131,12 @@ def _inspect(package: str, entry: Path) -> Check | Reported:
         return Reported(name, "CODEQL without a callable file_set")
     if codeql is None and (entry / CODEQL_CONFIG).is_file():
         return Reported(name, f"{CODEQL_CONFIG} without CODEQL")
-    return Check(name, entry, github_api, codeql, file_set if codeql is not None else None)
+    sarif_review = getattr(module, "sarif_review", None)
+    if sarif_review is not None and not callable(sarif_review):
+        return Reported(name, "sarif_review is not callable")
+    if sarif_review is not None and codeql is None:
+        return Reported(name, "sarif_review without CODEQL")
+    return Check(name, entry, github_api, codeql, file_set if codeql is not None else None, sarif_review)
 
 
 def discover(package: str) -> Discovery:
@@ -362,7 +369,9 @@ def _write_github_output(line: str) -> bool:
 
 
 def _codeql_sarif(checks: Sequence[Check], root: Path) -> int:
-    """Edit each SARIF file of the CodeQL analysis job's directory: drop the results in untracked files.
+    """Edit each SARIF file of the CodeQL analysis job's directory.
+
+    Untracked results are dropped, then the review of the check that owns the analysis is applied.
 
     Args:
         checks: The valid checks.
@@ -375,16 +384,14 @@ def _codeql_sarif(checks: Sequence[Check], root: Path) -> int:
     if not temp:
         print("codeql-sarif: RUNNER_TEMP is not set; this option runs in the CodeQL analysis job", file=sys.stderr)
         return 1
-    languages = {"actions"}
-    languages.update(
-        SARIF_STEMS.get(check.codeql["language"], check.codeql["language"])
-        for check in checks
-        if check.codeql is not None
-    )
+    stems: dict[str, Check | None] = {"actions": None}
+    for check in checks:
+        if check.codeql is not None:
+            stems[SARIF_STEMS.get(check.codeql["language"], check.codeql["language"])] = check
     tracked = frozenset(_tracked_paths(root))
     status = 0
     for path in sorted((Path(temp) / SARIF_DIRECTORY).glob("*.sarif")):
-        if path.stem not in languages:
+        if path.stem not in stems:
             print(f"codeql-sarif: {path}: no check declares this analysis", file=sys.stderr)
             status = 1
             continue
@@ -394,9 +401,23 @@ def _codeql_sarif(checks: Sequence[Check], root: Path) -> int:
             print(f"codeql-sarif: {error.path}: {error.cause}", file=sys.stderr)
             status = 1
             continue
-        dropped = _sarif.drop_untracked(sarif, tracked=tracked, root=root)
+        counts = [f"{_sarif.drop_untracked(sarif, tracked=tracked, root=root)} results in untracked files dropped"]
+        check = stems[path.stem]
+        if check is not None and check.sarif_review is not None:
+            try:
+                review = check.sarif_review(root, sarif)
+            except _sarif.SarifError as error:
+                named = error.cause if error.path is None else f"{error.path}: {error.cause}"
+                print(f"codeql-sarif: {named}", file=sys.stderr)
+                status = 1
+                continue
+            if review.scope is not None:
+                outside = _sarif.drop_out_of_scope(sarif, scope=review.scope)
+                counts.append(f"{outside} results outside {review.scope.prefix} scope dropped")
+            counts.append(f"{_sarif.add_not_analysed(sarif, files=review.not_analysed)} files not analysed")
         _sarif.dump(path, sarif)
-        print(f"codeql-sarif: {path}: {dropped} results in untracked files dropped", flush=True)
+        for count in counts:
+            print(f"codeql-sarif: {path}: {count}", flush=True)
     return status
 
 
@@ -476,6 +497,10 @@ def codeql_legs(checks: Sequence[Check], root: Path) -> tuple[dict[str, str], ..
     return (*include, {"language": "actions", "build-mode": "none"})
 
 
+class _PackOutsideRootError(Exception):
+    """A check's `queries/` pack that has no `./` form relative to the repository root."""
+
+
 def codeql_config(check: Check, root: Path) -> str | None:
     """Compose the CodeQL configuration a check ships with the file set the runner owns.
 
@@ -484,14 +509,24 @@ def codeql_config(check: Check, root: Path) -> str | None:
         root: The repository's root.
 
     Returns:
-        The text of the check's `codeql-config.yml` with `paths` set to the sorted file set, or None when the check ships
-        no configuration.
+        The text of the check's `codeql-config.yml` with `paths` set to the sorted file set and one more `queries`
+        entry naming a `queries/` pack beside the check, or None when the check ships no configuration.
+
+    Raises:
+        _PackOutsideRootError: When the check's `queries/` pack is not below the root.
     """
     shipped = check.path / CODEQL_CONFIG
     if not shipped.is_file() or check.file_set is None:
         return None
     configuration = yaml.safe_load(shipped.read_text(encoding="utf-8")) or {}
     configuration["paths"] = sorted(check.file_set(root))
+    pack = check.path / "queries"
+    if pack.is_dir():
+        try:
+            relative = pack.resolve().relative_to(root.resolve())
+        except ValueError:
+            raise _PackOutsideRootError(check.name) from None
+        configuration.setdefault("queries", []).append({"uses": f"./{relative.as_posix()}"})
     return yaml.safe_dump(configuration, sort_keys=False)
 
 
@@ -525,11 +560,15 @@ def main(argv: Sequence[str] | None = None, *, package: str = PACKAGE) -> int:
 
     if args.codeql_matrix:
         legs = codeql_legs(discovery.checks, root)
-        configurations = {
-            check.codeql["language"]: codeql_config(check, root) or ""
-            for check in discovery.checks
-            if check.codeql is not None and check.file_set is not None and check.file_set(root)
-        }
+        try:
+            configurations = {
+                check.codeql["language"]: codeql_config(check, root) or ""
+                for check in discovery.checks
+                if check.codeql is not None and check.file_set is not None and check.file_set(root)
+            }
+        except _PackOutsideRootError as error:
+            print(f"{_PROG}: {error}: queries/ is outside the repository root", file=sys.stderr)
+            return 1
         text = f"matrix={json.dumps({'include': list(legs)})}\nconfig={json.dumps(configurations)}"
         print(text)
         return 0 if _write_github_output(text) else 1
