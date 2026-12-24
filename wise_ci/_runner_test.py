@@ -482,6 +482,23 @@ class TestRunner:
         assert [list(leg) for leg in include] == [["language", "build-mode"]] * 2, f"key order was {include}"
         assert result.status == 0, f"exit status {result.status}, expected 0"
 
+    def test_the_real_typescript_declaration_reaches_the_matrix_with_no_build(self) -> None:
+        """`typescript`'s own declaration reaches the matrix through the real package, as `javascript-typescript`."""
+        self.repo.write("tssrc/package.json", '{"name": "tssrc", "private": true}\n')
+        self.repo.write("tssrc/tsconfig.json", "{}\n")
+        self.repo.write("tssrc/a.ts", "export const a = 1;\n")
+        self.repo.commit()
+
+        result = self.run("--codeql-matrix", package=_runner.PACKAGE)
+
+        include = self.matrix(result)
+        assert include == [
+            {"language": "javascript-typescript", "build-mode": "none"},
+            {"language": "actions", "build-mode": "none"},
+        ], f"include was {include}"
+        assert [list(leg) for leg in include] == [["language", "build-mode"]] * 2, f"key order was {include}"
+        assert result.status == 0, f"exit status {result.status}, expected 0"
+
     @pytest.mark.parametrize(
         ("github_api", "expected"),
         [
