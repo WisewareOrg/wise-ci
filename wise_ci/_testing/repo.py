@@ -47,7 +47,17 @@ class Untracked(NamedTuple):
     text: str
 
 
-Files = dict[str, str | bytes | Link | Untracked | None]
+class Executable(NamedTuple):
+    """A tracked file with the executable bit set, for `FixtureRepo.seed`.
+
+    Attributes:
+        text: The file's text.
+    """
+
+    text: str
+
+
+Files = dict[str, str | bytes | Link | Untracked | Executable | None]
 
 
 def render_toml(tables: Mapping[str, Mapping[str, str | list[str]]]) -> str:
@@ -88,7 +98,7 @@ class FixtureRepo:
         root.mkdir(parents=True)
         self.run("git", "init", "-q", "-b", "main")
 
-    def write(self, path: str, text: str, tracked: bool = True) -> None:
+    def write(self, path: str, text: str, tracked: bool = True, executable: bool = False) -> None:
         """Write a file, and track it unless told not to.
 
         Inside `builder()`, a write that differs from another builder's content at the same path is refused.
@@ -97,6 +107,8 @@ class FixtureRepo:
             path: The file's path under the root.
             text: The file's content.
             tracked: Whether to `git add` it.
+            executable: Whether the file is made executable (mode 0o755) before it is tracked, so the index and the
+                working tree agree.
 
         Raises:
             ValueError: When a builder's write conflicts with another builder's content.
@@ -111,15 +123,17 @@ class FixtureRepo:
         target = self.root / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text)
+        if executable:
+            target.chmod(0o755)
         if tracked:
             self.track(path)
 
-    def seed(self, files: Mapping[str, str | bytes | Link | Untracked | None]) -> None:
+    def seed(self, files: Mapping[str, str | bytes | Link | Untracked | Executable | None]) -> None:
         """Write files over the repository: tracked text or bytes, links, untracked files, or removals.
 
         Args:
             files: Each path and what it becomes: text or bytes (tracked), a `Link` (tracked), an `Untracked` (left
-                untracked), or None to remove the path.
+                untracked), an `Executable` (tracked, mode 0o755), or None to remove the path.
         """
         for path, content in files.items():
             target = self.root / path
@@ -135,6 +149,8 @@ class FixtureRepo:
                 self.track(path)
             elif isinstance(content, Untracked):
                 self.write(path, content.text, tracked=False)
+            elif isinstance(content, Executable):
+                self.write(path, content.text, executable=True)
             else:
                 self.write(path, content)
 
