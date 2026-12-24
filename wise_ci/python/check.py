@@ -12,7 +12,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+from wise_ci import _toolchain
 from wise_ci._runner import Verdict
+from wise_ci.python import toolchain
 from wise_ci.python.file_set import SUFFIXES, file_set
 
 NAME = __name__.split(".")[1]
@@ -36,7 +38,7 @@ def _tool(name: str) -> str:
 
 
 def main() -> Verdict:
-    """Run every tool under its header.
+    """Run the toolchain rule and every tool, each under its header.
 
     A tool's stderr is merged into stdout so its text stays under its own header.
 
@@ -58,6 +60,16 @@ def main() -> Verdict:
     )
     failed = False
     not_judged = False
+    print(f"{NAME}: toolchain", flush=True)
+    try:
+        found = toolchain.problems(Path.cwd())
+    except _toolchain.Unreadable as unreadable:
+        print(unreadable, flush=True)
+        not_judged = True
+    else:
+        for line in found:
+            print(line, flush=True)
+        failed = bool(found)
     for name, command in tools:
         print(f"{NAME}: {name}", flush=True)
         if name == "interrogate" and not documented:

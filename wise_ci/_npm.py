@@ -1,16 +1,14 @@
 """Installs a check's shipped Node packages into a per-user cache, under the pinned Node wheel."""
 
-import hashlib
 import importlib.resources
 import os
-import platform
 import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Mapping
 from pathlib import Path
 
+from wise_ci._cache import cache_base, cache_key
 from wise_ci._runner import Verdict
 
 _PACKAGE_FILES = ("package.json", "package-lock.json")
@@ -39,32 +37,6 @@ def child_env() -> dict[str, str]:
     if "HOME" in os.environ:
         env["HOME"] = os.environ["HOME"]
     return env
-
-
-def cache_key(lock: bytes) -> str:
-    """Name the cache directory for a lock: its hash, the platform and the machine architecture.
-
-    Args:
-        lock: The bytes of `package-lock.json`.
-
-    Returns:
-        The directory name.
-    """
-    return f"{hashlib.sha256(lock).hexdigest()}-{sys.platform}-{platform.machine()}"
-
-
-def cache_base(environ: Mapping[str, str]) -> Path:
-    """Return the directory holding every check's cached installs.
-
-    Args:
-        environ: The environment; `XDG_CACHE_HOME` wins when set and non-empty, else `HOME`.
-
-    Returns:
-        The cache base directory.
-    """
-    xdg = environ.get("XDG_CACHE_HOME")
-    root = Path(xdg) if xdg else Path(environ["HOME"]) / ".cache"
-    return root / "wise-ci"
 
 
 def install(package_dir: Path) -> Path:

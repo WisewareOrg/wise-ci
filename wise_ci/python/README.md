@@ -1,6 +1,6 @@
 # python
 
-Runs the org Python standard against the repository at the working directory: `ruff check`,
+Runs the org Python standard against the repository at the working directory: the `toolchain` rule, `ruff check`,
 `ruff format --check`, `interrogate`, `pydoclint` and `ty check`, in that order, every tool every
 run. Each tool's own output follows a `python: <name>` header, unfiltered. The verdict is not judged if any tool was not judged, else
 failed if any tool failed. The tools are `==`-pinned in this package, so CI and a local run use the
@@ -23,6 +23,13 @@ same versions; why they ride the one pin is
 
 **A repository tracking no `.py` file has nothing to judge**: it prints the one line `python: no Python — no
 tracked .py files.` and no tool runs, as `python_floor` does.
+
+**`toolchain` (LANG-3)**: the interpreter is pinned once, in a root `.python-version` holding one `X.Y.Z` line
+(blank lines and whole-line `#` comments aside). It fails when that file is missing or holds anything else, when a
+tracked `.python-version` sits below the root, and when any tracked mise file or `.tool-versions` also pins `python`,
+even at the same version. A mise or `.tool-versions` file that cannot be read, or a tracked file naming a variable
+that moves mise's files, makes the part `not judged: <path>: <why>`; the other parts still run. The part reads
+mise's own registry to tell the names of Python (`mise tool <key> --backend`), so it needs `mise` on `PATH`.
 
 A tool's status 1 is a failure; any other nonzero status is `not judged: <tool> exited <status>`.
 
