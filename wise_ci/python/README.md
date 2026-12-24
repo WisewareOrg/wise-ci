@@ -1,8 +1,8 @@
 # python
 
-Runs the org Python standard against the repository at the working directory: the `floor` and `toolchain` rules,
-`ruff check`, `ruff format --check`, `interrogate`, `pydoclint`, `ty check` and the `records` rule, in that order,
-every part every run. Each tool's own output follows a `python: <name>` header, unfiltered. The verdict is not judged if any tool was not judged, else
+Runs the org Python standard against the repository at the working directory: the `utf-8`, `floor` and `toolchain` rules,
+`ruff check`, `ruff format --check`, `interrogate`, `pydoclint`, `ty check` and the `records` and `line length` rules, in
+that order, every part every run. Each tool's own output follows a `python: <name>` header, unfiltered. The verdict is not judged if any tool was not judged, else
 failed if any tool failed. The tools are `==`-pinned in this package, so CI and a local run use the
 same versions; why they ride the one pin is
 [ADR 0003 rev 2](../../docs/decisions/0003-one-entry-pinned-once.md)'s.
@@ -24,6 +24,9 @@ same versions; why they ride the one pin is
 **A repository tracking no `.py` file has nothing to judge**: it prints the one line `python: no Python — no
 tracked .py files.` and no part runs.
 
+**`utf-8` (LANG-10)**: a tracked Python file whose bytes are not UTF-8 fails, `<path>: not UTF-8 (LANG-10)`. It is
+reported here once and is handed to no other part's file list.
+
 **`floor` (PY-1 to PY-5, LANG-6)**: the repository's root `[tool.ruff]` equals the `[tool.ruff]` table of
 `ruff-floor.toml`, which is shaped to paste. `src` is the one key excepted; `lint.select` and `lint.ignore` compare as
 sets, every other list in order, and a key the floor lacks is a difference. It also fails a tracked `ruff.toml` or
@@ -41,6 +44,11 @@ file and the line.
 
 **`records` (COD-3, LANG-11)**: a `# noqa` or `# ty: ignore` comment with no ` -- <reason>` after its codes fails,
 naming the file and the line: `<path>:<line>: <marker> has no reason`.
+
+**`line length` (LANG-7)**: a line is at most 120 characters, counted as Unicode code points without its line
+terminator. A longer line passes only when the run of non-whitespace characters holding its 121st character continues to
+the line's end, so a long URL passes and trailing whitespace after it does not. Whitespace is a space or a tab, and only
+LF ends a line. Each failure prints `<path>:<line>: longer than 120 characters (LANG-7)`.
 
 A tool's status 1 is a failure; any other nonzero status is `not judged: <tool> exited <status>`.
 

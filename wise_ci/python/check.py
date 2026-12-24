@@ -10,10 +10,10 @@ no Python file has nothing to judge: it prints a "no Python" line and no tool ru
 
 import subprocess
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
-from wise_ci import _records, _toolchain
+from wise_ci import _records, _text, _toolchain
 from wise_ci._runner import Verdict
 from wise_ci.python import floor, toolchain
 from wise_ci.python.file_set import SUFFIXES, file_set
@@ -60,24 +60,39 @@ def _rule(name: str, judge: Callable[[Path], tuple[str, ...]]) -> Verdict:
     return Verdict.FAILED if found else Verdict.PASSED
 
 
-def _records_problems(tracked: Sequence[str]) -> tuple[str, ...]:
-    """List every record of a form that carries no reason, over the tracked Python files.
+def _records_problems(texts: Mapping[str, str]) -> tuple[str, ...]:
+    """List every record of a form that carries no reason, over the tracked Python files' texts.
 
     Args:
-        tracked: The tracked Python files.
+        texts: Each file's text, by path.
 
     Returns:
         One line per record, ordered by path, line, then form.
     """
     found: list[tuple[str, int, int, str]] = []
-    for path in tracked:
-        text = Path(path).read_text(encoding="utf-8", errors="replace")
+    for path, text in texts.items():
         for place, form in enumerate(_records.Form):
             found.extend(
                 (path, line, place, f"{path}:{line}: {form.value} has no reason")
                 for line in _records.unexplained(text, form)
             )
     return tuple(line for *_, line in sorted(found))
+
+
+def _long_line_problems(texts: Mapping[str, str]) -> tuple[str, ...]:
+    """List every line LANG-7 forbids, over the tracked Python files' texts.
+
+    Args:
+        texts: Each file's text, by path.
+
+    Returns:
+        One line per long line, ordered by path then line.
+    """
+    return tuple(
+        f"{path}:{number}: longer than {_text.LINE_LENGTH} characters (LANG-7)"
+        for path, text in sorted(texts.items())
+        for number in _text.long_lines(text)
+    )
 
 
 def main() -> Verdict:
@@ -93,8 +108,13 @@ def main() -> Verdict:
     if not tracked:
         print(f"{NAME}: no Python — no tracked .py files.")
         return Verdict.NOTHING_TO_JUDGE
+    decoded = {name: _text.decode(Path(name)) for name in tracked}
+    texts = {name: text for name, text in decoded.items() if text is not None}
+    undecodable = [name for name, text in decoded.items() if text is None]
+    verdicts = [_rule("utf-8", lambda _root: tuple(f"{name}: not UTF-8 (LANG-10)" for name in undecodable))]
+    tracked = list(texts)
     documented = [name for name in tracked if name.endswith(SUFFIXES)]
-    verdicts = [_rule("floor", floor.problems), _rule("toolchain", toolchain.problems)]
+    verdicts += [_rule("floor", floor.problems), _rule("toolchain", toolchain.problems)]
     ruff = _tool("ruff")
     tools = (
         ("ruff check", [ruff, "check", "--config", FLOOR_CONFIG, *tracked]),
@@ -117,7 +137,8 @@ def main() -> Verdict:
             elif status != 0:
                 print(f"not judged: {Path(command[0]).name} exited {status}", flush=True)
                 verdicts.append(Verdict.NOT_JUDGED)
-    verdicts.append(_rule("records", lambda _root: _records_problems(tracked)))
+    verdicts.append(_rule("records", lambda _root: _records_problems(texts)))
+    verdicts.append(_rule("line length", lambda _root: _long_line_problems(texts)))
     if Verdict.NOT_JUDGED in verdicts:
         return Verdict.NOT_JUDGED
     return Verdict.FAILED if Verdict.FAILED in verdicts else Verdict.PASSED
