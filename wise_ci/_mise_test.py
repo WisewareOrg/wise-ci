@@ -263,7 +263,7 @@ class TestNotJudged:
         return _runner.words(done.returncode), done.stderr.splitlines()
 
     def assert_not_judged_by(self, words: str, lines: list[str], line: str) -> None:
-        """Assert the verdict is not judged, the line is whole on standard error, and mise's own text came with it.
+        """Assert the verdict is not judged, the line is the last on standard error, and mise's own text precedes it.
 
         Args:
             words: The verdict words.
@@ -271,8 +271,8 @@ class TestNotJudged:
             line: The expected line.
         """
         assert words == "not judged", f"the child ended {words!r}; standard error:\n" + "\n".join(lines)
-        assert line in lines, f"standard error was {lines!r}, expected the line {line!r}"
-        assert [other for other in lines if other != line], f"standard error held only {line!r}, not mise's own text"
+        assert lines[-1:] == [line], f"standard error was {lines!r}, expected {line!r} last"
+        assert len(lines) > 1, f"standard error held only {line!r}, not mise's own text above it"
 
     def test_a_tools_own_zeroed_checksum_is_not_judged_and_mise_names_the_mismatch(self) -> None:
         """A download that fails the lock ends not judged on the install line, and mise's text names the mismatch."""
@@ -299,17 +299,19 @@ class TestNotJudged:
         words, lines = self.run(self.lint, "govulncheck")
 
         assert words == "not judged", f"the child ended {words!r}; standard error:\n" + "\n".join(lines)
-        assert f"probe: {self.lint} has no govulncheck in its directories" in lines, f"standard error was {lines!r}"
+        assert lines[-1:] == [f"probe: {self.lint} has no govulncheck in its directories"], (
+            f"standard error was {lines!r}"
+        )
 
     def test_no_mise_on_the_path_is_not_judged_naming_it_first(self, tmp_path: Path) -> None:
-        """With a `PATH` holding no `mise`, the first line on standard error is the not-on-`PATH` line."""
+        """With a `PATH` holding no `mise`, standard error is exactly the not-on-`PATH` line."""
         empty = tmp_path / "empty-path"
         empty.mkdir()
 
         words, lines = self.run(self.lint, "golangci-lint", PATH=str(empty))
 
         assert words == "not judged", f"the child ended {words!r}; standard error:\n" + "\n".join(lines)
-        assert lines[:1] == ["probe: mise is not on PATH"], f"standard error was {lines!r}"
+        assert lines == ["probe: mise is not on PATH"], f"standard error was {lines!r}"
 
     def test_a_cold_cache_with_no_network_is_not_judged_on_the_install_line(self) -> None:
         """First use with the proxy a closed port ends not judged on the install line, with mise's text."""
