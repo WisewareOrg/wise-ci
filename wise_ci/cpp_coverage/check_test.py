@@ -33,10 +33,10 @@ REACH = f"{GROUND}/reach"
 MOCK = f"{GROUND}/fsw/mock/actuator"
 RUNNER_ENVIRONMENT = {"GITHUB_TOKEN": "the-runners-value"}
 ABSENT = "absent from the coverage report (not built or not loaded in the measured run)"
+BARE_ANSWER = "no-such-readelf-on-any-path"
 NOT_READ = "not read: the measured run failed"
 NOT_XML = "this is not a JUnit report\n"
 PASSING_REPORT = '<testsuite name="s"><testcase name="t" classname="c"/></testsuite>\n'
-BARE_CAUSE = "the compiler answered a bare name for readelf, not a path"
 BUILD_AND_TEST = ["sh", "-c", "cmake --build cppsrc/build && cd cppsrc/build && ctest --output-junit junit.xml"]
 EXCLUDING_MONTECARLO = [
     "sh",
@@ -1192,7 +1192,7 @@ class TestOwnLaunches:
             second_only: Whether only the entries of the database's second distinct compiler name the mock.
             part: The part that reads the toolchain, `reach` or `sanitizers`.
         """
-        mock = compiler.install(self.tmp_path, readelf="readelf", machine="x86_64-conda-linux-gnu", version="15.2.0")
+        mock = compiler.install(self.tmp_path, readelf=BARE_ANSWER, machine="x86_64-conda-linux-gnu", version="15.2.0")
         self.repo.declare_key("cpp", "test", BUILD_AND_TEST)
         self.compiled.stage({})
         entries = _entries(self.repo.root / cpp_project.DATABASE)
@@ -1206,7 +1206,7 @@ class TestOwnLaunches:
 
         run = self.repo.launch(CHECK)
 
-        expected = f"not judged: {mock}: readelf: {BARE_CAUSE}"
+        expected = f"not judged: {mock}: {BARE_ANSWER}: {compiler.BARE_CAUSE}"
         assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
         assert expected in section_lines(run, part), f"{part} was:\n{run.output}"
 

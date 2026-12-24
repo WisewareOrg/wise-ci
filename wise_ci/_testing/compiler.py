@@ -4,6 +4,7 @@ import shutil
 import stat
 from pathlib import Path
 
+BARE_CAUSE = "the compiler answered a bare name for readelf, and no absolute PATH entry holds it"
 SCRIPT = """#!/bin/sh
 case "$1" in
     -print-prog-name=readelf) printf '%s\\n' '{readelf}' ;;

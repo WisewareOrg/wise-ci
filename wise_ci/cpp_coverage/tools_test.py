@@ -17,7 +17,6 @@ MACHINE = "x86_64-conda-linux-gnu"
 VERSION = "15.2.0"
 GCOV_BANNER = "gcov (conda-forge gcc {version}-7) {version}\nCopyright (C) 2025 Free Software Foundation, Inc.\n"
 NO_SUCH_FILE = "no such file"
-BARE_CAUSE = "the compiler answered a bare name for readelf, and no absolute PATH entry holds it"
 
 
 def executable(path: Path, text: str) -> None:
@@ -135,7 +134,7 @@ class TestFind:
             tools.find(compiler_path)
 
         error = raised.value
-        assert (error.compiler, error.tried, error.cause) == (compiler_path, "readelf", BARE_CAUSE), (
+        assert (error.compiler, error.tried, error.cause) == (compiler_path, "readelf", compiler.BARE_CAUSE), (
             f"the error was {error.compiler!r}, {error.tried!r}, {error.cause!r}"
         )
 
