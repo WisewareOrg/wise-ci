@@ -61,7 +61,11 @@ include_namespace_packages = true
 line-length = 120
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "UP", "B", "SIM", "D", "D417"]
+select = ["E", "W", "F", "I", "N", "UP", "B", "SIM", "D", "D417", "ANN", "S", "C901", "PGH004", "RUF100"]
+ignore = ["E501", "S101", "S603", "S607"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
+
+[tool.ruff.lint.mccabe]
+max-complexity = 15
