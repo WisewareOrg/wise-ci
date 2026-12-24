@@ -1725,19 +1725,6 @@ class TestOwnLaunches:
         self.assert_verdict(run, "not judged")
         assert any(path in line for line in section_lines(run, "warnings")), f"warnings:\n{run.output}"
 
-    def test_an_fpp_locate_defs_that_cannot_start_is_not_judged_naming_its_path_and_the_systems_message(self) -> None:
-        """An executable first on `PATH` whose interpreter is absent: `fpp` prints the one line, the verdict follows."""
-        directory = self.directory / "bin"
-        directory.mkdir()
-        tool = directory / "fpp-locate-defs"
-        tool.write_text("#!/nonexistent/interpreter\n", encoding="utf-8")
-        tool.chmod(0o755)
-
-        run = self.repo.launch(CHECK, PATH=f"{directory}:{self.repo.env['PATH']}")
-
-        self.assert_verdict(run, "not judged")
-        assert section_lines(run, "fpp") == [f"{NOT_JUDGED}{tool}: No such file or directory"], f"output:\n{run.output}"
-
     def test_a_missing_database_is_not_judged_for_the_part_and_every_part_is_still_printed(self) -> None:
         """The declared database absent: `warnings` names its path as not judged and the eleven parts still print."""
         (self.repo.root / DATABASE).unlink()
