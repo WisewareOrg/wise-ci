@@ -36,7 +36,7 @@ def test_add() -> None:
 
 
 def build_valid(repo: FixtureRepo) -> None:
-    """Write a Python project whose one test covers it with its lock and a `.venv` for ty; a second call keeps the first.
+    """Write a Python project whose one test covers it, with its lock and a `.venv` for ty; a second call keeps both.
 
     The `.venv` can import `wise_ci`, as a repository running the `reqs` hook does.
 
@@ -45,7 +45,8 @@ def build_valid(repo: FixtureRepo) -> None:
     """
     repo.write(
         "pyproject.toml",
-        '[project]\nname = "fixture"\nversion = "0"\nrequires-python = ">=3.12"\n\n[dependency-groups]\ndev = ["pytest", "pytest-cov"]\n',
+        '[project]\nname = "fixture"\nversion = "0"\nrequires-python = ">=3.12"\n\n'
+        '[dependency-groups]\ndev = ["pytest", "pytest-cov"]\n',
     )
     repo.write(".gitignore", ".venv/\n")
     repo.write("clean.py", MODULE_TEXT)

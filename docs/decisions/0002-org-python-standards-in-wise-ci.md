@@ -71,5 +71,6 @@ default level.
   unless pointed at the venv, and their diagnostics may differ from CI's.
 - A repository with compiled or generated modules must build them before `check-python`, or ty
   reports them unresolved.
-- Adoption is zero findings with no baseline, per repository, as its own ticket; the one `wise-ci` job is the required status-check context.
+- Adoption is zero findings with no baseline, per repository, as its own ticket; the one `wise-ci` job is the required
+  status-check context.
 - ty's diagnostics may move on any version bump.

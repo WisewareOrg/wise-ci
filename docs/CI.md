@@ -24,14 +24,18 @@ The entry runs the org language standards as the off-the-shelf tools each standa
 (gitleaks over every commit, so the job's checkout holds the full history). A check selects the tracked files of its
 language and has nothing to judge when there are none; each tool's exit status is the verdict, with the one
 configuration beside the check. [`../wise_ci/_steps.py`](../wise_ci/_steps.py) is the code they share. Each check's
-README says what its tools do not decide. A tracked `.go` file under no `go.mod`, or `.py` file under no `uv.lock`, is reached by no
-anchored step, so its check reports not judged. The `python` check runs the repository's own tests under coverage, so the
+README says what its tools do not decide. A tracked `.go` file under no `go.mod`, or `.py` file under no `uv.lock`, is
+reached by no
+anchored step, so its check reports not judged. The `python` check runs the repository's own tests under coverage, so
+the
 `wise-ci` job lasts about as long as the suite.
 
 ## Tools
 
 Every job that runs a tool sets it up with `jdx/mise-action`, which installs the versions
-[`../mise.toml`](../mise.toml) pins (uv, just and the Go the tests of the Go check need), and the checks install their own tools from [`../wise_ci/_tools/mise.toml`](../wise_ci/_tools/mise.toml); no job installs a tool by a `setup-*` action, a
+[`../mise.toml`](../mise.toml) pins (uv, just and the Go the tests of the Go check need), and the checks install their
+own tools from [`../wise_ci/_tools/mise.toml`](../wise_ci/_tools/mise.toml); no job installs a tool by a `setup-*`
+action, a
 download or a package manager, so a tool has one version, in the mise file. The action runs with its
 cache off and its shims off the `PATH`. Renovate moves the pins in `mise.toml` through its own `mise`
 manager, and the mise version in each workflow's step through the pattern in
@@ -72,7 +76,8 @@ This mechanises the security review a solo project has no second reader to perfo
 
 The workflows are themselves a supply chain and themselves privileged. Audited from the files by the
 [`workflow_audit`](../wise_ci/workflow_audit/README.md) check of the entry, each tool pinned in
-[`../wise_ci/_tools/mise.toml`](../wise_ci/_tools/mise.toml): `zizmor` at the `pedantic` persona, with `--strict-collection`,
+[`../wise_ci/_tools/mise.toml`](../wise_ci/_tools/mise.toml): `zizmor` at the `pedantic` persona, with
+`--strict-collection`,
 over the `.github/workflows` input set, for what a workflow may do — action pinning, permission grants,
 credential persistence and template injection among its audit set — and `actionlint`, over the same
 input set, for whether a workflow is well-formed at all: schema, expression and reference errors, with

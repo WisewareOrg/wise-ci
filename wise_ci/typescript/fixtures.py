@@ -2,8 +2,14 @@
 
 from wise_ci._testing.repo import FixtureRepo
 
-LOCK = '{"name": "valid", "version": "0.0.0", "lockfileVersion": 3, "requires": true, "packages": {"": {"name": "valid", "version": "0.0.0"}}}\n'
-TSCONFIG = '{"compilerOptions": {"target": "ES2022", "module": "ESNext", "moduleResolution": "bundler", "noEmit": true}, "include": ["index.ts"]}\n'
+LOCK = (
+    '{"name": "valid", "version": "0.0.0", "lockfileVersion": 3, "requires": true,'
+    ' "packages": {"": {"name": "valid", "version": "0.0.0"}}}\n'
+)
+TSCONFIG = (
+    '{"compilerOptions": {"target": "ES2022", "module": "ESNext", "moduleResolution": "bundler", "noEmit": true},'
+    ' "include": ["index.ts"]}\n'
+)
 
 
 def build_valid(repo: FixtureRepo) -> None:

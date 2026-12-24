@@ -1,4 +1,4 @@
-"""Runs the org TypeScript standard over the tracked TypeScript and Svelte files; a tool's exit status is its verdict."""
+"""Runs the org TypeScript standard over the tracked TypeScript and Svelte files; a tool's exit status decides."""
 
 from functools import partial
 

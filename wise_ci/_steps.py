@@ -1,4 +1,4 @@
-"""Runs a language check's off-the-shelf tools over its language's tracked files; a tool's exit status is its verdict."""
+"""Runs a language check's off-the-shelf tools over its tracked files; a tool's exit status is its verdict."""
 
 import os
 import subprocess
