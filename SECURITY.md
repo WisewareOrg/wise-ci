@@ -106,7 +106,7 @@ not covered: the `PATH` instance, stated under the tool fetch above.
 `security-events: write` and no `contents`, checks nothing out, and runs only `actions/download-artifact` and
 `upload-sarif`. Repository code runs in `codeql-analyze`, which holds `contents: read`, `actions: read` and
 `security-events: read`: on the `c-cpp` and `go` legs the full mise step and the prepare, and on the Go leg the
-build, under `CGO_ENABLED=0` so no C compiler and no `#cgo` directive runs ([ADR 0010](docs/decisions/0010-analyse-where-no-write-grant-is-upload-where-no-repository-code-runs.md)). What
+build, under `CGO_ENABLED=0` so no C compiler and no `#cgo` directive runs ([ADR 0010 rev 1](docs/decisions/0010-analyse-where-no-write-grant-is-upload-where-no-repository-code-runs.md)). What
 covers it: what that job's code can do is bounded by its read grant and by `code_scanning`'s reading of the
 uploaded analysis, since a leg that drops, or whose SARIF fails `--codeql-sarif`, makes `code_scanning` "not
 judged". What is not covered: hostile code in `codeql-analyze` can still tamper with the analysis it uploads,
