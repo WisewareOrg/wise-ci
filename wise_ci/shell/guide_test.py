@@ -207,6 +207,16 @@ class TestHeader:
 
         assert found == ((1, "no header comment (SH-1)"),), f"problems was {found}"
 
+    def test_a_shebang_line_is_not_the_header(self, tree: Tree) -> None:
+        """A file whose only comment is its `#!` line has no header comment.
+
+        Args:
+            tree: The pinned shfmt's reading of a text.
+        """
+        found = problems_of(tree, f"{SHEBANG}{MAIN}")
+
+        assert found == ((1, "no header comment (SH-1)"),), f"problems was {found}"
+
     def test_a_file_with_a_comment_first_has_no_problem(self, tree: Tree) -> None:
         """A comment before the first command is the header.
 
@@ -234,6 +244,16 @@ class TestBetweenFunctions:
         expected = ((line_of(text, "echo hi"), "a statement between functions (Google shell §8.6)"),)
         assert found == expected, f"problems was {found}"
 
+    def test_a_file_with_no_function_has_no_before_or_between_finding(self, tree: Tree) -> None:
+        """With no function there is no "before" or "between", so a plain command passes.
+
+        Args:
+            tree: The pinned shfmt's reading of a text.
+        """
+        found = problems_of(tree, f"{HEADER}echo x\n")
+
+        assert found == (), f"problems was {found}"
+
     def test_a_bats_test_between_functions_is_a_declaration(self, tree: Tree) -> None:
         """A bats `@test` between two functions is not code, so it passes.
 
@@ -248,7 +268,12 @@ class TestBetweenFunctions:
 
     @pytest.mark.parametrize(
         "statement",
-        [pytest.param("echo hi", id="a-simple-command"), pytest.param("for i in a; do :; done", id="a-loop")],
+        [
+            pytest.param("echo hi", id="a-simple-command"),
+            pytest.param("for i in a; do :; done", id="a-loop"),
+            pytest.param("until true; do :; done", id="an-until-loop"),
+            pytest.param('"$cmd" x', id="a-command-whose-first-word-is-not-a-literal"),
+        ],
     )
     def test_a_command_or_loop_before_the_first_function_is_reported_at_its_line(
         self, tree: Tree, statement: str
@@ -313,10 +338,15 @@ class TestBetweenFunctions:
             pytest.param("case x in y) :;; esac", id="case"),
             pytest.param("true && true", id="and"),
             pytest.param("true || true", id="or"),
+            pytest.param("a | b", id="a-pipeline"),
+            pytest.param("(a)", id="a-subshell"),
+            pytest.param("{ a; }", id="a-block"),
+            pytest.param("[[ -n x ]]", id="a-test-clause"),
+            pytest.param("let x=1", id="a-let-clause"),
         ],
     )
     def test_a_condition_before_the_first_function_is_no_problem(self, tree: Tree, statement: str) -> None:
-        """An `if`, a `case`, `&&` and `||` before the first function pass unexamined.
+        """An `if`, a `case`, `&&`, `||`, a pipeline, a subshell, a block, `[[ ]]` and `let` pass unexamined.
 
         Args:
             tree: The pinned shfmt's reading of a text.
@@ -404,6 +434,72 @@ class TestConstants:
         )
         assert found == expected, f"problems was {found}"
 
+    @pytest.mark.parametrize(
+        ("declaration", "name"),
+        [
+            pytest.param("export lower=1", "lower", id="export-in-a-function"),
+            pytest.param("declare -x lower=1", "lower", id="declare-x-in-a-function"),
+        ],
+    )
+    def test_an_export_inside_a_function_is_name_checked(self, tree: Tree, declaration: str, name: str) -> None:
+        """`export` and `declare -x` name a variable the environment sees wherever they stand, a function body too.
+
+        Args:
+            tree: The pinned shfmt's reading of a text.
+            declaration: The declaration inside `main`.
+            name: The name it declares.
+        """
+        text = f"{SHEBANG}{HEADER}main() {{\n  {declaration}\n}}\n\n{CALL}\n"
+
+        found = problems_of(tree, text)
+
+        expected = (
+            (line_of(text, declaration), f"{name}: constant or exported name is not upper case (Google shell §8.3)"),
+        )
+        assert found == expected, f"problems was {found}"
+
+    def test_an_unsealed_global_assigned_twice_is_reported_once_at_its_first_assignment(self, tree: Tree) -> None:
+        """The fault is the name's, so a second assignment adds no line.
+
+        Args:
+            tree: The pinned shfmt's reading of a text.
+        """
+        text = script("COUNTER=0\nCOUNTER=1\n\n")
+
+        found = problems_of(tree, text)
+
+        expected = (
+            (line_of(text, "COUNTER=0"), "COUNTER: global never made readonly or exported (Google shell §8.3)"),
+        )
+        assert found == expected, f"problems was {found}"
+
+    def test_a_readonly_only_inside_a_function_does_not_seal_a_global(self, tree: Tree) -> None:
+        """A `readonly` in a function body runs only when the function is called, so the global is still unsealed.
+
+        Args:
+            tree: The pinned shfmt's reading of a text.
+        """
+        text = f"{SHEBANG}{HEADER}COUNTER=0\n\nmain() {{\n  readonly COUNTER\n}}\n\n{CALL}\n"
+
+        found = problems_of(tree, text)
+
+        expected = (
+            (line_of(text, "COUNTER=0"), "COUNTER: global never made readonly or exported (Google shell §8.3)"),
+        )
+        assert found == expected, f"problems was {found}"
+
+    def test_a_prefix_assignment_sets_no_global(self, tree: Tree) -> None:
+        """`X=1 true` after the functions scopes `X` to the command, so no unsealed global is reported.
+
+        Args:
+            tree: The pinned shfmt's reading of a text.
+        """
+        text = f"{SHEBANG}{HEADER}main() {{\n  :\n}}\n\nX=1 true\n{CALL}\n"
+
+        found = problems_of(tree, text)
+
+        assert found == (), f"problems was {found}"
+
     def test_an_upper_case_global_made_readonly_afterwards_is_no_problem(self, tree: Tree) -> None:
         """A runtime constant sealed by a later `readonly` passes.
 
@@ -422,6 +518,9 @@ class TestTodo:
         ("comment", "problem"),
         [
             pytest.param("# TODO: x", True, id="no-identifier"),
+            pytest.param("# see TODO", True, id="the-word-inside-a-comment"),
+            pytest.param("# todo(x): y", True, id="lower-case-before-a-parenthesis"),
+            pytest.param("# Todo: y", True, id="mixed-case-before-a-colon"),
             pytest.param("# TODO(name): x", False, id="an-identifier"),
         ],
     )
