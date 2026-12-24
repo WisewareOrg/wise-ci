@@ -39,7 +39,10 @@ def capture(name: str, *rewrite: str) -> str:
         The log's text.
     """
     text = (CAPTURES / name).read_text(encoding="utf-8")
-    return text.replace(*rewrite) if rewrite else text
+    if not rewrite:
+        return text
+    old, new = rewrite
+    return text.replace(old, new)
 
 
 def error_line(name: str) -> str:
