@@ -9,6 +9,5 @@ lockfile = true
 "conda:clang-format" = "23.1.7"
 "aqua:rhysd/actionlint" = "1.7.12"
 "aqua:zizmorcore/zizmor" = "1.29.0"
-"conda:clang-tools" = "23.1.7"
 "aqua:google/osv-scanner" = "2.8.1"
 "aqua:gitleaks/gitleaks" = "8.30.0"

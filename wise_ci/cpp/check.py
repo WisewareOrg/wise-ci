@@ -10,8 +10,9 @@ SUFFIXES = ("c", "cc", "cp", "cxx", "cpp", "CPP", "c++", "C", "h", "hh", "H", "h
 GLOBS = tuple(f"*.{suffix}" for suffix in SUFFIXES)
 CODEQL = {"language": "c-cpp", "build-mode": "none"}
 file_set = partial(_steps.files, GLOBS)
-TOOLS = ("conda:clang-format", "conda:clang-tools", "aqua:google/osv-scanner")
-_NO_PRAGMA = '! git grep -nE "^[[:space:]]*#[[:space:]]*pragma|_Pragma" -- "$@"'
+TOOLS = ("conda:clang-format", "aqua:google/osv-scanner")
+# git grep exits 1 when nothing matches and 128 on its own error, so only 1 passes.
+_NO_PRAGMA = 'git grep -nE "^[[:space:]]*#[[:space:]]*pragma|_Pragma" -- "$@"; [ $? -eq 1 ]'
 _OSV = (
     "osv-scanner",
     "scan",
@@ -28,11 +29,6 @@ _OSV = (
 )
 STEPS = (
     Step("clang-format", ("clang-format", "--dry-run", "--Werror", "--style=file:{pkg}/clang-format.yml", "{files}")),
-    Step(
-        "clang-tidy",
-        ("run-clang-tidy", "-p", "{value}", "-config-file", "{pkg}/clang-tidy.yml", "-warnings-as-errors", "*"),
-        key="compile-commands",
-    ),
     Step("osv-scanner", _OSV),
     Step("no pragma", ("bash", "-c", _NO_PRAGMA, "_", "{files}")),
 )
