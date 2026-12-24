@@ -85,7 +85,7 @@ def main(rcfile: str) -> int:
     with tempfile.TemporaryDirectory() as data:
         env = {**os.environ, "COVERAGE_FILE": f"{data}/data"}
         commands = (
-            [*coverage, "run", f"--rcfile={rcfile}", "--source=.", "-m", "pytest"],
+            [*coverage, "run", f"--rcfile={rcfile}", "--source=.", "-m", "pytest", "-o", "python_files=*_test.py"],
             [*coverage, "combine", f"--rcfile={rcfile}"],
             [
                 *coverage,

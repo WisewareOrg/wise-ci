@@ -2,7 +2,8 @@
 
 Runs the org Python standard over every tracked `*.py` file, with the settings in this directory and not the
 repository's own: `ruff check` and `ruff format --check` ([`ruff.toml`](ruff.toml)), `interrogate` and `pydoclint`
-([`docstrings.toml`](docstrings.toml)), and, per tracked `uv.lock`, the tests under coverage.py with
+([`docstrings.toml`](docstrings.toml)), and, per tracked `uv.lock`, the tests, collected from `*_test.py` files only (`-o python_files=*_test.py`, so a test in a file named otherwise is not run
+and the code it tests reads unreached), under coverage.py with
 [`coverage.toml`](coverage.toml) (branch, `subprocess` patch, 100%, only `if TYPE_CHECKING:` blocks and `...` stub bodies
 excluded; no `source` or `omit`, so a repository's own `[tool.coverage]` is not read), reported over every tracked `.py`
 file whose path does not name test code or is stated as product code ([`product_coverage.py`](product_coverage.py)), then `ty check`
