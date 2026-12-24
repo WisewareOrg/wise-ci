@@ -67,25 +67,32 @@ class TestFind:
         """
         return self.directory / f"{MACHINE}-readelf"
 
-    def toolchain(self, *, gcov_version: str = VERSION) -> None:
-        """Write both of `D`'s tools, the gcov printing `gcov_version` on its `--version` line.
+    def toolchain(self, *, gcov_version: str = VERSION, gcov_banner: str | None = None) -> None:
+        """Write both of `D`'s tools, the gcov printing `gcov_banner` or else `gcov_version` on its `--version` line.
 
         Args:
             gcov_version: The version `gcov --version` prints.
+            gcov_banner: What `gcov --version` prints whole, in place of the usual banner.
         """
-        executable(self.gcov, f"#!/bin/sh\nprintf '%s' '{GCOV_BANNER.format(version=gcov_version)}'\n")
+        banner = GCOV_BANNER.format(version=gcov_version) if gcov_banner is None else gcov_banner
+        executable(self.gcov, f"#!/bin/sh\nprintf '%s' '{banner}'\n")
         executable(self.readelf, "#!/bin/sh\n")
 
-    def mock(self, answer: str) -> str:
+    def mock(self, answer: str, *, machine: str = MACHINE, version: str = VERSION, machine_status: int = 0) -> str:
         """Install the mock compiler answering `readelf` with `answer`.
 
         Args:
             answer: What `-print-prog-name=readelf` prints.
+            machine: What `-dumpmachine` prints.
+            version: What `-dumpfullversion` prints.
+            machine_status: The exit status of `-dumpmachine`.
 
         Returns:
             The compiler's path as the database would hold it.
         """
-        return str(compiler.install(self.bin, readelf=answer, machine=MACHINE, version=VERSION))
+        return str(
+            compiler.install(self.bin, readelf=answer, machine=machine, version=version, machine_status=machine_status)
+        )
 
     def test_an_answer_naming_the_toolchains_readelf_gives_its_gcov_and_readelf_whole(self) -> None:
         """`D/<machine>-gcov` and `D/<machine>-readelf` are returned, `D` being the answer's directory."""
@@ -143,4 +150,64 @@ class TestFind:
             path,
             str(self.gcov),
             "gcov 14.1.0 does not match the compiler's 15.2.0",
+        ), f"the error was {error.compiler!r}, {error.tried!r}, {error.cause!r}"
+
+    @pytest.mark.parametrize(
+        ("answers", "banner", "installed", "query", "cause"),
+        [
+            pytest.param(
+                {"answer": ""},
+                None,
+                True,
+                "{compiler} -print-prog-name=readelf",
+                "printed nothing",
+                id="readelf-nothing",
+            ),
+            pytest.param(
+                {"machine": ""}, None, True, "{compiler} -dumpmachine", "printed nothing", id="machine-nothing"
+            ),
+            pytest.param(
+                {"version": ""}, None, True, "{compiler} -dumpfullversion", "printed nothing", id="version-nothing"
+            ),
+            pytest.param({}, "", True, "{gcov} --version", "printed nothing", id="gcov-version-nothing"),
+            pytest.param(
+                {"machine_status": 3}, None, True, "{compiler} -dumpmachine", "exited 3", id="machine-exits-3-printing"
+            ),
+            pytest.param(
+                {},
+                None,
+                False,
+                "{compiler} -print-prog-name=readelf",
+                "[Errno 2] No such file or directory: '{compiler}'",
+                id="compiler-cannot-start",
+            ),
+        ],
+    )
+    def test_a_query_that_fails_is_refused_naming_the_command_whole_and_why(
+        self, answers: dict[str, object], banner: str | None, installed: bool, query: str, cause: str
+    ) -> None:
+        """A run that prints nothing, exits non-zero or cannot start is refused as such, before any other refusal.
+
+        Each of the four runs gets a parameter for printing nothing, since an empty answer from each would otherwise
+        reach a different refusal or a crash. A `-dumpmachine` that exits 3 after printing a machine is refused on
+        the status, not the text.
+
+        Args:
+            answers: What the mock compiler is set to answer or exit with, beyond a readelf in `D`.
+            banner: What `gcov --version` prints whole, or None for the usual one.
+            installed: Whether the compiler is the mock, or a path where no compiler exists.
+            query: The command line `find` ran, with the compiler's and the gcov's paths to fill in.
+            cause: The reason, with the compiler's path to fill in.
+        """
+        self.toolchain(gcov_banner=banner)
+        path = self.mock(**{"answer": str(self.readelf), **answers}) if installed else str(self.bin / "g++")
+
+        with pytest.raises(tools.ToolsError) as raised:
+            tools.find(path)
+
+        error = raised.value
+        assert (error.compiler, error.tried, error.cause) == (
+            path,
+            query.format(compiler=path, gcov=self.gcov),
+            cause.format(compiler=path),
         ), f"the error was {error.compiler!r}, {error.tried!r}, {error.cause!r}"
