@@ -15,13 +15,15 @@ defective is committed to this repository.
 
 import re
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
 
+from wise_ci._runner import Verdict
 from wise_ci._testing import python_project
 from wise_ci._testing.repo import FixtureRepo, Run
-from wise_ci.python import fixtures
+from wise_ci.python import check, fixtures
 
 TOOLS = ("ruff check", "ruff format", "interrogate", "pydoclint", "ty")
 HEADER = re.compile(r"^python: (.+)$", re.MULTILINE)
@@ -84,6 +86,54 @@ def wrong() -> int:
     return "text"
 ''',
     ),
+}
+
+# ty setting row -> (file name, text, marker). Each is reported by ty alone, at the severity the shipped settings give.
+TY_SETTING_SEEDS = {
+    "a default warning-level rule": (
+        "seed_ty_warning.py",
+        '''"""A cast to the type the value already has."""
+
+from typing import cast
+
+
+def same(x: int) -> int:
+    """Cast an int to int.
+
+    Args:
+        x: The number.
+
+    Returns:
+        The number.
+    """
+    return cast(int, x)
+''',
+        "redundant-cast",
+    ),
+    "an unused ty ignore comment": (
+        "seed_ty_unused_ignore.py",
+        '"""An ignore that hides nothing."""\n\nVALUE: int = 1  # ty: ignore[invalid-assignment]\n',
+        "error[unused-ignore-comment]",
+    ),
+    "a bare type ignore comment over a real error": (
+        "seed_ty_type_ignore.py",
+        '"""A `type: ignore` ty does not honour."""\n\nVALUE: int = "a"  # type: ignore\n',
+        "invalid-assignment",
+    ),
+    "a blanket ty ignore comment": (
+        "seed_ty_blanket_ignore.py",
+        '"""An ignore naming no rule."""\n\nVALUE: int = "a"  # ty: ignore\n',
+        "blanket-ignore-comment",
+    ),
+}
+
+# What a repository's own configuration would do to its seed, were the repository's file read.
+# case id -> (file name, text, seed tool).
+COPIES = {
+    "interrogate in pyproject.toml": ("pyproject.toml", "[tool.interrogate]\nfail-under = 0\n", "interrogate"),
+    "pydoclint in pyproject.toml": ("pyproject.toml", '[tool.pydoclint]\nexclude = "seed_pydoclint"\n', "pydoclint"),
+    "ty rules in pyproject.toml": ("pyproject.toml", '[tool.ty.rules]\ninvalid-explicit-return = "ignore"\n', "ty"),
+    "ty.toml": ("ty.toml", '[rules]\ninvalid-explicit-return = "ignore"\n', "ty"),
 }
 
 # case id -> module text. Each documents `Raises` in a way Google §3.8 allows, so the valid repository stays valid.
@@ -216,6 +266,45 @@ class TestPython:
         assert run.verdict == "passed", f"verdict was {run.verdict!r}, expected 'passed'; output:\n{run.output}"
         assert "DOC5" not in self.sections(run)["pydoclint"], f"pydoclint's section was {run.output!r}"
 
+    @pytest.mark.parametrize("seeded", TY_SETTING_SEEDS)
+    def test_a_ty_setting_is_held_by_a_seed_only_ty_reports(self, seeded: str) -> None:
+        """Each of ty's shipped settings is held: its seed is reported in ty's section and no other tool's.
+
+        Args:
+            seeded: The setting's seed.
+        """
+        name, text, marker = TY_SETTING_SEEDS[seeded]
+        self.repo.write(name, text)
+
+        run = self.repo.launch("python")
+
+        sections = self.sections(run)
+        assert run.verdict == "failed", f"verdict was {run.verdict!r}, expected 'failed'; output:\n{run.output}"
+        assert marker in sections["ty"], f"ty's section lacks {marker!r}: {sections['ty']!r}"
+        assert name in sections["ty"], f"ty's section does not name {name}: {sections['ty']!r}"
+        for tool in TOOLS[:-1]:
+            assert MARKERS[tool] not in sections[tool], f"{tool}'s section holds its marker: {sections[tool]!r}"
+
+    @pytest.mark.parametrize("copy", COPIES)
+    def test_a_repositorys_copy_of_a_tools_settings_governs_nothing(self, copy: str) -> None:
+        """A repository's own configuration, written to hide a seed, leaves the seed reported in its tool's section.
+
+        Args:
+            copy: The configuration the repository carries.
+        """
+        configuration, text, tool = COPIES[copy]
+        name = SEEDS[tool][0]
+        base = python_project.pyproject() if configuration == "pyproject.toml" else ""
+        self.repo.write(configuration, base + text)
+        self.repo.write(name, SEEDS[tool][1])
+
+        run = self.repo.launch("python")
+
+        sections = self.sections(run)
+        assert run.verdict == "failed", f"verdict was {run.verdict!r}, expected 'failed'; output:\n{run.output}"
+        assert MARKERS[tool] in sections[tool], f"{tool}'s section lacks its marker: {sections[tool]!r}"
+        assert name in sections[tool], f"{tool}'s section does not name {name}: {sections[tool]!r}"
+
     def test_every_tool_runs_even_when_earlier_ones_fail(self) -> None:
         """Every tool runs and reports its own seed even when earlier tools fail."""
         for name, text in SEEDS.values():
@@ -327,3 +416,43 @@ class TestPython:
 
         assert run.verdict == "nothing to judge", f"verdict was {run.verdict!r}, expected 'nothing to judge'"
         assert run.output.splitlines() == [NO_PYTHON_LINE], f"standard output was {run.output!r}"
+
+
+class TestStatusTable:
+    """A tool's error status is not judged, with no repository: the tools are mocked and answer one status."""
+
+    @pytest.mark.parametrize("tool", ["ty", "interrogate", "pydoclint"])
+    def test_a_tool_that_exits_2_is_not_judged_naming_it(
+        self, tool: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A status 2 from ty, interrogate or pydoclint makes the check not judged, with the tool and status printed.
+
+        Args:
+            tool: The tool that exits 2.
+            tmp_path: The case's temporary directory, holding a `.venv`.
+            monkeypatch: The case's patcher.
+            capsys: Captures what the check prints.
+        """
+        (tmp_path / VENV).mkdir()
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr(check, "file_set", lambda _root: ("module.py",))
+
+        def answer(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+            """Exit 2 for the tool under test and 0 for every other.
+
+            Args:
+                command: The tool's command.
+                **_kwargs: The call's keyword arguments.
+
+            Returns:
+                The completed process.
+            """
+            return subprocess.CompletedProcess(command, 2 if Path(command[0]).name == tool else 0)
+
+        monkeypatch.setattr(subprocess, "run", answer)
+
+        verdict = check.main()
+
+        printed = capsys.readouterr().out.splitlines()
+        assert verdict == Verdict.NOT_JUDGED, f"verdict was {verdict!r}, expected NOT_JUDGED"
+        assert f"not judged: {tool} exited 2" in printed, f"standard output was {printed}"
