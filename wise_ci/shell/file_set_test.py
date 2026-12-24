@@ -143,6 +143,7 @@ class TestDialect:
             pytest.param("x.bash", "bash", id="bash-suffix"),
             pytest.param("x.bats", "bash", id="bats-suffix"),
             pytest.param("x.sh", "sh", id="sh-suffix"),
+            pytest.param("x.py", None, id="a-suffix-outside-the-table"),
         ],
     )
     def test_the_suffix_decides_the_dialect_when_there_is_neither_directive_nor_shebang(

@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from wise_ci import _testing
 from wise_ci._testing.repo import FixtureRepo, Untracked
 from wise_ci._toolchain import Pin, Unreadable
 from wise_ci.go import toolchain
@@ -94,6 +95,36 @@ class TestOwnPins:
             toolchain.own_pins(self.repo.root)
 
         assert (raised.value.path, raised.value.why) == ("broken/go.mod", "does not parse"), (
+            f"raised {raised.value.path!r}, {raised.value.why!r}"
+        )
+
+    def test_no_go_on_the_path_raises_unreadable_with_no_file(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A `go.mod` needs `go mod edit`; with `go` off the `PATH` the part is not judged, and no file is at fault.
+
+        Args:
+            tmp_path: The case's temporary directory.
+            monkeypatch: The case's patcher.
+        """
+        self.repo.seed({"go.mod": WITH_TOOLCHAIN})
+        monkeypatch.setenv("PATH", _testing.isolated_path(tmp_path / "git-only", ["git"]))
+
+        with pytest.raises(Unreadable) as raised:
+            toolchain.own_pins(self.repo.root)
+
+        assert (raised.value.path, raised.value.why) == (None, "go is not on PATH"), (
+            f"raised {raised.value.path!r}, {raised.value.why!r}"
+        )
+
+    def test_a_go_work_that_is_not_utf_8_raises_unreadable_naming_it(self) -> None:
+        """A `go.work` is read as text, so one that does not decode leaves the part not judged, naming the file."""
+        self.repo.seed({"broken/go.work": b"go 1.26\n\xff\xfe toolchain go1.26.0\n"})
+
+        with pytest.raises(Unreadable) as raised:
+            toolchain.own_pins(self.repo.root)
+
+        assert (raised.value.path, raised.value.why) == ("broken/go.work", "does not parse"), (
             f"raised {raised.value.path!r}, {raised.value.why!r}"
         )
 
