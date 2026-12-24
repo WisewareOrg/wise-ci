@@ -121,6 +121,12 @@ class TestConfig:
 
         assert "prepare" in message, f"the message did not name prepare: {message!r}"
 
+    def test_a_table_given_as_a_value_is_refused_naming_the_key(self) -> None:
+        """An `environment` given as a number rather than a table raises `ConfigError` naming `environment`."""
+        message = self.refusal("environment = 1\n")
+
+        assert "environment" in message, f"the message did not name environment: {message!r}"
+
     def test_an_empty_prepare_is_refused_naming_the_key(self) -> None:
         """An empty `prepare` list raises `ConfigError` naming `prepare`."""
         message = self.refusal("[environment]\nprepare = []\n")

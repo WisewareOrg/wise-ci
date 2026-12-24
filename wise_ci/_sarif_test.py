@@ -129,6 +129,17 @@ class TestDropUntracked:
         assert dropped == 0, f"{dropped} results were dropped, expected 0"
         assert sarif == document([result(None)]), f"the document was {sarif}"
 
+    def test_a_result_whose_location_names_an_index_and_no_uri_is_kept_and_not_counted(self) -> None:
+        """A primary `artifactLocation` holding `index` and no `uri` stays, since it names no untracked file."""
+        sarif = document([result("src/a.py")])
+        sarif["runs"][0]["results"][0]["locations"][0]["physicalLocation"]["artifactLocation"] = {"index": 0}
+        before = copy.deepcopy(sarif)
+
+        dropped = self.drop(sarif)
+
+        assert dropped == 0, f"{dropped} results were dropped, expected 0"
+        assert sarif == before, f"the document was {sarif}"
+
     @pytest.mark.parametrize(
         ("uri", "kept"),
         [

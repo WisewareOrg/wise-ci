@@ -527,6 +527,27 @@ class TestCodeScanning:
         self.assert_not_judged_naming(run, json.dumps(ACTIONS_LEG), self.ref, SHA)
         assert not self.calls_to("/alerts"), "alerts were read though a leg had no full analysis"
 
+    @pytest.mark.parametrize("read", ["analysis", "instance"])
+    def test_an_environment_that_is_not_json_is_not_judged_naming_the_url_read(self, read: str) -> None:
+        """An analysis's or an open alert's instance's `environment` that is not JSON is not judged, naming the read.
+
+        Args:
+            read: Whether the environment is an analysis's or an alert instance's.
+        """
+        if read == "analysis":
+            self.give_analyses({**analysis(101, ACTIONS_LEG, ref=self.ref), "environment": "not json"})
+            self.give_alerts()
+            url = f"{API}/analyses?ref={self.ref}&per_page=100"
+        else:
+            self.give_legs(ACTIONS_LEG)
+            self.give_alerts(alert())
+            self.give_instances(6, {**instance(ACTIONS_LEG), "environment": "not json"})
+            url = f"{API}/alerts/6/instances?ref={self.ref}"
+
+        run = self.run()
+
+        self.assert_not_judged_naming(run, url, "not JSON")
+
     def test_no_analysis_found_is_not_judged(self) -> None:
         """The analyses endpoint answering 404 is not judged, where it was once nothing to judge."""
         self.give_analyses(status=404)
