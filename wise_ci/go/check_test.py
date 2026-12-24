@@ -74,6 +74,19 @@ def package(unit: str, body: str, comment: bool = True) -> str:
     return f"{head}package {unit}\n\n{body}"
 
 
+def at(text: str, needle: str) -> int:
+    """Find the line of a text that holds a needle.
+
+    Args:
+        text: The file's text.
+        needle: What the line holds.
+
+    Returns:
+        The line's 1-based number.
+    """
+    return next(number for number, line in enumerate(text.splitlines(), start=1) if needle in line)
+
+
 def many_unused(count: int) -> str:
     """Write `count` unexported functions nothing calls.
 
@@ -573,15 +586,19 @@ class TestSeedTree:
         assert len(found) == 51, f"{len(found)} unused lines were printed"
 
     def test_two_linters_on_one_line_are_both_printed(self, run: Run) -> None:
-        """`uniq-by-line: false`: gosec and unused both report line 5 of `sameline.go`, and both are printed.
+        """`uniq-by-line: false`: gosec and unused both report the `unusedVar` line of `sameline.go`, and both are printed.
 
         Args:
             run: The run.
         """
-        on_line = [line for line in section_lines(run, "lint") if line.startswith(f"{SAME_LINE.path}:5:")]
+        on_line = [
+            line
+            for line in section_lines(run, "lint")
+            if line.startswith(f"{SAME_LINE.path}:{at(SAME_LINE.text, 'unusedVar')}:")
+        ]
 
         assert [marker in " ".join(on_line) for marker in ("(gosec)", "(unused)")] == [True, True], (
-            f"line 5 of {SAME_LINE.path} was reported as {on_line!r}"
+            f"the unusedVar line of {SAME_LINE.path} was reported as {on_line!r}"
         )
 
     def test_a_nolint_that_suppresses_nothing_fails_lint(self, run: Run) -> None:
@@ -595,12 +612,12 @@ class TestSeedTree:
         assert found, f"lint held no nolintlint line under {STALE_NOLINT.path}:\n{run.output}"
 
     def test_a_nosec_over_a_line_with_no_finding_is_named_with_its_code_and_line(self, run: Run) -> None:
-        """A `#nosec G404` on line 4 with no G404 finding prints `<path>:4: G404 suppresses no finding`, whole.
+        """A `#nosec G404` over a line with no G404 finding prints `<path>:<line>: G404 suppresses no finding`, whole.
 
         Args:
             run: The run.
         """
-        expected = f"{STALE_NOSEC.path}:4: G404 suppresses no finding"
+        expected = f"{STALE_NOSEC.path}:{at(STALE_NOSEC.text, '#nosec')}: G404 suppresses no finding"
 
         assert expected in section_lines(run, "lint"), f"lint was:\n{run.output}"
 
@@ -614,7 +631,8 @@ class TestSeedTree:
             line for line in section_lines(run, "lint") if "suppresses no finding" in line and STALE_CODE.path in line
         ]
 
-        assert lines == [f"{STALE_CODE.path}:5: G401 suppresses no finding"], f"stale lines were {lines!r}"
+        expected = [f"{STALE_CODE.path}:{at(STALE_CODE.text, '#nosec')}: G401 suppresses no finding"]
+        assert lines == expected, f"stale lines were {lines!r}"
 
 
 ERRCHECK_FILE = (
@@ -715,7 +733,13 @@ class TestOwnLaunches:
 
     def test_a_pin_file_no_reader_can_read_is_not_judged_naming_it_and_the_other_parts_still_run(self) -> None:
         """A root `mise.toml` that is not TOML: `toolchain` prints the not-judged line, and `lint` and `utf-8` run."""
-        run = self.launch({"mise.toml": "this is not toml = [\n"})
+        invalid = "this is not toml = [\n"
+        self.repo.write("mise.toml", invalid)
+        assert (self.repo.root / "mise.toml").read_text(encoding="utf-8") == invalid, (
+            "mise.toml was not the invalid text"
+        )
+
+        run = self.repo.launch(CHECK)
 
         assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
         assert section_lines(run, "toolchain") == ["not judged: mise.toml: does not parse"], (
@@ -851,7 +875,7 @@ class TestStatusTable:
         self,
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture[str],
+        capfd: pytest.CaptureFixture[str],
         rerun: bool,
         status: int,
         line: str,
@@ -861,7 +885,7 @@ class TestStatusTable:
         Args:
             tmp_path: The case's temporary directory.
             monkeypatch: The case's patcher.
-            capsys: Captures what the check prints.
+            capfd: Captures what the check prints, at the descriptor, since mise streams its installs to standard error.
             rerun: Whether the call that answers the status is the gosec rerun.
             status: The status golangci-lint answers.
             line: The one line `lint` prints for it.
@@ -893,7 +917,7 @@ class TestStatusTable:
 
         verdict = check.main()
 
-        printed = capsys.readouterr().out.splitlines()
+        printed = capfd.readouterr().out.splitlines()
         assert verdict == Verdict.NOT_JUDGED, f"verdict was {verdict!r}; output:\n{printed}"
         assert line in printed, f"standard output was {printed}"
         assert not any("passed" in text for text in printed), f"a pass was printed: {printed}"
