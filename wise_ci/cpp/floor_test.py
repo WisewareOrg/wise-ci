@@ -54,6 +54,14 @@ class TestFailures:
 
         assert len(found) == 1 and ".clang-format" in found[0], f"failures returned {found!r}"
 
+    def test_a_root_file_that_is_not_valid_yaml_fails_naming_the_file(self) -> None:
+        """A root `.clang-format` holding `{` is not valid YAML: that is the one line."""
+        self.repo.seed({".clang-format": "{"})
+
+        found = floor.failures(self.repo.root)
+
+        assert found == (".clang-format: not valid YAML",), f"failures returned {found!r}"
+
     def test_no_root_file_fails_naming_the_file(self) -> None:
         """A repository with no tracked root `.clang-format` fails."""
         found = floor.failures(self.repo.root)

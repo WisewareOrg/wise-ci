@@ -22,6 +22,15 @@ class TestDefinitions:
             fpp.Definition("port", ("Gnc", "Alpha"), PurePosixPath("Gnc/Ports/Alpha/Alpha.fpp")),
         ), f"definitions returned {found!r}"
 
+    def test_a_blank_line_between_two_locate_lines_is_skipped(self) -> None:
+        """An empty line and a line of spaces between two lines are no line: both definitions are given."""
+        found = fpp.definitions(f'{LOCATE}\n\n   \nlocate port Gnc.Alpha at "Gnc/Ports/Alpha/Alpha.fpp"')
+
+        assert found == (
+            fpp.Definition("component", ("Gnc", "Spinner"), PurePosixPath("Gnc/Spinner/Spinner.fpp")),
+            fpp.Definition("port", ("Gnc", "Alpha"), PurePosixPath("Gnc/Ports/Alpha/Alpha.fpp")),
+        ), f"definitions returned {found!r}"
+
     def test_empty_text_gives_no_definition(self) -> None:
         """Text with no line gives an empty tuple."""
         found = fpp.definitions("")
@@ -205,5 +214,13 @@ class TestTopologies:
     def test_a_topology_under_two_modules_and_one_after_a_sibling_module_are_named_and_an_instance_is_not(self) -> None:
         """The capture holds `Outer.Inner.First`, `Outer.Second` after the sibling module `Sibling`, and an instance."""
         found = fpp.topologies(CAPTURE.read_text(encoding="utf-8"))
+
+        assert found == frozenset({("Outer", "Inner", "First"), ("Outer", "Second")}), f"topologies returned {found!r}"
+
+    def test_a_blank_line_between_any_two_lines_of_the_tree_changes_no_name(self) -> None:
+        """The capture with a blank line after each line names the same two topologies."""
+        spaced = "\n\n".join(CAPTURE.read_text(encoding="utf-8").splitlines())
+
+        found = fpp.topologies(spaced)
 
         assert found == frozenset({("Outer", "Inner", "First"), ("Outer", "Second")}), f"topologies returned {found!r}"

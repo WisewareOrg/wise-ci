@@ -88,10 +88,11 @@ class TestEntries:
             pytest.param(None, id="a-missing-file"),
             pytest.param("this is not json", id="text-that-is-not-json"),
             pytest.param('{"directory": "/b"}', id="a-json-object"),
+            pytest.param('[{"directory": "/b"}]', id="an-entry-with-no-file"),
         ],
     )
     def test_a_database_that_cannot_be_read_raises_databaseerror_naming_its_path(self, text: str | None) -> None:
-        """A missing file, text that is not JSON and a JSON object each raise `DatabaseError` carrying the path.
+        """A missing file, text that is not JSON, a JSON object and an entry with no file each raise `DatabaseError`.
 
         Args:
             text: The database's text, or None for no file.
