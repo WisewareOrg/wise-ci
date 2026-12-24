@@ -1,6 +1,7 @@
 """Finds the gcov and readelf of the toolchain that holds the compiler, which must match it."""
 
 import os
+import shutil
 import subprocess
 from pathlib import Path
 from typing import NamedTuple
@@ -81,12 +82,20 @@ def find(compiler: str) -> Tools:
         The toolchain directory's `<machine>-gcov` and `<machine>-readelf`.
 
     Raises:
-        ToolsError: A query fails, the compiler answered a bare name for readelf, a tool is no file, or gcov's
-            version differs.
+        ToolsError: A query fails, the compiler answered a bare name for readelf that no absolute `PATH` entry
+            holds, a tool is no file, or gcov's version differs.
     """
     answer = _ask(compiler, [compiler, "-print-prog-name=readelf"])
     if "/" not in answer:
-        raise ToolsError(compiler, answer, "the compiler answered a bare name for readelf, not a path")
+        absolute = os.pathsep.join(
+            entry for entry in os.environ.get("PATH", "").split(os.pathsep) if os.path.isabs(entry)
+        )
+        resolved = shutil.which(answer, path=absolute)
+        if resolved is None:
+            raise ToolsError(
+                compiler, answer, "the compiler answered a bare name for readelf, and no absolute PATH entry holds it"
+            )
+        answer = resolved
     directory = Path(os.path.realpath(answer)).parent
     machine = _ask(compiler, [compiler, "-dumpmachine"])
     tools = Tools(directory / f"{machine}-gcov", directory / f"{machine}-readelf")
