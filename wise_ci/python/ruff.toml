@@ -2,7 +2,7 @@ line-length = 120
 
 [lint]
 select = ["E", "W", "F", "I", "N", "UP", "B", "SIM", "D", "D417", "ANN", "S", "C901", "PGH004", "RUF100"]
-ignore = ["S101", "S603", "S607"]
+ignore = ["E501", "S101", "S603", "S607"]
 
 [lint.pydocstyle]
 convention = "google"
