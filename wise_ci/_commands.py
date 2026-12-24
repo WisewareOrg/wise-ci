@@ -184,7 +184,7 @@ def _simple_commands(node: object) -> Iterator[Mapping[str, object]]:
             yield from _simple_commands(value)
 
 
-def _shfmt(shfmt: Path, text: str, path: str, line: int) -> Mapping[str, object]:
+def _shfmt(shfmt: Path, text: str, path: str, line: int, kind: Kind) -> Mapping[str, object]:
     """Parse shell text into shfmt's tree.
 
     Args:
@@ -192,6 +192,7 @@ def _shfmt(shfmt: Path, text: str, path: str, line: int) -> Mapping[str, object]
         text: The shell text.
         path: The tracked file the text is from.
         line: The file line the text starts on.
+        kind: Where the text is written; a tracked file's text is read under its own name.
 
     Returns:
         The tree.
@@ -199,7 +200,8 @@ def _shfmt(shfmt: Path, text: str, path: str, line: int) -> Mapping[str, object]
     Raises:
         Unparsed: When shfmt cannot read the text.
     """
-    done = subprocess.run([str(shfmt), "--to-json"], input=text, capture_output=True, text=True, check=False)
+    named = ["--filename", path] if kind == "script" else []
+    done = subprocess.run([str(shfmt), "--to-json", *named], input=text, capture_output=True, text=True, check=False)
     if done.returncode != 0:
         raise Unparsed(path, line)
     return cast("Mapping[str, object]", json.loads(done.stdout))
@@ -263,7 +265,7 @@ def parse(text: str, *, path: str, line: int, kind: Kind) -> tuple[Command, ...]
     Raises:
         Unparsed: When shfmt cannot read the text.
     """
-    return _commands_of(_shfmt(_shfmt_binary(), text, path, line), path=path, line=line, kind=kind)
+    return _commands_of(_shfmt(_shfmt_binary(), text, path, line, kind), path=path, line=line, kind=kind)
 
 
 def _tracked(root: Path) -> list[str]:
@@ -501,7 +503,7 @@ def commands(root: Path) -> tuple[Command, ...]:
     found: list[Command] = []
     for path, line, kind, text, shebang in _texts(root, just):
         if not shebang:
-            found.extend(_commands_of(_shfmt(shfmt, text, path, line), path=path, line=line, kind=kind))
+            found.extend(_commands_of(_shfmt(shfmt, text, path, line, kind), path=path, line=line, kind=kind))
     return tuple(found)
 
 
@@ -522,7 +524,7 @@ def bodies(root: Path) -> tuple[Body, ...]:
     found: list[Body] = []
     for path, line, kind, text, shebang in _texts(root, just):
         if kind in {"recipe", "step"}:
-            tree = {} if shebang else _shfmt(shfmt, text, path, line)
+            tree = {} if shebang else _shfmt(shfmt, text, path, line, kind)
             found.append(Body(path, line, kind, shebang, tree))
     return tuple(found)
 
