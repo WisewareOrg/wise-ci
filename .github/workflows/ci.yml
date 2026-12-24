@@ -4,6 +4,7 @@ name: ci
 # merge indefinitely — every push to `main`, and weekly (so a dormant branch is still covered).
 on:
   pull_request:
+  workflow_dispatch:
   push:
     branches: [main]
   schedule:

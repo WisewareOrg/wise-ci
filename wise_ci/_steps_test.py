@@ -1,0 +1,68 @@
+"""Specifies how a check's steps run over a language's tracked files."""
+
+from pathlib import Path
+
+import pytest
+
+from wise_ci import _steps
+from wise_ci._runner import Verdict
+from wise_ci._steps import Step
+from wise_ci._testing.repo import FixtureRepo
+
+
+@pytest.fixture
+def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FixtureRepo:
+    """Make a repository tracking `a/one.txt` and `two.txt` the working directory.
+
+    Args:
+        tmp_path: The case's temporary directory.
+        monkeypatch: The case's patcher.
+
+    Returns:
+        The repository.
+    """
+    made = FixtureRepo(tmp_path / "repo")
+    made.write("a/one.txt", "1\n")
+    made.write("two.txt", "2\n")
+    monkeypatch.chdir(made.root)
+    return made
+
+
+def test_no_matching_file_has_nothing_to_judge(repo: FixtureRepo) -> None:
+    """A check whose globs match no tracked file runs no step.
+
+    Args:
+        repo: The repository.
+    """
+    assert _steps.run("x", ("*.go",), (Step("never", ("false",)),)) == Verdict.NOTHING_TO_JUDGE
+
+
+def test_every_step_runs_and_any_failure_fails(repo: FixtureRepo, capfd: pytest.CaptureFixture[str]) -> None:
+    """A failing step does not stop the next, and the verdict is failed.
+
+    Args:
+        repo: The repository.
+        capfd: The captured output.
+    """
+    steps = (Step("fails", ("false",)), Step("passes", ("echo", "{files}")))
+
+    assert _steps.run("x", ("*.txt",), steps) == Verdict.FAILED
+    assert "x: passes\na/one.txt two.txt\n" in capfd.readouterr().out
+
+
+def test_an_each_step_runs_in_each_files_directory_and_skips_when_none_match(
+    repo: FixtureRepo, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """An `each` step runs once per matched file, in its directory; a step matching nothing is skipped.
+
+    Args:
+        repo: The repository.
+        capfd: The captured output.
+    """
+    steps = (
+        Step("each", ("sh", "-c", "echo $(basename $PWD) {file} {pkg}"), ("*.txt",), each=True),
+        Step("none", ("false",), ("*.go",), each=True),
+    )
+
+    assert _steps.run("x", ("*.txt",), steps) == Verdict.PASSED
+    assert f"a one.txt {_steps.PACKAGE}/x\nrepo two.txt {_steps.PACKAGE}/x\n" in capfd.readouterr().out

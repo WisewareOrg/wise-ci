@@ -17,10 +17,20 @@ the job fails when any check failed or was not judged.
 [`../.github/workflows/ci.yml`](../.github/workflows/ci.yml) holds the jobs outside the entry, among them
 the repository's pytest jobs, which sit outside it for the reason [`TESTING.md`](TESTING.md) gives.
 
+## Language checks
+
+The entry runs the org language standards as the off-the-shelf tools each standard names, one check per language
+(`python`, `go`, `shell`, `typescript`, `cpp`), plus `workflow_audit` (zizmor, actionlint) and `secret_scan`
+(gitleaks over every commit, so the job's checkout holds the full history). A check selects the tracked files of its
+language and has nothing to judge when there are none; each tool's exit status is the verdict, with the one
+configuration beside the check. [`../wise_ci/_steps.py`](../wise_ci/_steps.py) is the code they share. Each check's
+README says what its tools do not decide. The `workflow-audit` and `secret-scan` jobs of `ci.yml` below are the
+required contexts and run the same tools in their own way.
+
 ## Tools
 
 Every job that runs a tool sets it up with `jdx/mise-action`, which installs the versions
-[`../mise.toml`](../mise.toml) pins (uv and just); no job installs a tool by a `setup-*` action, a
+[`../mise.toml`](../mise.toml) pins (uv, just and the Go the tests of the Go check need), and the checks install their own tools from [`../wise_ci/_tools/mise.toml`](../wise_ci/_tools/mise.toml); no job installs a tool by a `setup-*` action, a
 download or a package manager, so a tool has one version, in the mise file. The action runs with its
 cache off and its shims off the `PATH`. Renovate moves the pins in `mise.toml` through its own `mise`
 manager, and the mise version in each workflow's step through the pattern in
