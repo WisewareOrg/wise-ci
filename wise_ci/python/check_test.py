@@ -25,7 +25,18 @@ from wise_ci._testing import python_project
 from wise_ci._testing.repo import FixtureRepo, Run
 from wise_ci.python import check, fixtures
 
-PARTS = ("floor", "toolchain", "ruff check", "ruff format", "interrogate", "pydoclint", "ty", "records")
+PARTS = (
+    "utf-8",
+    "floor",
+    "toolchain",
+    "ruff check",
+    "ruff format",
+    "interrogate",
+    "pydoclint",
+    "ty",
+    "records",
+    "line length",
+)
 HEADER = re.compile(r"^python: (.+)$", re.MULTILINE)
 NO_PYTHON_LINE = "python: no Python — no tracked .py files."
 NOT_JUDGED_LINE = "not judged — no .venv at ./.venv; run uv sync first"
@@ -51,7 +62,7 @@ class Seed(NamedTuple):
 
     rule: str
     path: str
-    text: str
+    text: str | bytes
     part: str
     marker: str
 
@@ -306,6 +317,20 @@ TREE = (
         "blanket-ignore-comment",
     ),
     Seed(
+        "LANG-7",
+        "seed_long_line.py",
+        module('"""Seed."""', "", "# " + " ".join(["word"] * 30)),
+        "line length",
+        "seed_long_line.py:3: longer than 120 characters (LANG-7)",
+    ),
+    Seed(
+        "LANG-10",
+        "seed_not_utf8.py",
+        b'"""Seed."""\n\nVALUE = "\xff\xfe"\n',
+        "utf-8",
+        "seed_not_utf8.py: not UTF-8 (LANG-10)",
+    ),
+    Seed(
         "LANG-11",
         "seed_noqa_record.py",
         module('"""A noqa record with no reason."""', "", "import os  # noqa: F401"),
@@ -410,8 +435,7 @@ def tree(tmp_path_factory: pytest.TempPathFactory) -> Run:
     """
     repo = FixtureRepo(tmp_path_factory.mktemp("seed-tree") / "repo")
     fixtures.build_valid(repo)
-    for seed in TREE:
-        repo.write(seed.path, seed.text)
+    repo.seed({seed.path: seed.text for seed in TREE})
     for path, text in VALID_VARIANTS.values():
         repo.write(path, text)
     repo.commit()
@@ -461,6 +485,18 @@ class TestSeedTree:
         )
         for part in PARTS:
             assert part == seed.part or seed.marker not in found[part], f"{part}'s section holds {seed.marker!r}"
+
+    def test_a_file_that_is_not_utf_8_is_in_no_tool_section(self, tree: Run) -> None:
+        """The undecodable file is reported once, by the utf-8 part, and handed to no other part.
+
+        Args:
+            tree: The one launch.
+        """
+        path = "seed_not_utf8.py"
+
+        named = [part for part, section in sections(tree).items() if part != "utf-8" and path in section]
+
+        assert not named, f"{path} was named by {named}; output:\n{tree.output}"
 
     @pytest.mark.parametrize("variant", VALID_VARIANTS)
     def test_a_shape_the_floor_allows_has_no_finding_in_its_own_file(self, tree: Run, variant: str) -> None:
