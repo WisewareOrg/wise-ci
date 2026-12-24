@@ -655,9 +655,9 @@ url = "https://conda.anaconda.org/conda-forge/osx-64/zstd-1.6.0-h7710f1d_0.conda
 checksum = "sha256:d56bf285212f994bd5a5dada92a97a417b4f8c5effdf0e4039c54ad6d57b6b06"
 
 [[tools."conda:bash"]]
-version = "5.3"
+version = "5.3.0"
 backend = "conda:bash"
-specifiers = ["5.3"]
+specifiers = ["5.3.0"]
 
 [tools."conda:bash".options]
 channel = "conda-forge"
