@@ -119,7 +119,7 @@ class TestMain:
 
         found = problems_of(tree, text)
 
-        expected = ((line_of(text, "\nhelper\n") + 1, f"last line that is not a comment is not {CALL} (SH-1)"),)
+        expected = ((text.count("\n"), f"last line that is not a comment is not {CALL} (SH-1)"),)
         assert found == expected, f"problems was {found}"
 
     def test_a_main_call_is_the_last_line_even_with_a_comment_after_it(self, tree: Tree) -> None:
