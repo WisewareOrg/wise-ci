@@ -4,6 +4,7 @@
     <compoundname>seed.hpp</compoundname>
     <innerclass refid="structDocumented" prot="public">Documented</innerclass>
     <innerclass refid="structBareCompound" prot="public">BareCompound</innerclass>
+    <innernamespace refid="namespacens">ns</innernamespace>
     <sectiondef kind="enum">
       <memberdef kind="enum" id="seed_8hpp_1a7dae1270b9f323383fd77c3160a9927d" prot="public" static="no" strong="no">
         <type></type>
@@ -18,19 +19,19 @@
         <enumvalue id="seed_8hpp_1a7dae1270b9f323383fd77c3160a9927daa60bd322f93178d68184e30e162571ca" prot="public">
           <name>GREEN</name>
           <briefdescription>
-<para>A documented enumerator. </para>
           </briefdescription>
           <detaileddescription>
+<para>A documented enumerator. </para>
           </detaileddescription>
         </enumvalue>
         <briefdescription>
-<para>A documented enumeration. </para>
         </briefdescription>
         <detaileddescription>
+<para>A documented enumeration. </para>
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/seed.hpp" line="16" column="1" bodyfile="include/seed.hpp" bodystart="16" bodyend="20"/>
+        <location file="include/seed.hpp" line="17" column="1" bodyfile="include/seed.hpp" bodystart="17" bodyend="21"/>
       </memberdef>
     </sectiondef>
     <sectiondef kind="func">
@@ -40,13 +41,13 @@
         <argsstring>()</argsstring>
         <name>briefOnly</name>
         <briefdescription>
-<para>A brief description only. </para>
         </briefdescription>
         <detaileddescription>
+<para>A brief description only. </para>
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/seed.hpp" line="23" column="5" declfile="include/seed.hpp" declline="23" declcolumn="5"/>
+        <location file="include/seed.hpp" line="24" column="5" declfile="include/seed.hpp" declline="24" declcolumn="5"/>
       </memberdef>
       <memberdef kind="function" id="seed_8hpp_1a0be612d691789f026bcd460ab23c209a" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type>int</type>
@@ -60,8 +61,23 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/seed.hpp" line="28" column="5" declfile="include/seed.hpp" declline="28" declcolumn="5"/>
+        <location file="include/seed.hpp" line="30" column="5" declfile="include/seed.hpp" declline="30" declcolumn="5"/>
       </memberdef>
+      <memberdef kind="function" id="seed_8hpp_1aa7b5f17c9dbd6c8c6b1709ad073b532f" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
+        <type>int</type>
+        <definition>int bareFree</definition>
+        <argsstring>()</argsstring>
+        <name>bareFree</name>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/seed.hpp" line="32" column="5" declfile="include/seed.hpp" declline="32" declcolumn="5"/>
+      </memberdef>
+      <member refid="group__grp_1ga4477e4700127cf690e56d926f58d373a" kind="function"><name>bareGrouped</name></member>
+      <member refid="group__grp_1gae24ffd77703f24bcece7c8be2be2cf28" kind="function"><name>bareIngroup</name></member>
     </sectiondef>
     <briefdescription>
     </briefdescription>
@@ -70,26 +86,36 @@
     </detaileddescription>
     <programlisting>
 <codeline lineno="1"><highlight class="normal"></highlight></codeline>
-<codeline lineno="3"><highlight class="normal"></highlight><highlight class="preprocessor">#ifndef<sp/>SEED_HPP</highlight><highlight class="normal"></highlight></codeline>
-<codeline lineno="4"><highlight class="normal"></highlight><highlight class="preprocessor">#define<sp/>SEED_HPP</highlight><highlight class="normal"></highlight></codeline>
-<codeline lineno="5"><highlight class="normal"></highlight></codeline>
-<codeline lineno="7" refid="structDocumented" refkind="compound"><highlight class="normal"></highlight><highlight class="keyword">struct<sp/></highlight><highlight class="normal"><ref refid="structDocumented" kindref="compound">Documented</ref><sp/>{</highlight></codeline>
-<codeline lineno="9" refid="structDocumented_1a6b02963abb3b1c84040f779b995e9c22" refkind="member"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keywordtype">int</highlight><highlight class="normal"><sp/><ref refid="structDocumented_1a6b02963abb3b1c84040f779b995e9c22" kindref="member">ok</ref>;</highlight></codeline>
-<codeline lineno="10" refid="structDocumented_1a5e21865e1011800d26ef3f5cc605f8f6" refkind="member"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keywordtype">int</highlight><highlight class="normal"><sp/><ref refid="structDocumented_1a5e21865e1011800d26ef3f5cc605f8f6" kindref="member">bareMember</ref>;</highlight></codeline>
-<codeline lineno="11"><highlight class="normal">};</highlight></codeline>
-<codeline lineno="12"><highlight class="normal"></highlight></codeline>
-<codeline lineno="13" refid="structBareCompound" refkind="compound"><highlight class="normal"></highlight><highlight class="keyword">struct<sp/></highlight><highlight class="normal"><ref refid="structBareCompound" kindref="compound">BareCompound</ref><sp/>{};</highlight></codeline>
-<codeline lineno="14"><highlight class="normal"></highlight></codeline>
-<codeline lineno="16" refid="seed_8hpp_1a7dae1270b9f323383fd77c3160a9927d" refkind="member"><highlight class="normal"></highlight><highlight class="keyword">enum</highlight><highlight class="normal"><sp/><ref refid="seed_8hpp_1a7dae1270b9f323383fd77c3160a9927d" kindref="member">Colour</ref><sp/>{</highlight></codeline>
-<codeline lineno="17" refid="seed_8hpp_1a7dae1270b9f323383fd77c3160a9927daf80f9a890089d211842d59625e561f88" refkind="member"><highlight class="normal"><sp/><sp/><sp/><sp/><ref refid="seed_8hpp_1a7dae1270b9f323383fd77c3160a9927daf80f9a890089d211842d59625e561f88" kindref="member">RED</ref>,</highlight></codeline>
-<codeline lineno="19" refid="seed_8hpp_1a7dae1270b9f323383fd77c3160a9927daa60bd322f93178d68184e30e162571ca" refkind="member"><highlight class="normal"><sp/><sp/><sp/><sp/><ref refid="seed_8hpp_1a7dae1270b9f323383fd77c3160a9927daa60bd322f93178d68184e30e162571ca" kindref="member">GREEN</ref></highlight></codeline>
-<codeline lineno="20"><highlight class="normal">};</highlight></codeline>
-<codeline lineno="21"><highlight class="normal"></highlight></codeline>
-<codeline lineno="23" refid="seed_8hpp_1af6ef2daab0439c454532782cf5d9ad0d" refkind="member"><highlight class="normal"></highlight><highlight class="keywordtype">int</highlight><highlight class="normal"><sp/><ref refid="seed_8hpp_1af6ef2daab0439c454532782cf5d9ad0d" kindref="member">briefOnly</ref>();</highlight></codeline>
-<codeline lineno="24"><highlight class="normal"></highlight></codeline>
-<codeline lineno="28" refid="seed_8hpp_1a0be612d691789f026bcd460ab23c209a" refkind="member"><highlight class="normal"></highlight><highlight class="keywordtype">int</highlight><highlight class="normal"><sp/><ref refid="seed_8hpp_1a0be612d691789f026bcd460ab23c209a" kindref="member">detailedOnly</ref>();</highlight></codeline>
-<codeline lineno="29"><highlight class="normal"></highlight></codeline>
-<codeline lineno="30"><highlight class="normal"></highlight><highlight class="preprocessor">#endif</highlight></codeline>
+<codeline lineno="5"><highlight class="normal"></highlight><highlight class="preprocessor">#pragma<sp/>once</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="6"><highlight class="normal"></highlight></codeline>
+<codeline lineno="8" refid="structDocumented" refkind="compound"><highlight class="normal"></highlight><highlight class="keyword">struct<sp/></highlight><highlight class="normal"><ref refid="structDocumented" kindref="compound">Documented</ref><sp/>{</highlight></codeline>
+<codeline lineno="10" refid="structDocumented_1a6b02963abb3b1c84040f779b995e9c22" refkind="member"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keywordtype">int</highlight><highlight class="normal"><sp/><ref refid="structDocumented_1a6b02963abb3b1c84040f779b995e9c22" kindref="member">ok</ref>;</highlight></codeline>
+<codeline lineno="11" refid="structDocumented_1a5e21865e1011800d26ef3f5cc605f8f6" refkind="member"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keywordtype">int</highlight><highlight class="normal"><sp/><ref refid="structDocumented_1a5e21865e1011800d26ef3f5cc605f8f6" kindref="member">bareMember</ref>;</highlight></codeline>
+<codeline lineno="12"><highlight class="normal">};</highlight></codeline>
+<codeline lineno="13"><highlight class="normal"></highlight></codeline>
+<codeline lineno="14" refid="structBareCompound" refkind="compound"><highlight class="normal"></highlight><highlight class="keyword">struct<sp/></highlight><highlight class="normal"><ref refid="structBareCompound" kindref="compound">BareCompound</ref><sp/>{};</highlight></codeline>
+<codeline lineno="15"><highlight class="normal"></highlight></codeline>
+<codeline lineno="17" refid="seed_8hpp_1a7dae1270b9f323383fd77c3160a9927d" refkind="member"><highlight class="normal"></highlight><highlight class="keyword">enum</highlight><highlight class="normal"><sp/><ref refid="seed_8hpp_1a7dae1270b9f323383fd77c3160a9927d" kindref="member">Colour</ref><sp/>{</highlight></codeline>
+<codeline lineno="18" refid="seed_8hpp_1a7dae1270b9f323383fd77c3160a9927daf80f9a890089d211842d59625e561f88" refkind="member"><highlight class="normal"><sp/><sp/><sp/><sp/><ref refid="seed_8hpp_1a7dae1270b9f323383fd77c3160a9927daf80f9a890089d211842d59625e561f88" kindref="member">RED</ref>,</highlight></codeline>
+<codeline lineno="20" refid="seed_8hpp_1a7dae1270b9f323383fd77c3160a9927daa60bd322f93178d68184e30e162571ca" refkind="member"><highlight class="normal"><sp/><sp/><sp/><sp/><ref refid="seed_8hpp_1a7dae1270b9f323383fd77c3160a9927daa60bd322f93178d68184e30e162571ca" kindref="member">GREEN</ref></highlight></codeline>
+<codeline lineno="21"><highlight class="normal">};</highlight></codeline>
+<codeline lineno="22"><highlight class="normal"></highlight></codeline>
+<codeline lineno="24" refid="seed_8hpp_1af6ef2daab0439c454532782cf5d9ad0d" refkind="member"><highlight class="normal"></highlight><highlight class="keywordtype">int</highlight><highlight class="normal"><sp/><ref refid="seed_8hpp_1af6ef2daab0439c454532782cf5d9ad0d" kindref="member">briefOnly</ref>();</highlight></codeline>
+<codeline lineno="25"><highlight class="normal"></highlight></codeline>
+<codeline lineno="30" refid="seed_8hpp_1a0be612d691789f026bcd460ab23c209a" refkind="member"><highlight class="normal"></highlight><highlight class="keywordtype">int</highlight><highlight class="normal"><sp/><ref refid="seed_8hpp_1a0be612d691789f026bcd460ab23c209a" kindref="member">detailedOnly</ref>();</highlight></codeline>
+<codeline lineno="31"><highlight class="normal"></highlight></codeline>
+<codeline lineno="32" refid="seed_8hpp_1aa7b5f17c9dbd6c8c6b1709ad073b532f" refkind="member"><highlight class="normal"></highlight><highlight class="keywordtype">int</highlight><highlight class="normal"><sp/><ref refid="seed_8hpp_1aa7b5f17c9dbd6c8c6b1709ad073b532f" kindref="member">bareFree</ref>();</highlight></codeline>
+<codeline lineno="33"><highlight class="normal"></highlight></codeline>
+<codeline lineno="34" refid="namespacens" refkind="compound"><highlight class="normal"></highlight><highlight class="keyword">namespace<sp/></highlight><highlight class="normal"><ref refid="namespacens" kindref="compound">ns</ref><sp/>{</highlight></codeline>
+<codeline lineno="35" refid="namespacens_1a241740219039a548ebf17d90ade228e4" refkind="member"><highlight class="normal"></highlight><highlight class="keywordtype">int</highlight><highlight class="normal"><sp/><ref refid="namespacens_1a241740219039a548ebf17d90ade228e4" kindref="member">bareNs</ref>();</highlight></codeline>
+<codeline lineno="36"><highlight class="normal">}</highlight></codeline>
+<codeline lineno="37"><highlight class="normal"></highlight></codeline>
+<codeline lineno="39"><highlight class="normal"></highlight></codeline>
+<codeline lineno="42" refid="group__grp_1ga4477e4700127cf690e56d926f58d373a" refkind="member"><highlight class="normal"></highlight><highlight class="keywordtype">int</highlight><highlight class="normal"><sp/><ref refid="group__grp_1ga4477e4700127cf690e56d926f58d373a" kindref="member">bareGrouped</ref>();</highlight></codeline>
+<codeline lineno="44"><highlight class="normal"></highlight></codeline>
+<codeline lineno="46" refid="structDocumented_1a6292439915e75028416d976b4ddb5f25" refkind="member"><highlight class="normal"></highlight><highlight class="keywordtype">int</highlight><highlight class="normal"><sp/><ref refid="structDocumented_1a6292439915e75028416d976b4ddb5f25" kindref="member">bareRelated</ref>();</highlight></codeline>
+<codeline lineno="47"><highlight class="normal"></highlight></codeline>
+<codeline lineno="49" refid="group__grp_1gae24ffd77703f24bcece7c8be2be2cf28" refkind="member"><highlight class="normal"></highlight><highlight class="keywordtype">int</highlight><highlight class="normal"><sp/><ref refid="group__grp_1gae24ffd77703f24bcece7c8be2be2cf28" kindref="member">bareIngroup</ref>();</highlight></codeline>
     </programlisting>
     <location file="include/seed.hpp"/>
   </compounddef>
