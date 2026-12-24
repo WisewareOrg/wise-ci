@@ -719,7 +719,7 @@ class TestStatusTable:
     def test_a_tool_that_exits_with_an_error_status_is_not_judged_naming_it(
         self,
         monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture[str],
+        capfd: pytest.CaptureFixture[str],
         tool: str,
         part: str,
         status: int,
@@ -728,7 +728,7 @@ class TestStatusTable:
 
         Args:
             monkeypatch: The case's patcher.
-            capsys: Captures what the check prints.
+            capfd: Captures what the check prints, at the descriptor, since mise streams its installs to standard error.
             tool: The tool that fails.
             part: The part that runs it.
             status: The status it exits with.
@@ -737,7 +737,7 @@ class TestStatusTable:
 
         verdict = check.main()
 
-        found = _testing.sections(capsys.readouterr().out, CHECK)
+        found = _testing.sections(capfd.readouterr().out, CHECK)
         assert verdict == Verdict.NOT_JUDGED, f"verdict was {verdict!r}, expected NOT_JUDGED"
         assert f"not judged: {tool} exited {status}" in found[part].splitlines(), (
             f"{part}'s section was {found[part]!r}"
@@ -745,20 +745,20 @@ class TestStatusTable:
 
     @pytest.mark.parametrize("status", NOT_JUDGED_STATUSES)
     def test_a_stale_disable_rerun_that_exits_with_an_error_status_makes_lint_not_judged(
-        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], status: int
+        self, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str], status: int
     ) -> None:
         """The second ShellCheck run, over the blanked copy, exiting 2, 3 or 4 makes `lint` not judged.
 
         Args:
             monkeypatch: The case's patcher.
-            capsys: Captures what the check prints.
+            capfd: Captures what the check prints, at the descriptor, since mise streams its installs to standard error.
             status: The status the rerun exits with.
         """
         self.answer(monkeypatch, "shellcheck", status, 2)
 
         verdict = check.main()
 
-        found = _testing.sections(capsys.readouterr().out, CHECK)
+        found = _testing.sections(capfd.readouterr().out, CHECK)
         line = f"not judged: shellcheck exited {status} over the blanked copy"
         assert verdict == Verdict.NOT_JUDGED, f"verdict was {verdict!r}, expected NOT_JUDGED"
         assert line in found["lint"].splitlines(), f"lint's section was {found['lint']!r}"
