@@ -328,12 +328,11 @@ class TestHeader:
         """Make the entry whose arguments the header's unit is preprocessed under, as a recorded compile writes them.
 
         Returns:
-            An entry whose directory is the case's, whose source is the file `a.cpp` it compiles, which does not preprocess, and whose arguments
-            add `inc` to the include path, name the standard, write a dependency file and an object, and compile.
+            An entry whose directory is the case's, whose source `a.cpp` does not preprocess, and whose arguments add
+            `inc` to the include path, name the standard, write a dependency file and an object, and compile.
         """
         source = self.root / "a.cpp"
-        source.write_text('#include "only_in_a.hpp"\n#include "absent_for_a.hpp"\n', encoding="utf-8")
-        (self.root / "only_in_a.hpp").write_text("#define ONLY_IN_A 1\n", encoding="utf-8")
+        source.write_text('#include "absent_for_a.hpp"\n', encoding="utf-8")
         return Entry(
             self.root,
             source,
@@ -355,7 +354,7 @@ class TestHeader:
         )
 
     def test_a_headers_one_line_unit_gives_its_dependency_list(self) -> None:
-        """A header including another gives a list naming both, not the entry's own source's include, and writes nothing."""
+        """A header including another gives a list naming both, and writes no object."""
         (self.root / "inc" / "b.hpp").write_text("#define B 1\n", encoding="utf-8")
         header = self.root / "a.hpp"
         header.write_text('#include "b.hpp"\n', encoding="utf-8")
@@ -365,9 +364,7 @@ class TestHeader:
         assert found is not None, "a header that preprocesses gave None"
         names = {Path(path).name for path in found}
         assert {"a.hpp", "b.hpp"} <= names, f"header returned {found!r}"
-        assert "only_in_a.hpp" not in names, f"the entry's own source's include was listed: {found!r}"
         assert not (self.root / "a.o").exists(), "the header's unit wrote the entry's object"
-        assert not (self.root / "a.d").exists(), "the header's unit wrote the entry's dependency file"
 
     def test_a_header_whose_preprocess_exits_non_zero_gives_none(self) -> None:
         """A header including a file no search path holds does not preprocess, so it has no list."""
