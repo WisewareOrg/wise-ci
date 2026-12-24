@@ -7,9 +7,9 @@ import shutil
 import subprocess
 import tempfile
 import tomllib
-from collections.abc import Collection, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from pathlib import Path, PurePosixPath
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
 from wise_ci import _mise, _workflows
 
@@ -36,6 +36,40 @@ FILE_NAME_VARIABLES = (
     "MISE_DEFAULT_TOOL_VERSIONS_FILENAME",
     "MISE_CONFIG_FILE",
 )
+Language = Literal["python", "go", "node", "bash", "cpp"]
+
+
+def _any(_value: str) -> bool:
+    """Judge a variable whatever its value.
+
+    Args:
+        _value: The value.
+
+    Returns:
+        True.
+    """
+    return True
+
+
+def _not_local(value: str) -> bool:
+    """Judge a `GOTOOLCHAIN` value: only the literal `local` is no other manager's pin.
+
+    Args:
+        value: The value.
+
+    Returns:
+        Whether it is anything but `local`.
+    """
+    return value != "local"
+
+
+_ENVIRONMENT: dict[Language, dict[str, Callable[[str], bool]]] = {
+    "python": {"UV_PYTHON": _any},
+    "go": {"GOTOOLCHAIN": _not_local, "GOROOT": _any},
+    "node": {},
+    "bash": {},
+    "cpp": {"CC": _any, "CXX": _any, "CMAKE_[A-Z]+_COMPILER": _any},
+}
 _NOT_IN_REGISTRY = "not found in mise tool registry"
 _DOES_NOT_PARSE = "does not parse"
 _CONFIG_DIRECTORY = ".config/"
@@ -201,6 +235,25 @@ def _versions(value: object) -> list[str]:
     return [str(value)]
 
 
+def _toml_document(root: Path, path: str) -> dict[str, object]:
+    """Read one mise TOML file.
+
+    Args:
+        root: The repository's root.
+        path: The file's repository-relative path.
+
+    Returns:
+        The parsed document.
+
+    Raises:
+        Unreadable: When the file is not UTF-8 TOML.
+    """
+    try:
+        return tomllib.loads((root / path).read_bytes().decode("utf-8"))
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
+        raise Unreadable(path, _DOES_NOT_PARSE) from error
+
+
 def _toml_pins(root: Path, path: str) -> list[Pin]:
     """Read every `[tools]` entry of one mise TOML file.
 
@@ -214,11 +267,7 @@ def _toml_pins(root: Path, path: str) -> list[Pin]:
     Raises:
         Unreadable: When the file is not UTF-8 TOML.
     """
-    try:
-        document = tomllib.loads((root / path).read_bytes().decode("utf-8"))
-    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
-        raise Unreadable(path, _DOES_NOT_PARSE) from error
-    tools = document.get("tools", {})
+    tools = _toml_document(root, path).get("tools", {})
     if not isinstance(tools, dict):
         raise Unreadable(path, _DOES_NOT_PARSE)
     return [Pin(path, key, version) for key, value in tools.items() for version in _versions(value)]
@@ -300,6 +349,49 @@ def one_pin(pins: Sequence[Pin], others: Sequence[Pin], names: Collection[str]) 
         f"{pin.path}: {pin.name} {pin.value}: a second pin" for pin in [*ordered, *others] if pin is not chosen
     )
     return tuple(lines)
+
+
+def _mise_environment(root: Path, variables: Mapping[str, Callable[[str], bool]]) -> list[Pin]:
+    """Read the top-level `[env]` keys of every tracked mise TOML file that name a version manager.
+
+    Args:
+        root: The repository's root.
+        variables: Each judged variable's pattern, mapped to whether its value is a pin.
+
+    Returns:
+        A pin per matching key, its value as `str()` of the parsed value.
+
+    Raises:
+        Unreadable: When a mise TOML file is not UTF-8 TOML.
+    """
+    pins: list[Pin] = []
+    for path in sorted(tracked(root)):
+        if not _is_mise_toml(path):
+            continue
+        environment = _toml_document(root, path).get("env", {})
+        if isinstance(environment, dict):
+            for key, value in environment.items():
+                if key.startswith("_"):
+                    continue
+                if any(re.fullmatch(name, key) and pinned(str(value)) for name, pinned in variables.items()):
+                    pins.append(Pin(path, key, str(value)))
+    return pins
+
+
+def managers(root: Path, language: Language) -> tuple[Pin, ...]:
+    """Read every other manager's pin of one language, each a second pin.
+
+    Args:
+        root: The repository's root.
+        language: The language.
+
+    Returns:
+        The pins of the forms read so far: the language's variables in a mise file's `[env]`.
+
+    Raises:
+        Unreadable: When a mise TOML file is not UTF-8 TOML.
+    """
+    return tuple(_mise_environment(root, _ENVIRONMENT[language]))
 
 
 def setup_pins(root: Path, action: str, keys: Collection[str]) -> tuple[Pin, ...]:
