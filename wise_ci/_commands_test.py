@@ -44,7 +44,7 @@ class Reading:
         self.repo = FixtureRepo(tmp_path / "repo")
         self.repo.commit()
 
-    def read(self, files: dict[str, str | Untracked]) -> list[tuple[str, int, str, tuple[str | None, ...]]]:
+    def read(self, files: dict[str, str | bytes | Untracked]) -> list[tuple[str, int, str, tuple[str | None, ...]]]:
         """Seed the files and read every command of the repository.
 
         Args:
@@ -160,6 +160,25 @@ class TestCommands(Reading):
         found = self.read({"build.sh": "#!/usr/bin/env bash\nuv lock\n"})
 
         assert found == [("build.sh", 2, "script", ("uv", "lock"))], f"commands was {found}"
+
+    @pytest.mark.parametrize(
+        "unread",
+        [
+            pytest.param('#!/bin/sh\n[[ -n "$1" ]]\n', id="a-sh-script-holding-a-bashism"),
+            pytest.param(b"#!/bin/sh\n\xff\xfe\n", id="a-script-that-does-not-decode"),
+        ],
+    )
+    def test_a_tracked_script_that_cannot_be_read_gives_no_command_and_raises_nothing(
+        self, unread: str | bytes
+    ) -> None:
+        """Beside a parseable `#!/bin/sh` script holding `pip install x`, only that script's command is given.
+
+        Args:
+            unread: The text or bytes of a tracked script the reader cannot read.
+        """
+        found = self.read({"a-unread": unread, "b-plain": "#!/bin/sh\npip install x\n"})
+
+        assert found == [("b-plain", 2, "script", ("pip", "install", "x"))], f"commands was {found}"
 
     def test_a_tracked_bats_file_gives_the_command_of_its_test_body_at_its_line(self) -> None:
         """An `@test` body is not bash, so shfmt reads the file under its own name; its command is of kind `script`."""
@@ -293,14 +312,39 @@ class TestAssignments(Reading):
 class TestUnparsed(Reading):
     """A body that cannot be read is named, never skipped."""
 
-    def test_a_body_shfmt_cannot_parse_raises_naming_its_path_and_first_text_line(self) -> None:
-        """A recipe whose body holds a stray `fi` raises `Unparsed("justfile", 2)`."""
-        self.repo.seed({"justfile": "build:\n    echo a\n    fi\n"})
+    @pytest.mark.parametrize(
+        ("path", "text", "line"),
+        [
+            pytest.param("justfile", "build:\n    echo a\n    fi\n", 2, id="a-recipe"),
+            pytest.param(WORKFLOW, workflow("      - run: |\n          echo a\n          fi\n"), 6, id="a-steps-run"),
+            pytest.param("Dockerfile", "FROM node:24\nRUN echo a; fi\n", 2, id="a-dockerfile-run"),
+        ],
+    )
+    def test_a_body_shfmt_cannot_parse_raises_naming_its_path_and_first_text_line(
+        self, path: str, text: str, line: int
+    ) -> None:
+        """A body of each kind holding a stray `fi` raises `Unparsed(<path>, <the body's first text line>)`.
+
+        Args:
+            path: The tracked file.
+            text: Its text.
+            line: The first text line of the body.
+        """
+        self.repo.seed({path: text})
 
         with pytest.raises(_commands.Unparsed) as raised:
             _commands.commands(self.repo.root)
 
-        assert (raised.value.path, raised.value.line) == ("justfile", 2), f"Unparsed was {raised.value!r}"
+        assert (raised.value.path, raised.value.line) == (path, line), f"Unparsed was {raised.value!r}"
+
+    def test_a_dockerfile_that_does_not_decode_raises_unparsed_at_its_first_line(self) -> None:
+        """Bytes that are not UTF-8 in a tracked `Dockerfile` give exactly `Unparsed("Dockerfile", 1)`."""
+        self.repo.seed({"Dockerfile": b"FROM node:24\nRUN echo \xff\n"})
+
+        with pytest.raises(_commands.Unparsed) as raised:
+            _commands.commands(self.repo.root)
+
+        assert (raised.value.path, raised.value.line) == ("Dockerfile", 1), f"Unparsed was {raised.value!r}"
 
     def test_an_actions_expression_spanning_two_lines_raises_unparsed_at_the_steps_first_text_line(self) -> None:
         """`${{ x` then `}}` on the next line cannot be replaced by a placeholder: `Unparsed(workflow, 6)`."""
