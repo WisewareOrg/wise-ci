@@ -1,7 +1,7 @@
 # cpp
 
 Runs the org C and C++ standard against the repository at the working directory: the `toolchain`, `floor`, `format`,
-`warnings`, `docs`, `line length`, `utf-8`, `pragmas` and `tidy` parts, in that order, every part every run, each under a
+`warnings`, `docs`, `line length`, `utf-8`, `pragmas`, `tidy`, `fpp` and `undefined` parts, in that order, every part every run, each under a
 `cpp: <name>` header. A tool's own text is printed as it wrote it, its standard error merged into its standard output.
 The verdict is not judged if any part was not judged, else failed if any part failed. A repository with no tracked C or
 C++ file has nothing to judge.
@@ -79,3 +79,45 @@ repository holding C or C++ with no `[cpp] compile-commands` has `warnings` not 
   clang-tidy runs once more over each unit that reads a file holding a record, with those files replaced through
   `--vfsoverlay` by copies whose `NOLINT` text is blanked, and a named check with no finding on the line the record covers
   is stale.
+- **`fpp`** (CXX-1, the F´ style guide's Pascal case and module directory structure): `fpp-locate-defs` from fprime-fpp
+  3.4.0, found on the `PATH` and else beside the interpreter, runs once over the tracked `.fpp` files that are not test
+  code (a word of the path is `mock`, `test` and the like, outside the `[tests] product-code` locations). A component, port,
+  type or topology whose qualified name has a segment that is not Pascal case (`[A-Z][A-Za-z0-9]*`; for a topology, its
+  module segments) fails, `<file>: <kind> <A.B.C>: "<segment>" is not Pascal case`, one line for each segment. A component
+  outside `<package>/<Name>/`, a port outside `<package>/Ports/<Name>/`, a type outside `<package>/Types/<Name>/` and a
+  topology outside a directory `Top` fails, `<file>: <kind> <A.B.C> is not in <directory>/`; a type a component defines is
+  exempt from the layout. `fpp-locate-defs` prints a topology as an instance, so each instance is judged as a topology when
+  `fpp-syntax -a` reads a topology of that name in its file. Constants, other instances and state machines are not judged.
+  A tool that exits non-zero is `not judged: <tool> exited <N>` and its last standard-error line; one that cannot start is
+  `not judged: <path>: <reason>`; a line of another shape is `not judged: <the error>`.
+- **`undefined`** (JPL Rule 1): cppcheck 2.23.0 runs once per database (`--project=<database> --enable=warning`, no
+  suppression comment read). A finding of severity `error` or `warning` located in a tracked file whose CWE is one of
+  undefined behaviour's, [`undefined.py`](undefined.py)'s `CWES`, fails, `<file>:<line>: <id> (CWE-<n>): <message>`; another
+  CWE is a rule this part does not hold. A run that wrote nothing and exited non-zero is `not judged: cppcheck exited <N>:
+  <database>`. Without `[cpp] compile-commands` the part is `not judged`, as `warnings` is.
+
+## CodeQL
+
+`cpp` declares `CODEQL = {"language": "c-cpp", "build-mode": "none"}`, so the CodeQL leg analyses the tracked C and C++
+files and runs no repository code. [`codeql-config.yml`](codeql-config.yml) names the queries beyond the default suite: the
+JSF AV 3, 162, 180 and 202 queries, CERT's INT33-C, FLP32-C, INT32-C and INT30-C, the `JPL_C` suite and F´'s own
+`fprime-queries` at the commit of F´ v4.4.2, with `query-filters` that keep F´'s refinements of the stock JPL queries and
+drop the thirteen stock queries they replace. The runner adds `paths:` and one more `queries:` entry, `- uses:
+./<the pack>`, for the pack in [`queries/`](queries): wise-ci's own five queries.
+
+| Query | Rule | Fails |
+|---|---|---|
+| `wise-ci/cpp/float-overflow` | AV 203, floating point | a `float` or `double` `+`, `-`, `*` or `/` whose operands' ranges allow a result past the type's largest finite value |
+| `wise-ci/fprime/dynamic-memory-after-init` | F´ CPP-1 | `new`, `delete` or a `malloc`-family call, or a call that reaches one, in a function reachable from a handler |
+| `wise-ci/fprime/system-typedef` | F´ CPP-3 | a variable, parameter or return type naming a numerical typedef declared outside the repository, other than an exact-width `<cstdint>` type, unless an external declaration forces it |
+| `wise-ci/fprime/implicit-this` | F´ style guide | an instance member referred to without `this->` |
+| `wise-ci/fprime/unqualified-static` | F´ style guide | a static member referred to without its class name |
+
+After the analysis the runner's `--codeql-sarif` calls `cpp`'s `sarif_review`. The four `wise-ci/fprime/` queries hold F´
+rules, which govern flight code alone, so a result of them located outside flight code is dropped and the count printed;
+a repository naming no `[cpp] compile-commands`, or whose databases cannot be read, with such a result is refused, and the
+leg is dropped. The review also adds one `wise-ci/cpp/not-extracted` result, at line 1, for each tracked C or C++ file the
+analysis's `successfully-extracted-files` list lacks, the analysis never having read it: a header no source includes, and a
+file with the suffix `.cp`, `.CPP` or `.C`, which CodeQL does not extract with no build. The result is an alert that
+`code_scanning` counts; one the repository accepts is recorded by dismissing it with its reason. A SARIF with no
+extracted-files diagnostics is refused.

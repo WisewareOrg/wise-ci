@@ -36,7 +36,9 @@ The runner starts each check in its own process from the repository root, as
 `GITHUB_OUTPUT` names when that is set, and runs no check. `wise-ci --prepare` runs the repository's
 `wise-ci.toml` row alone, its prepare among it. `wise-ci --codeql-sarif` edits the SARIF files in the
 CodeQL analysis job's `codeql-sarif` directory under `RUNNER_TEMP`, dropping the results located in
-untracked files.
+untracked files and then applying the `sarif_review` of the check that owns the analysis: for C and C++ that drops the
+results of F´ rules outside flight code and adds a `wise-ci/cpp/not-extracted` result for each tracked C or C++ file the
+analysis did not extract. Each edit prints its count.
 
 ## Consuming the checks
 
