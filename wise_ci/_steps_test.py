@@ -68,20 +68,20 @@ def test_an_each_step_runs_in_each_files_directory_and_skips_when_none_match(
     assert f"a one.txt {_steps.PACKAGE}/x\nrepo two.txt {_steps.PACKAGE}/x\n" in capfd.readouterr().out
 
 
-def test_a_keyed_step_runs_only_where_the_repository_states_its_key(
+def test_a_file_under_no_anchor_is_not_judged_and_a_repeated_run_happens_once(
     repo: FixtureRepo, capfd: pytest.CaptureFixture[str]
 ) -> None:
-    """A keyed step is skipped without the key in the check's table, and gets the stated value with it.
+    """A tracked file with no anchor file at or above it is not judged, and a command repeated in a directory runs once.
 
     Args:
         repo: The repository.
         capfd: The captured output.
     """
-    steps = (Step("keyed", ("echo", "{value}"), key="where"),)
+    steps = (Step("once", ("echo", "ran"), ("*.txt",), each=True),)
+    repo.write("a/two.txt", "2\n")
+    repo.write("a/anchor", "")
 
-    assert _steps.run("x", ("*.txt",), steps) == Verdict.PASSED
-    assert "keyed" not in capfd.readouterr().out
-
-    repo.write("wise-ci.toml", '[x]\nwhere = "build"\n')
-    assert _steps.run("x", ("*.txt",), steps) == Verdict.PASSED
-    assert "x: keyed\nbuild\n" in capfd.readouterr().out
+    assert _steps.run("x", ("*.txt",), steps, anchor="anchor") == Verdict.NOT_JUDGED
+    out = capfd.readouterr().out
+    assert "x: not judged, no anchor at or above two.txt\n" in out
+    assert out.count("ran") == 2

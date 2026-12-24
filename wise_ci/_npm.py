@@ -16,7 +16,7 @@ from wise_ci._runner import Verdict
 _PACKAGE_FILES = ("package.json", "package-lock.json")
 
 
-def _wheel() -> Path:
+def wheel() -> Path:
     """Locate the Node wheel's installation.
 
     Returns:
@@ -33,7 +33,7 @@ def child_env() -> dict[str, str]:
     Returns:
         `PATH`, led by the wheel's bin directory, and `HOME` when set.
     """
-    wheel_bin = str(_wheel() / "bin")
+    wheel_bin = str(wheel() / "bin")
     caller_path = os.environ.get("PATH")
     env = {"PATH": f"{wheel_bin}{os.pathsep}{caller_path}" if caller_path else wheel_bin}
     if "HOME" in os.environ:
@@ -89,9 +89,9 @@ def install(package_dir: Path) -> Path:
     try:
         for name in _PACKAGE_FILES:
             shutil.copy(package_dir / name, staged / name)
-        wheel = _wheel()
+        home = wheel()
         result = subprocess.run(
-            [str(wheel / "bin" / "node"), str(wheel / "lib" / "node_modules" / "npm" / "bin" / "npm-cli.js")]
+            [str(home / "bin" / "node"), str(home / "lib" / "node_modules" / "npm" / "bin" / "npm-cli.js")]
             + ["ci", "--ignore-scripts"],
             cwd=staged,
             stdout=sys.stderr,

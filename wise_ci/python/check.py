@@ -20,10 +20,13 @@ STEPS = (
     Step("ruff format", ("ruff", "format", "--check", "--config", "{pkg}/ruff.toml", "{files}")),
     Step("interrogate", ("interrogate", "--config", "{pkg}/docstrings.toml", "-vv", "--omit-covered-files", "{files}")),
     Step("pydoclint", ("pydoclint", "--config={pkg}/docstrings.toml", "{files}")),
+    Step(
+        "pytest", ("uv", "run", "--locked", "pytest", "--cov", "--cov-branch", "--cov-fail-under=100"), LOCK, each=True
+    ),
+    # After pytest, whose `uv run --locked` syncs the environment ty reads.
     Step("ty", ("ty", "check", "--config-file", "{pkg}/ty.toml", "--python", ".venv")),
-    Step("pytest", ("uv", "run", "--locked", "pytest", "--cov", "--cov-branch", "--cov-fail-under=100"), LOCK, True),
     Step("uv lock", ("uv", "lock", "--check"), LOCK, each=True),
     Step("pip-audit", ("bash", "-c", _AUDIT), LOCK, each=True),
 )
 
-main = partial(_steps.run, NAME, GLOBS, STEPS)
+main = partial(_steps.run, NAME, GLOBS, STEPS, anchor="uv.lock")

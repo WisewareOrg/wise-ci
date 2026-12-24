@@ -2,12 +2,17 @@
 
 Runs the org Python standard over every tracked `*.py` file, with the settings in this directory and not the
 repository's own: `ruff check` and `ruff format --check` ([`ruff.toml`](ruff.toml)), `interrogate` and `pydoclint`
-([`docstrings.toml`](docstrings.toml)), `ty check` ([`ty.toml`](ty.toml)) against `./.venv`, and, per tracked `uv.lock`,
-`uv lock --check` and `pip-audit` over `uv export`. Each tool's exit status is the verdict. The Python tools are the
+([`docstrings.toml`](docstrings.toml)), and, per tracked `uv.lock`, `uv run --locked pytest --cov --cov-branch
+--cov-fail-under=100` (the coverage settings are the repository's own `[tool.coverage]`), then `ty check`
+([`ty.toml`](ty.toml)) against `./.venv`, which that run has synced, then `uv lock --check` and `pip-audit` over
+`uv export`. Each tool's exit status is the verdict. The Python tools are the
 `==` pins of the distribution; uv comes from the repository's mise file. A repository tracking no `.py` file has nothing to
-judge.
+judge, and a tracked `.py` file under no `uv.lock` is reached by the lock steps, so the check reports it not judged.
 
-`ty` with no `./.venv` fails with its own message. Not decided by a tool's exit status, and so not run: coverage, the
+In this repository `[tool.ruff]` in `pyproject.toml` is `extend = "wise_ci/python/ruff.toml"` and nothing else, so the editor
+reads the rules the check runs.
+
+`ty` with no `./.venv` fails with its own message. Not decided by a tool's exit status, and so not run: the
 line-length count, the interpreter pin, the install-command and Dockerfile rules, and the shebang rule.
 
 ```sh
