@@ -960,6 +960,50 @@ conda_deps = [
     "ca-certificates-2026.11.20-hbd8a1cb_0@18d15a582b33db35de5b9b2165de46b2",
 ]
 
+[[tools."github:github/codeql-action"]]
+version = "2.27.7"
+backend = "github:github/codeql-action"
+specifiers = ["2.27.7"]
+
+[tools."github:github/codeql-action".options]
+version_prefix = "codeql-bundle-v"
+
+[tools."github:github/codeql-action"."platforms.linux-arm64"]
+checksum = "sha256:ddcd762cd3ca62255e8ebfe5e24e085e002c390642ea435df9e8d0bc9734e037"
+url = "https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.7/codeql-bundle-linux-arm64.tar.zst"
+url_api = "https://api.github.com/repos/github/codeql-action/releases/assets/833153388"
+provenance = "github-attestations"
+
+[tools."github:github/codeql-action"."platforms.linux-arm64-musl"]
+checksum = "sha256:ddcd762cd3ca62255e8ebfe5e24e085e002c390642ea435df9e8d0bc9734e037"
+url = "https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.7/codeql-bundle-linux-arm64.tar.zst"
+url_api = "https://api.github.com/repos/github/codeql-action/releases/assets/833153388"
+provenance = "github-attestations"
+
+[tools."github:github/codeql-action"."platforms.linux-x64"]
+checksum = "sha256:929faa2683c903257ba137f4433611ba7780993fa323286173211949cf6cf29e"
+url = "https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.7/codeql-bundle-linux64.tar.zst"
+url_api = "https://api.github.com/repos/github/codeql-action/releases/assets/833152057"
+provenance = "github-attestations"
+
+[tools."github:github/codeql-action"."platforms.linux-x64-musl"]
+checksum = "sha256:929faa2683c903257ba137f4433611ba7780993fa323286173211949cf6cf29e"
+url = "https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.7/codeql-bundle-linux64.tar.zst"
+url_api = "https://api.github.com/repos/github/codeql-action/releases/assets/833152057"
+provenance = "github-attestations"
+
+[tools."github:github/codeql-action"."platforms.macos-arm64"]
+checksum = "sha256:14747e13b4fbb5784f6d7aea30aba301506995a63bc127b44a0cc86fa9738b17"
+url = "https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.7/codeql-bundle.tar.zst"
+url_api = "https://api.github.com/repos/github/codeql-action/releases/assets/833152014"
+provenance = "github-attestations"
+
+[tools."github:github/codeql-action"."platforms.macos-x64"]
+checksum = "sha256:14747e13b4fbb5784f6d7aea30aba301506995a63bc127b44a0cc86fa9738b17"
+url = "https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.7/codeql-bundle.tar.zst"
+url_api = "https://api.github.com/repos/github/codeql-action/releases/assets/833152014"
+provenance = "github-attestations"
+
 [[tools.go]]
 version = "1.27.5"
 backend = "core:go"

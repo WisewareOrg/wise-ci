@@ -10,3 +10,4 @@ go = "1.27.5"
 "conda:bash" = "5.3.0"
 cmake = "4.5.2"
 node = "24.19.0"
+"github:github/codeql-action" = { version = "2.27.7", version_prefix = "codeql-bundle-v" }
