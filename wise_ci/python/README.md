@@ -5,7 +5,8 @@ repository's own: `ruff check` and `ruff format --check` ([`ruff.toml`](ruff.tom
 ([`docstrings.toml`](docstrings.toml)), and, per tracked `uv.lock`, the tests under coverage.py with
 [`coverage.toml`](coverage.toml) (branch, `subprocess` patch, 100%, only `if TYPE_CHECKING:` blocks and `...` stub bodies
 excluded; no `source` or `omit`, so a repository's own `[tool.coverage]` is not read), reported over every tracked `.py`
-file whose path does not name test code ([`product_coverage.py`](product_coverage.py)), then `ty check`
+file whose path does not name test code, or that the repository's `wise-ci.toml` lists under `[tests] product-code` (a
+file or a directory; a fixture that is the product, say) ([`product_coverage.py`](product_coverage.py)), then `ty check`
 ([`ty.toml`](ty.toml)) against `./.venv`, which that run has synced, then `uv lock --check` and `pip-audit` over
 `uv export`. Each tool's exit status is the verdict. The Python tools are the
 `==` pins of the distribution; uv comes from the repository's mise file. A repository tracking no `.py` file has

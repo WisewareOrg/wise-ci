@@ -15,6 +15,10 @@ ANY_CASE_PATHS = ("Tests/helpers.py", "FIXTURES.py")
 PRODUCT_PATHS = ("latest.py", "wise_ci/attest.py", "wise_ci/python/check.py", "wise_ci/_steps.py")
 
 
+# standards/README.md LANG-17 table row: "A file the repository states as product code is product code whatever its path".
+STATED = ("wisebench/fixtures",)
+
+
 @pytest.mark.parametrize("path", [*LANG_17_EXAMPLES, *CONFTEST_PATHS, *ANY_CASE_PATHS])
 def test_a_path_the_standard_names_as_test_code_is_test_code(path: str) -> None:
     """A path the standard's LANG-17 examples, its `conftest.py` sentence or its any-case clause name is test code.
@@ -33,3 +37,23 @@ def test_a_path_that_only_resembles_test_code_is_product_code(path: str) -> None
         path: The tracked path.
     """
     assert not is_test_code(path), f"{path} is test code, but the standard names no test word in it"
+
+
+@pytest.mark.parametrize("path", ["wisebench/fixtures/board.py", "wisebench/fixtures"])
+def test_a_path_the_repository_states_as_product_code_is_product_code(path: str) -> None:
+    """A path under, or equal to, an entry of the repository's `[tests] product-code` list is product code.
+
+    Args:
+        path: The tracked path.
+    """
+    assert not is_test_code(path, STATED), f"{path} is test code, but the repository states it product code"
+
+
+@pytest.mark.parametrize("path", ["other/fixtures/board.py", "wisebench/fixtures_extra/board.py"])
+def test_a_path_the_repository_does_not_state_is_still_test_code(path: str) -> None:
+    """A fixtures path outside every stated entry stays test code, an entry matching whole path segments only.
+
+    Args:
+        path: The tracked path.
+    """
+    assert is_test_code(path, STATED), f"{path} is product code, but the repository does not state it"
