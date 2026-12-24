@@ -11,30 +11,18 @@ CODEQL = {"language": "javascript-typescript", "build-mode": "none"}
 file_set = partial(_steps.files, GLOBS)
 # ESLint resolves its plugins from the config's own directory, so the shipped config is copied beside `node_modules`.
 _STAGE = ("cp", "-t", "{npm}", "{pkg}/eslint.config.mjs")
-# A tool reads the repository's `tsconfig.json` extended by the shipped options: `$1` is the shipped file, `$2` the
-# repository's and `$3` more members of the configuration, which is a temporary file beside it, removed on exit.
-_CONFIG = (
-    "cfg=$(mktemp -p . wise-ci-XXXXXX.json) || exit 1; trap 'rm -f \"$cfg\"' EXIT\n"
-    'printf \'{"extends": ["./%s", "%s"]%s}\' "$2" "$1" "$3" > "$cfg"\n'
-)
-# TS-11 holds on every file but a `*.config.*` file, whose default export TS-1 excepts.
-_DECLARATIONS = (
-    ', "compilerOptions": {"declaration": true, "isolatedDeclarations": true}'
-    ', "exclude": ["**/*.config.ts", "**/*.config.mts", "**/*.config.cts"]'
-)
 
 
-def _in_project(command: str, more: str = "") -> tuple[str, ...]:
+def _in_project(tool: str) -> tuple[str, ...]:
     """Build the step command that runs a tool over a `tsconfig.json` and the shipped options.
 
     Args:
-        command: The shell line, which reads the configuration as `"$cfg"`.
-        more: The members of the configuration beyond `extends`, written with a leading comma.
+        tool: What `project.sh` runs: `tsc`, `declarations` or `svelte-check`.
 
     Returns:
         The command, for an `each` step over the tracked `tsconfig.json` files.
     """
-    return ("bash", "-c", _CONFIG + command, "_", "{pkg}/strict.json", "{file}", more)
+    return ("bash", "{pkg}/project.sh", "{pkg}/strict.json", "{file}", tool)
 
 
 PROJECT = (":(glob)**/tsconfig.json",)
@@ -66,9 +54,9 @@ STEPS = (
             "{files}",
         ),
     ),
-    Step("tsc", _in_project('tsc --project "$cfg"'), PROJECT, each=True),
-    Step("tsc declarations", _in_project('tsc --project "$cfg"', _DECLARATIONS), PROJECT, each=True),
-    Step("svelte-check", _in_project('svelte-check --tsconfig "$cfg" --fail-on-warnings'), PROJECT, each=True),
+    Step("tsc", _in_project("tsc"), PROJECT, each=True),
+    Step("tsc declarations", _in_project("declarations"), PROJECT, each=True),
+    Step("svelte-check", _in_project("svelte-check"), PROJECT, each=True),
     Step("knip", ("knip", "--config", "{pkg}/knip.json", "--include", "exports,nsExports,types,nsTypes"), LOCK),
     Step("vitest", ("./node_modules/.bin/vitest", "run", *_COVERAGE), VITEST, each=True),
     Step("npm audit", (*_NPM, "audit", "--package-lock-only"), LOCK, each=True),

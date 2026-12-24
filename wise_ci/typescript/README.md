@@ -2,10 +2,11 @@
 
 Runs the org TypeScript standard over every tracked `*.ts`, `*.mts`, `*.cts` and `*.svelte` file: `eslint
 --max-warnings 0` with [`eslint.config.mjs`](eslint.config.mjs), `prettier --check` with
-[`prettier.json`](prettier.json), `tsc` and `svelte-check --fail-on-warnings` per tracked `tsconfig.json`, each reading a temporary configuration that extends
-the repository's and then [`strict.json`](strict.json), the standard's compiler options, so the options reach a Svelte
+[`prettier.json`](prettier.json), `tsc` and `svelte-check --fail-on-warnings` per tracked `tsconfig.json` through [`project.sh`](project.sh), each reading a
+temporary configuration that extends the repository's and then [`strict.json`](strict.json), the standard's compiler options, so the options reach a Svelte
 component's script too; a second `tsc` run adds `declaration` and `isolatedDeclarations` and leaves out the `*.config.ts`,
-`*.config.mts` and `*.config.cts` files (an `exclude` of the temporary configuration replaces the repository's own),
+`*.config.mts` and `*.config.cts` files, the three globs added to the `exclude` that `tsc --showConfig` gives for the
+repository's own,
 `knip` with [`knip.json`](knip.json), `vitest run` with Istanbul
 coverage at 100% of lines and branches per directory tracking a `vitest.config.*` or `vite.config.*` (a directory where
 `vitest` is not installed is not judged), and `npm audit` per tracked `package-lock.json`. Each tool's exit status is the
