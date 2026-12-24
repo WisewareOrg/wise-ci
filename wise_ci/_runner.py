@@ -13,6 +13,8 @@ from enum import IntEnum
 from pathlib import Path
 from typing import NamedTuple
 
+import yaml
+
 from wise_ci import _config, _sarif
 from wise_ci.go import environment as go_environment
 from wise_ci.go import modules as go_modules
@@ -20,6 +22,7 @@ from wise_ci.go import modules as go_modules
 PACKAGE = "wise_ci"
 _PROG = "wise-ci"
 SARIF_DIRECTORY = "codeql-sarif"
+CODEQL_CONFIG = "codeql-config.yml"
 SARIF_STEMS = {"c-cpp": "cpp", "javascript-typescript": "javascript"}
 
 
@@ -124,6 +127,8 @@ def _inspect(package: str, entry: Path) -> Check | Reported:
     file_set = getattr(module, "file_set", None)
     if codeql is not None and not callable(file_set):
         return Reported(name, "CODEQL without a callable file_set")
+    if codeql is None and (entry / CODEQL_CONFIG).is_file():
+        return Reported(name, f"{CODEQL_CONFIG} without CODEQL")
     return Check(name, entry, github_api, codeql, file_set if codeql is not None else None)
 
 
@@ -336,10 +341,10 @@ def _run_file_row(root: Path, ci: bool, summary: Path | None) -> str | None:
 
 
 def _write_github_output(line: str) -> bool:
-    """Append a line to the file `GITHUB_OUTPUT` names, when it names one.
+    """Append lines to the file `GITHUB_OUTPUT` names, when it names one.
 
     Args:
-        line: The line, without its newline.
+        line: The lines, without the newline that ends them.
 
     Returns:
         False when the file cannot be written.
@@ -471,6 +476,25 @@ def codeql_legs(checks: Sequence[Check], root: Path) -> tuple[dict[str, str], ..
     return (*include, {"language": "actions", "build-mode": "none"})
 
 
+def codeql_config(check: Check, root: Path) -> str | None:
+    """Compose the CodeQL configuration a check ships with the file set the runner owns.
+
+    Args:
+        check: A check that declares `CODEQL`.
+        root: The repository's root.
+
+    Returns:
+        The text of the check's `codeql-config.yml` with `paths` set to the sorted file set, or None when the check ships
+        no configuration.
+    """
+    shipped = check.path / CODEQL_CONFIG
+    if not shipped.is_file() or check.file_set is None:
+        return None
+    configuration = yaml.safe_load(shipped.read_text(encoding="utf-8")) or {}
+    configuration["paths"] = sorted(check.file_set(root))
+    return yaml.safe_dump(configuration, sort_keys=False)
+
+
 def main(argv: Sequence[str] | None = None, *, package: str = PACKAGE) -> int:
     """Run the selected checks and print their verdicts.
 
@@ -500,9 +524,15 @@ def main(argv: Sequence[str] | None = None, *, package: str = PACKAGE) -> int:
         return 1
 
     if args.codeql_matrix:
-        line = f"matrix={json.dumps({'include': list(codeql_legs(discovery.checks, root))})}"
-        print(line)
-        return 0 if _write_github_output(line) else 1
+        legs = codeql_legs(discovery.checks, root)
+        configurations = {
+            check.codeql["language"]: codeql_config(check, root) or ""
+            for check in discovery.checks
+            if check.codeql is not None and check.file_set is not None and check.file_set(root)
+        }
+        text = f"matrix={json.dumps({'include': list(legs)})}\nconfig={json.dumps(configurations)}"
+        print(text)
+        return 0 if _write_github_output(text) else 1
 
     ci = _is_ci()
     summary_env = os.environ.get("GITHUB_STEP_SUMMARY")

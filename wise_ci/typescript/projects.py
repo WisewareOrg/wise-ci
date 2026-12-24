@@ -86,6 +86,15 @@ def _join(directory: str, name: str) -> str:
     return name if directory == "." else f"{directory}/{name}"
 
 
+def child_env() -> dict[str, str]:
+    """Build the environment a project's own tools run under.
+
+    Returns:
+        The caller's environment without `GITHUB_TOKEN`.
+    """
+    return {name: value for name, value in os.environ.items() if name not in _REMOVED}
+
+
 def install(root: Path, project: Project) -> bool:
     """Run a project's own `npm ci` from its directory, printing npm's output.
 
@@ -103,10 +112,9 @@ def install(root: Path, project: Project) -> bool:
     if npm is None:
         print("not judged: npm is not on PATH", flush=True)
         return False
-    environment = {name: value for name, value in os.environ.items() if name not in _REMOVED}
     sys.stdout.flush()
     done = subprocess.run(
-        [npm, "ci"], cwd=root / project.directory, env=environment, stderr=subprocess.STDOUT, check=False
+        [npm, "ci"], cwd=root / project.directory, env=child_env(), stderr=subprocess.STDOUT, check=False
     )
     if done.returncode != 0:
         print(f"not judged: npm ci exited {done.returncode}", flush=True)
