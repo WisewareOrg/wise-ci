@@ -12,6 +12,8 @@ from enum import IntEnum
 from pathlib import Path
 from typing import NamedTuple
 
+from wise_ci import _config
+
 PACKAGE = "wise_ci"
 _PROG = "wise-ci"
 
@@ -229,6 +231,27 @@ def _record(name: str, verdict: str, summary: Path | None, first: bool) -> None:
             handle.write(f"| {name} | {verdict.replace('|', r'\|')} |\n")
 
 
+def _run_prepare(root: Path, prepare: Sequence[str] | None) -> str:
+    """Run the repository's prepare, its output going to the runner's.
+
+    Args:
+        root: The repository's root.
+        prepare: The `[environment] prepare` argv, or None when absent.
+
+    Returns:
+        The file row's words.
+    """
+    if prepare is None:
+        return "passed"
+    try:
+        done = subprocess.run(list(prepare), cwd=root, env=_child_env(False), check=False)
+    except OSError as error:
+        return f"failed (cannot start: {type(error).__name__}: {_first_line(str(error))})"
+    if done.returncode < 0:
+        return f"failed (signal {signal.Signals(-done.returncode).name})"
+    return "passed" if done.returncode == 0 else f"failed (exit {done.returncode})"
+
+
 def _parser() -> argparse.ArgumentParser:
     """Build the argument parser.
 
@@ -294,6 +317,18 @@ def main(argv: Sequence[str] | None = None, *, package: str = PACKAGE) -> int:
     summary = Path(summary_env) if ci and summary_env else None
     root = _repository_root()
     rows: list[tuple[str, str]] = []
+    config: _config.Config | _config.ConfigError | None
+    try:
+        config = _config.read(root)
+    except _config.ConfigError as error:
+        config = error
+    if config is not None:
+        print(f"::group::{_PROG}: {_config.FILE}" if ci else f"{_PROG}: {_config.FILE}", flush=True)
+        verdict = (
+            f"not judged ({config})" if isinstance(config, _config.ConfigError) else _run_prepare(root, config.prepare)
+        )
+        _record(_config.FILE, verdict, summary, first=True)
+        rows.append((_config.FILE, verdict))
     for name in sorted(names or [*checks, *reported]):
         print(f"::group::{_PROG}: {name}" if ci else f"{_PROG}: {name}", flush=True)
         if name in reported:

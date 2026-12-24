@@ -14,6 +14,11 @@ the rulings made about it and what it does not catch are in `wise_ci/<check>/REA
 states only what CI provides and what blocks a merge. The runner prints one verdict per check, and
 the job fails when any check failed or was not judged.
 
+When the repository tracks a `wise-ci.toml`, the run's first row is named for it: the row reads the file
+and runs its `[environment] prepare`, a command that builds what the checks read, with the checks' own
+environment less `GITHUB_TOKEN`. An invalid file is `not judged` there once, and a prepare that fails
+fails the row; every check still runs.
+
 [`../.github/workflows/ci.yml`](../.github/workflows/ci.yml) holds the jobs outside the entry, among them
 the repository's pytest jobs, which sit outside it for the reason [`TESTING.md`](TESTING.md) gives.
 
