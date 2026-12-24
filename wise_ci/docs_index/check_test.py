@@ -5,12 +5,11 @@ subtree directories, `alpha/` and `beta/`, claimed by three rows. It writes its 
 launches the check as the runner does. Every defective input is created in the case; none is committed here.
 """
 
-from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
 
-from wise_ci._testing.repo import FixtureRepo, Untracked
+from wise_ci._testing.repo import Files, FixtureRepo, Untracked
 from wise_ci.docs_index import fixtures
 from wise_ci.docs_index.fixtures import (
     ALPHA,
@@ -24,8 +23,6 @@ from wise_ci.docs_index.fixtures import (
     index,
     row,
 )
-
-Files = Mapping[str, str | Untracked | None]
 
 HEADER = fixtures.HEADER
 

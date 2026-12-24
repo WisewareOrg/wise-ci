@@ -33,6 +33,16 @@ INIT = ""
 _package_numbers = itertools.count()
 
 
+FILE_ROW = "wise-ci.toml"
+MARKER_FILE = "prepared"
+PRINT_MARKER = 'print("prepare-marker")'
+PRINT_ARGUMENTS = 'import json, sys\nprint("arguments=" + json.dumps(sys.argv[1:]))'
+PRINT_WORKING_DIRECTORY = 'import os\nprint("cwd=" + os.getcwd())'
+PRINT_TOKEN = 'import os\nprint("token=" + str(os.environ.get("GITHUB_TOKEN")))'
+WRITE_PREPARED_MARKER = f'from pathlib import Path\nPath("{MARKER_FILE}").write_text("ran")'
+PRINT_PREPARED_MARKER = f'print("prepared=" + str(Path("{MARKER_FILE}").exists())); return Verdict.PASSED'
+
+
 class RunResult(NamedTuple):
     """What one in-process run of the runner did.
 
@@ -491,6 +501,196 @@ class TestRunner:
         assert "::group::" not in result.output, f"a log group was opened outside CI: {result.output!r}"
         assert "::endgroup::" not in result.output, f"a log group was closed outside CI: {result.output!r}"
         assert result.summary is None, f"a step summary was written outside CI: {result.summary!r}"
+
+    def write_config(self, text: str) -> None:
+        """Write and stage `wise-ci.toml` at the repository's root.
+
+        Args:
+            text: The file's content.
+        """
+        self.repo.write("wise-ci.toml", text)
+
+    def use_prepare(self, source: str, *arguments: str) -> None:
+        """Write a Python program into the repository and declare it as the prepare, committed.
+
+        Args:
+            source: The program's text.
+            *arguments: The arguments the prepare passes it after its path.
+        """
+        self.repo.write("prepare.py", source)
+        argv = [sys.executable, "prepare.py", *arguments]
+        self.repo.declare_key("environment", "prepare", argv)
+        self.repo.commit()
+
+    def add_a_and_z_checks(self, a_body: str = PASS) -> None:
+        """Add the two mock checks the file row's cases run beside, named so neither's place is its name's.
+
+        Args:
+            a_body: The line `a_check`'s `main` runs.
+        """
+        self.add_check("a_check", a_body)
+        self.add_check("z_check", PASS)
+
+    def test_without_a_tracked_file_there_is_no_file_row(self) -> None:
+        """A repository tracking no `wise-ci.toml` gets no row for it, and both checks run."""
+        self.add_a_and_z_checks()
+
+        result = self.run(env=self.ci)
+
+        assert result.verdicts == {"a_check": "passed", "z_check": "passed"}, f"verdicts were {result.verdicts}"
+        assert FILE_ROW not in result.output, f"the file row appeared in the output: {result.output!r}"
+        assert result.summary is not None and FILE_ROW not in result.summary, f"summary was {result.summary!r}"
+        assert result.status == 0, f"exit status {result.status}, expected 0"
+
+    def test_a_valid_file_with_no_prepare_is_a_passed_row_printed_first(self) -> None:
+        """A valid file with no prepare is a `passed` row, first in the table, printed like a check's."""
+        self.write_config("[environment]\n")
+        self.add_a_and_z_checks()
+
+        result = self.run(env=self.ci)
+
+        lines = result.output.splitlines()
+        assert list(result.verdicts) == [FILE_ROW, "a_check", "z_check"], f"table order was {list(result.verdicts)}"
+        assert result.verdicts[FILE_ROW] == "passed", f"the file row's words were {result.verdicts[FILE_ROW]!r}"
+        assert f"::group::wise-ci: {FILE_ROW}" in lines, f"the file row had no group header: {lines}"
+        assert f"wise-ci: {FILE_ROW}: passed" in lines, f"the file row had no verdict line: {lines}"
+        assert result.summary == (
+            f"| Check | Verdict |\n|---|---|\n| {FILE_ROW} | passed |\n| a_check | passed |\n| z_check | passed |\n"
+        ), f"summary was {result.summary!r}"
+        assert result.status == 0, f"exit status {result.status}, expected 0"
+
+    def test_an_invalid_file_is_a_not_judged_row_with_the_readers_message(self) -> None:
+        """An invalid file's row reads `not judged (<message>)` with the reader's own message; checks still run."""
+        from wise_ci import _config
+
+        self.write_config("[environment]\n\nprepare ==\n")
+        self.add_a_and_z_checks()
+        with pytest.raises(_config.ConfigError) as refused:
+            _config.read(self.repo.root)
+
+        result = self.run()
+
+        assert result.verdicts.get(FILE_ROW) == f"not judged ({refused.value})", f"verdicts were {result.verdicts}"
+        assert result.verdicts["a_check"] == "passed", f"a_check did not run: {result.verdicts}"
+        assert result.verdicts["z_check"] == "passed", f"z_check did not run: {result.verdicts}"
+        assert result.status == 1, f"exit status {result.status}, expected 1"
+
+    def test_a_prepare_that_exits_0_is_passed_and_its_output_is_the_rows(self) -> None:
+        """A prepare exiting 0 is `passed`, and what it prints lies between the row's header and its verdict line."""
+        self.use_prepare(PRINT_MARKER)
+        self.add_a_and_z_checks()
+
+        result = self.run()
+
+        lines = result.output.splitlines()
+        wanted = (f"wise-ci: {FILE_ROW}", "prepare-marker", f"wise-ci: {FILE_ROW}: passed")
+        assert all(line in lines for line in wanted), (
+            f"the header, the marker and the verdict line were not all in {lines}"
+        )
+        header, marker, verdict = (lines.index(line) for line in wanted)
+        assert header < marker < verdict, f"the prepare's line was not between header and verdict: {lines}"
+        assert result.verdicts[FILE_ROW] == "passed", f"the file row's words were {result.verdicts[FILE_ROW]!r}"
+
+    @pytest.mark.parametrize(
+        ("source", "words"),
+        [
+            pytest.param("import sys\nsys.exit(3)", "failed (exit 3)", id="row-5-exits-3"),
+            pytest.param(
+                "import os, signal\nos.kill(os.getpid(), signal.SIGTERM)", "failed (signal SIGTERM)", id="row-6-sigterm"
+            ),
+        ],
+    )
+    def test_a_prepare_that_does_not_exit_0_fails_the_row_and_the_run(self, source: str, words: str) -> None:
+        """A prepare exiting nonzero or killed by a signal fails the row; both checks run; the run exits 1.
+
+        Args:
+            source: The prepare program's text.
+            words: The row's expected words.
+        """
+        self.use_prepare(source)
+        self.add_a_and_z_checks()
+
+        result = self.run()
+
+        assert result.verdicts == {FILE_ROW: words, "a_check": "passed", "z_check": "passed"}, (
+            f"verdicts were {result.verdicts}, expected the row {words!r} and both checks passed"
+        )
+        assert result.status == 1, f"exit status {result.status}, expected 1 with both checks passed"
+
+    def test_a_prepare_that_cannot_start_names_the_exception(self) -> None:
+        """A prepare whose program does not exist fails with `cannot start: FileNotFoundError: `."""
+        self.write_config('[environment]\nprepare = ["/nonexistent/prepare-program"]\n')
+        self.add_a_and_z_checks()
+
+        result = self.run()
+
+        words = result.verdicts.get(FILE_ROW, "")
+        assert words.startswith("failed (cannot start: FileNotFoundError: "), f"verdicts were {result.verdicts}"
+        assert result.status == 1, f"exit status {result.status}, expected 1"
+
+    def test_each_prepare_element_is_one_literal_argument(self) -> None:
+        """Shell syntax in a prepare element reaches the program as the literal text, and nothing runs it."""
+        self.use_prepare(PRINT_ARGUMENTS, "a;b", "$(touch x)", "*")
+        self.add_a_and_z_checks()
+
+        result = self.run()
+
+        assert f"arguments={json.dumps(['a;b', '$(touch x)', '*'])}" in result.output.splitlines(), (
+            f"standard output was {result.output!r}"
+        )
+        assert not (self.repo.root / "x").exists(), "a command substitution in a prepare element ran"
+
+    def test_the_prepare_runs_at_the_repository_root(self) -> None:
+        """The prepare starts at the repository's root even when the runner starts below it."""
+        self.repo.write("sub/file.txt", "x\n")
+        self.use_prepare(PRINT_WORKING_DIRECTORY)
+        self.add_a_and_z_checks()
+
+        result = self.run(cwd=self.repo.root / "sub")
+
+        printed = next(line for line in result.output.splitlines() if line.startswith("cwd="))
+        assert Path(printed.removeprefix("cwd=")).resolve() == self.repo.root.resolve(), f"prepare printed {printed}"
+
+    def test_the_prepare_does_not_see_the_token(self) -> None:
+        """`GITHUB_TOKEN` in the runner's environment does not reach the prepare."""
+        self.use_prepare(PRINT_TOKEN)
+        self.add_a_and_z_checks()
+
+        result = self.run(env={"GITHUB_TOKEN": "tok-123", **self.ci})
+
+        assert "token=None" in result.output.splitlines(), f"standard output was {result.output!r}"
+
+    def test_the_prepare_runs_before_the_checks(self) -> None:
+        """What the prepare writes is there when a check starts."""
+        self.use_prepare(WRITE_PREPARED_MARKER)
+        self.add_a_and_z_checks(PRINT_PREPARED_MARKER)
+
+        result = self.run()
+
+        assert "prepared=True" in result.output.splitlines(), f"standard output was {result.output!r}"
+
+    def test_a_selection_still_prints_the_row_and_runs_the_prepare(self) -> None:
+        """Naming one check still prints the file row and runs the prepare."""
+        self.use_prepare(WRITE_PREPARED_MARKER)
+        self.add_a_and_z_checks()
+
+        result = self.run("a_check")
+
+        assert result.verdicts == {FILE_ROW: "passed", "a_check": "passed"}, f"verdicts were {result.verdicts}"
+        assert (self.repo.root / MARKER_FILE).exists(), "the prepare did not run on a selection"
+
+    def test_the_codeql_matrix_reads_no_file_and_runs_no_prepare(self) -> None:
+        """`--codeql-matrix` over an invalid file with a prepare exits 0, prints its line only and runs nothing."""
+        self.repo.write("prepare.py", WRITE_PREPARED_MARKER)
+        self.write_config(f'[environment]\nprepare = [{json.dumps(sys.executable)}, "prepare.py"]\nbogus = 1\n')
+        self.add_a_and_z_checks()
+
+        result = self.run("--codeql-matrix")
+
+        assert self.matrix(result) == [{"language": "actions", "build-mode": "none"}], f"output was {result.output!r}"
+        assert result.verdicts == {}, f"a verdict table was printed: {result.verdicts}"
+        assert not (self.repo.root / MARKER_FILE).exists(), "the prepare ran under --codeql-matrix"
+        assert result.status == 0, f"exit status {result.status}, expected 0"
 
     DISCOVERY_ROWS = [
         pytest.param({"__pycache__/x.pyc": ""}, {}, {}, id="row-1-pycache-is-not-a-check"),

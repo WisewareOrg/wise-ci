@@ -1,6 +1,7 @@
 """The fixture repository every check's tests run against; never shipped."""
 
 import importlib
+import json
 import shutil
 import subprocess
 from collections.abc import Generator, Mapping
@@ -46,6 +47,9 @@ class Untracked(NamedTuple):
     text: str
 
 
+Files = dict[str, str | bytes | Link | Untracked | None]
+
+
 class FixtureRepo:
     """A real git repository in a temporary directory, with an `origin` remote once committed.
 
@@ -63,6 +67,7 @@ class FixtureRepo:
         self._origin = root.parent / "origin.git"
         self._writers: dict[str, tuple[str, str]] = {}
         self._builder: str | None = None
+        self._keys: dict[str, dict[str, str | list[str]]] = {}
         root.mkdir(parents=True)
         self.run("git", "init", "-q", "-b", "main")
 
@@ -166,8 +171,32 @@ class FixtureRepo:
         assert done.returncode == 0, f"{' '.join(argv)} exited {done.returncode}: {done.stderr}"
         return done.stdout
 
+    def declare_key(self, table: str, key: str, value: str | list[str]) -> None:
+        """Declare a `wise-ci.toml` key, which `commit()` writes.
+
+        Args:
+            table: The table the key belongs to.
+            key: The key.
+            value: The key's string or list of strings.
+        """
+        self._keys.setdefault(table, {})[key] = value
+
+    def _write_declarations(self) -> None:
+        """Write and stage `wise-ci.toml` from the declared keys, when there are any."""
+        if not self._keys:
+            return
+        text = "\n".join(
+            f"[{table}]\n" + "".join(f"{key} = {json.dumps(value)}\n" for key, value in keys.items())
+            for table, keys in self._keys.items()
+        )
+        self.write("wise-ci.toml", text)
+
     def commit(self) -> None:
-        """Commit everything indexed and push it to `origin`, creating `origin` on the first call."""
+        """Write the declared `wise-ci.toml`, commit everything indexed and push it to `origin`.
+
+        `origin` is created on the first call.
+        """
+        self._write_declarations()
         if not self._origin.exists():
             subprocess.run(
                 ["git", "init", "-q", "--bare", "-b", "main", str(self._origin)],
@@ -214,6 +243,7 @@ class FixtureRepo:
         copied._writers = dict(self._writers)
         copied.env = dict(self.env)
         copied._builder = None
+        copied._keys = {table: dict(keys) for table, keys in self._keys.items()}
         shutil.copytree(self.root, copied.root, symlinks=True)
         if self._origin.exists():
             shutil.copytree(self._origin, copied._origin, symlinks=True)
