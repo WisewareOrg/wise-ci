@@ -429,7 +429,7 @@ class TestCodeScanning:
 
     def test_an_alert_open_only_in_another_analysis_key_is_printed_and_not_counted(self) -> None:
         """An alert whose only open instance has another analysis key passes, with the not counted line."""
-        other = instance(key=".github/workflows/codeql.yml:codeql")
+        other = instance(ACTIONS_LEG, key=".github/workflows/codeql.yml:codeql")
         self.give_legs(ACTIONS_LEG)
         self.give_alerts(alert())
         self.give_instances(6, other)
@@ -447,7 +447,7 @@ class TestCodeScanning:
         """An open instance of this run's key and leg at another commit makes the run not judged."""
         self.give_legs(ACTIONS_LEG)
         self.give_alerts(alert())
-        self.give_instances(6, instance(sha="0" * 40))
+        self.give_instances(6, instance(ACTIONS_LEG, sha="0" * 40))
 
         run = self.run()
 
@@ -469,10 +469,10 @@ class TestCodeScanning:
         self.give_legs(ACTIONS_LEG)
         if second_page == "alerts":
             self.give_alerts(alert(1, state="fixed"), next_page=(alert(6),))
-            self.give_instances(6, instance())
+            self.give_instances(6, instance(ACTIONS_LEG))
         else:
             self.give_alerts(alert(6))
-            self.give_instances(6, instance(key="other:codeql"), next_page=(instance(),))
+            self.give_instances(6, instance(ACTIONS_LEG, key="other:codeql"), next_page=(instance(ACTIONS_LEG),))
 
         run = self.run()
 
