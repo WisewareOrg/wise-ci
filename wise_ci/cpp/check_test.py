@@ -97,6 +97,7 @@ class Seed(NamedTuple):
         needle: What the failing line holds, or `""` for a failure that names no line.
         arguments: The recorded compile's arguments before `-c`, or None for a file with no database entry.
         relative: Whether the entry is hand-written, a `command` string and a `file` relative to its directory.
+        also: The other parts that name the file for a reason of their own.
     """
 
     path: str
@@ -106,6 +107,7 @@ class Seed(NamedTuple):
     needle: str
     arguments: tuple[str, ...] | None = STD17
     relative: bool = False
+    also: tuple[str, ...] = ()
 
     @property
     def line(self) -> int:
@@ -142,7 +144,7 @@ def user(include: str) -> str:
 FLIGHT_BODY = ("int seedFlightStandard() {", "    return 1;", "}")
 
 
-WARNINGS = (
+WARNING_SEEDS = (
     Seed(
         f"{SEEDS}/unused_variable.cpp",
         lines("int seedUnusedVariable() {", "    int unused = 1;", "    return 0;", "}"),
@@ -300,7 +302,230 @@ WARNINGS = (
         True,
     ),
 )
+FLIGHT_FLAGS = (
+    Seed(
+        f"{FLIGHT}/old_cast.cpp",
+        flight("int seedOldCast(F64 value) {", "    return (int)value;", "}"),
+        "warnings",
+        "-Wold-style-cast",
+        "(int)",
+        FLIGHT_ARGS,
+    ),
+    Seed(
+        f"{FLIGHT}/override.cpp",
+        flight(
+            "class Base {",
+            "  public:",
+            "    virtual ~Base() = default;",
+            "    virtual int value() const { return 1; }",
+            "};",
+            "",
+            "class Derived : public Base {",
+            "  public:",
+            "    int value() const { return 2; }",
+            "};",
+        ),
+        "warnings",
+        "-Wsuggest-override",
+        "int value() const { return 2; }",
+        FLIGHT_ARGS,
+    ),
+    Seed(
+        f"{FLIGHT}/dtor.cpp",
+        flight("class Heavy {", "  public:", "    virtual int run() const { return 1; }", "    ~Heavy() {}", "};"),
+        "warnings",
+        "-Wnon-virtual-dtor",
+        "class Heavy",
+        FLIGHT_ARGS,
+        also=("tidy",),
+    ),
+    Seed(
+        f"{FLIGHT}/throw.cpp",
+        flight(
+            "int seedThrow(int value) {", "    if (value > 0) {", "        throw value;", "    }", "    return 0;", "}"
+        ),
+        "warnings",
+        "exception handling disabled",
+        "throw value",
+        FLIGHT_ARGS,
+    ),
+    Seed(
+        f"{FLIGHT}/typeid.cpp",
+        lines(
+            "#include <Fw/FwTypes.hpp>",
+            "#include <typeinfo>",
+            "",
+            "const char* seedTypeid(int value) {",
+            "    return typeid(value).name();",
+            "}",
+        ),
+        "warnings",
+        "typeid",
+        "typeid(value)",
+        FLIGHT_ARGS,
+    ),
+    Seed(
+        f"{SEEDS}/plain_cast.cpp",
+        lines("int seedPlainCast(double value) {", "    return (int)value;", "}"),
+        "warnings",
+        None,
+        "",
+    ),
+)
+
+ALONE = header(
+    "SEEDS_FLIGHT_ALONE_HPP",
+    "#include <Fw/FwTypes.hpp>",
+    "",
+    "/** Cast a reading; its cast and its name are both faults. */",
+    "inline int BadName(F64 value) {",
+    "    return (int)value;",
+    "}",
+)
+BY_COMPILE = (
+    Seed(
+        f"{SEEDS}/plain/plain.hpp",
+        header(
+            "SEEDS_PLAIN_HPP",
+            "/** Cast a value; its cast is outside flight code. */",
+            "inline int seedCast(double value) {",
+            "    return (int)value;",
+            "}",
+        ),
+        "warnings",
+        None,
+        "",
+        None,
+    ),
+    Seed(
+        f"{FLIGHT}/uses_plain.cpp",
+        lines(
+            "#include <Fw/FwTypes.hpp>",
+            "#include <plain.hpp>",
+            "",
+            "int seedUsesPlain() {",
+            "    return seedCast(1.0);",
+            "}",
+        ),
+        "warnings",
+        None,
+        "",
+        ("-I{root}/" + f"{SEEDS}/plain", *FLIGHT_ARGS),
+    ),
+    Seed(
+        f"{FLIGHT}/Alone.hpp",
+        ALONE,
+        "warnings",
+        "-Wold-style-cast",
+        "(int)",
+        None,
+        also=("tidy",),
+    ),
+    Seed(
+        f"{FLIGHT}/Alone.hpp",
+        ALONE,
+        "tidy",
+        "readability-identifier-naming",
+        "BadName",
+        None,
+        also=("warnings",),
+    ),
+)
+
+COLUMNS = "int seedColumns(" + ", ".join(["long long"] * 10) + ");"
+FORMAT = (
+    Seed(f"{SEEDS}/indent.cpp", lines("int seedIndent() {", "  return 1;", "}"), "format", "", ""),
+    Seed(f"{SEEDS}/columns.cpp", lines(COLUMNS), "format", "", ""),
+    Seed(
+        f"{SEEDS}/access.cpp",
+        lines("class SeedAccess {", "public:", "    int value() const { return 1; }", "};"),
+        "format",
+        "",
+        "",
+    ),
+    Seed(f"{SEEDS}/eof.cpp", lines("int seedEof() {", "    return 1;", "}").rstrip("\n"), "format", "", ""),
+    Seed(f"{SEEDS}/based.cpp", lines("int *seedPointer(int *p) {", "    return p;", "}"), "format", "", ""),
+)
+TREE = (*WARNING_SEEDS, *FORMAT, *FLIGHT_FLAGS, *BY_COMPILE)
 UNTRACKED = {f"{SEEDS}/loose/loose.hpp": header("SEEDS_LOOSE_HPP", NARROW_HEADER)}
+
+COMPILER = cpp_project.pin(cpp_project.COMPILER_PIN)
+WORKFLOW = ".github/workflows/ci.yml"
+NO_PIN = "no pin of clang, conda:clang, conda:clangxx, conda:gcc, conda:gxx, gcc in a root mise file"
+
+
+def setup_step(action: str, key: str, value: str) -> str:
+    """Write an Actions workflow whose one step runs a setup action with one input.
+
+    Args:
+        action: The action's name and ref.
+        key: The input's key.
+        value: The input's value, as the file writes it.
+
+    Returns:
+        The file's text.
+    """
+    return (
+        f"name: ci\non: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: {action}\n"
+        f"        with:\n          {key}: {value}\n"
+    )
+
+
+PRESET = '{"version": 3, "configurePresets": [{"name": "d", "cacheVariables": {"CMAKE_CXX_COMPILER": "g++"}}]}\n'
+TOOLCHAIN_ROWS = [
+    pytest.param(
+        "mise.toml",
+        f'[tools]\n"{cpp_project.COMPILER_PIN}" = "{COMPILER}"\n"conda:gcc" = "{COMPILER}"\n',
+        f"mise.toml: conda:gcc {COMPILER}: a second pin",
+        id="a-conda-gcc-beside-conda-gxx",
+    ),
+    pytest.param("Dockerfile", "FROM gcc:15.2.0\n", "Dockerfile: gcc 15.2.0: a second pin", id="a-from-gcc-line"),
+    pytest.param(
+        ".tool-versions", "gcc 15.2.0\n", ".tool-versions: gcc 15.2.0: a second pin", id="a-tool-versions-gcc"
+    ),
+    pytest.param(
+        "tools/mise.toml",
+        f'[tools]\n"conda:gcc" = "{COMPILER}"\n',
+        f"tools/mise.toml: conda:gcc {COMPILER}: a second pin",
+        id="a-compiler-pin-in-a-nested-mise-file",
+    ),
+    pytest.param(
+        "CMakePresets.json",
+        PRESET,
+        "CMakePresets.json: CMAKE_CXX_COMPILER g++: a second pin",
+        id="a-cmake-preset-compiler",
+    ),
+    pytest.param(
+        WORKFLOW,
+        setup_step("aminya/setup-cpp@v1", "compiler", "gcc"),
+        f"{WORKFLOW}: compiler gcc: a second pin",
+        id="setup-cpp-compiler",
+    ),
+    pytest.param(
+        WORKFLOW,
+        setup_step("aminya/setup-cpp@v1", "gcc", "15.2.0"),
+        f"{WORKFLOW}: gcc 15.2.0: a second pin",
+        id="setup-cpp-gcc",
+    ),
+    pytest.param(
+        WORKFLOW,
+        setup_step("aminya/setup-cpp@v1", "llvm", "18.1.8"),
+        f"{WORKFLOW}: llvm 18.1.8: a second pin",
+        id="setup-cpp-llvm",
+    ),
+    pytest.param(
+        WORKFLOW,
+        setup_step("aminya/setup-cpp@v1", "clang", "18.1.8"),
+        f"{WORKFLOW}: clang 18.1.8: a second pin",
+        id="setup-cpp-clang",
+    ),
+    pytest.param(
+        WORKFLOW,
+        setup_step("egor-tensin/setup-gcc@v1", "version", "15.2.0"),
+        f"{WORKFLOW}: version 15.2.0: a second pin",
+        id="setup-gcc-version",
+    ),
+]
 
 
 def section_lines(run: Run, part: str) -> list[str]:
@@ -366,8 +591,8 @@ def rewrite_cpp(repo: FixtureRepo, **keys: list[str] | None) -> None:
     repo.write("wise-ci.toml", render_toml(tables))
 
 
-class TestWarningSeeds:
-    """One launch over the valid project and every `warnings` seed, each with its own database entry."""
+class TestSeedTree:
+    """One launch over the valid project and every seed of the tree, each with its own database entry."""
 
     @pytest.fixture(scope="class")
     def repo(self, tmp_path_factory: pytest.TempPathFactory) -> FixtureRepo:
@@ -379,7 +604,7 @@ class TestWarningSeeds:
         Returns:
             The repository.
         """
-        repo = FixtureRepo(tmp_path_factory.mktemp("cpp-warnings") / "repo")
+        repo = FixtureRepo(tmp_path_factory.mktemp("cpp-seeds") / "repo")
         fixtures.build_valid(repo)
         return repo
 
@@ -393,7 +618,7 @@ class TestWarningSeeds:
         Returns:
             The run.
         """
-        return launch_seeds(repo, WARNINGS, UNTRACKED)
+        return launch_seeds(repo, TREE, UNTRACKED)
 
     def test_the_run_ends_failed_with_the_nine_parts_in_order(self, run: Run) -> None:
         """Every seed fails, so the run is `failed`, and the headers are the nine parts' in order.
@@ -415,10 +640,10 @@ class TestWarningSeeds:
         assert named == [], f"the valid project's files were reported: {named!r}"
 
     @pytest.mark.parametrize(
-        "seed", [seed for seed in WARNINGS if seed.marker is not None], ids=lambda seed: Path(seed.path).stem
+        "seed", [seed for seed in TREE if seed.marker is not None], ids=lambda seed: Path(seed.path).stem
     )
-    def test_a_seed_fails_warnings_naming_its_file_line_and_option(self, run: Run, seed: Seed) -> None:
-        """The seed's file has a `warnings` line at the failing line holding its option, and no other part names it.
+    def test_a_seed_fails_its_part_naming_its_file_line_and_marker(self, run: Run, seed: Seed) -> None:
+        """The seed's file has a line of its part at the failing line holding its marker, and no other part names it.
 
         Args:
             run: The run.
@@ -428,14 +653,14 @@ class TestWarningSeeds:
         elsewhere = [
             part
             for part, text in _testing.sections(run.output, CHECK).items()
-            if part != seed.part and seed.path in text
+            if part != seed.part and part not in seed.also and seed.path in text
         ]
 
         assert found, f"{seed.part} held no {seed.marker} line at {seed.path}:{seed.line}:\n{run.output}"
         assert elsewhere == [], f"{seed.path} was also named in {elsewhere!r}"
 
     @pytest.mark.parametrize(
-        "seed", [seed for seed in WARNINGS if seed.marker is None], ids=lambda seed: Path(seed.path).stem
+        "seed", [seed for seed in TREE if seed.marker is None], ids=lambda seed: Path(seed.path).stem
     )
     def test_a_seed_that_passes_is_named_by_no_part(self, run: Run, seed: Seed) -> None:
         """The flag, include and standard shapes that must pass leave no line naming the source, in any part.
@@ -554,6 +779,78 @@ class TestOwnLaunches:
             verdict: The expected verdict words.
         """
         assert run.verdict == verdict, f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
+
+    @pytest.mark.parametrize(("path", "text", "line"), TOOLCHAIN_ROWS)
+    def test_a_second_compiler_pin_fails_toolchain_naming_the_file_the_name_and_the_value(
+        self, path: str, text: str, line: str
+    ) -> None:
+        """Each reader of a second compiler pin, through its one wiring row, prints the pin's line whole and nothing else.
+
+        Args:
+            path: The file that holds the second pin.
+            text: Its text.
+            line: The one line `toolchain` prints.
+        """
+        self.repo.seed({path: text})
+        self.repo.run("git", "commit", "-q", "-m", "seed")
+
+        run = self.repo.launch(CHECK)
+
+        self.assert_verdict(run, "failed")
+        assert section_lines(run, "toolchain") == [line], f"toolchain was {section_lines(run, 'toolchain')!r}"
+
+    def test_no_root_pin_fails_toolchain_naming_the_compiler_entries_it_looked_for(self) -> None:
+        """With no root mise file `toolchain` prints the no-pin line, naming the six entries sorted."""
+        self.repo.remove("mise.toml")
+
+        run = self.repo.launch(CHECK)
+
+        self.assert_verdict(run, "failed")
+        assert section_lines(run, "toolchain") == [NO_PIN], f"toolchain was {section_lines(run, 'toolchain')!r}"
+
+    def test_a_source_formatted_to_a_nested_clang_format_still_fails_format_and_the_file_fails_floor(self) -> None:
+        """The floor governs every source: the nested file's style does not, and the nested file is itself named."""
+        nested = f"{SEEDS}/nested/.clang-format"
+        path = f"{SEEDS}/nested/two.cpp"
+        style = cpp_project.FLOOR.read_text(encoding="utf-8").replace("IndentWidth: 4", "IndentWidth: 2")
+
+        run = self.project.launch(
+            CHECK, {nested: style, path: lines("int seedTwo() {", "  return 1;", "}")}, {path: STD17}
+        )
+
+        self.assert_verdict(run, "failed")
+        assert any(path in line for line in section_lines(run, "format")), f"format:\n{run.output}"
+        assert any(nested in line for line in section_lines(run, "floor")), f"floor:\n{run.output}"
+
+    def test_a_tracked_header_that_does_not_preprocess_alone_is_not_judged_naming_it(self) -> None:
+        """A header including a file nowhere in the tree, in no entry's dependency list: not judged, named."""
+        path = f"{FLIGHT}/Dependent.hpp"
+
+        run = self.launch_entries({path: header("SEEDS_DEPENDENT_HPP", '#include "absent.hpp"')}, [])
+
+        self.assert_verdict(run, "not judged")
+        assert any(NOT_JUDGED in line and path in line for line in run.output.splitlines()), f"output:\n{run.output}"
+
+    def test_a_flight_source_under_a_product_code_location_named_mock_is_flight_code_and_its_null_fails_tidy(
+        self,
+    ) -> None:
+        """`[tests] product-code` names a `mock` directory: its F´ source is judged as flight code, not as test code."""
+        path = f"{GROUND}/fprime_mock/Mock.cpp"
+        text = lines(
+            "#include <Fw/FwTypes.hpp>",
+            "#include <cstddef>",
+            "",
+            "int* seedMockNull() {",
+            "    int* pointer = NULL;",
+            "    return pointer;",
+            "}",
+        )
+        self.repo.declare_key("tests", "product-code", [f"{GROUND}/fprime_mock"])
+
+        run = self.launch_entries({path: text}, [(path, FLIGHT_ARGS, None)])
+
+        self.assert_verdict(run, "failed")
+        assert lines_under(run, "tidy", path, "modernize-use-nullptr", at(text, "NULL")), f"tidy:\n{run.output}"
 
     def test_a_source_in_the_first_database_only_fails_for_the_second_naming_it_and_the_database(self) -> None:
         """Two declared databases, the second the first less one entry: the dropped source fails for the second."""
