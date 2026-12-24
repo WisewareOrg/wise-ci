@@ -391,7 +391,7 @@ def managers(root: Path, language: Language) -> tuple[Pin, ...]:
     Raises:
         Unreadable: When a mise TOML file is not UTF-8 TOML.
     """
-    return tuple(_mise_environment(root, _ENVIRONMENT[language]))
+    return tuple(sorted(_mise_environment(root, _ENVIRONMENT[language])))
 
 
 def setup_pins(root: Path, action: str, keys: Collection[str]) -> tuple[Pin, ...]:
