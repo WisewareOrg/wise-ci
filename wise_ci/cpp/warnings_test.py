@@ -1,7 +1,9 @@
 """Specifies the compile database's reading, the recompile's arguments and GCC's SARIF, as `warnings` uses them."""
 
 import json
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -208,6 +210,31 @@ class TestArgv:
         ]
         assert kept == ["g++", "-std=c++17", "-I", "inc", "-DX=1", "-c", "a.cpp"], f"argv returned {found}"
 
+    def test_the_whole_vector_keeps_the_arguments_then_the_set_then_the_sarif_option_then_the_dependency_file(
+        self,
+    ) -> None:
+        """With `-o a.o` recorded: its argument is replaced where it stood, and `-Werror=conversion` where it stood."""
+        found = self.argv(
+            (
+                "g++", "-std=c++17", "-I", "inc", "-DX=1", "-Werror=conversion", "-Wno-error",
+                "-MF", "build/x.d", "-c", "a.cpp", "-o", "a.o",
+            )
+        )  # fmt: skip
+
+        assert found == [
+            "g++", "-std=c++17", "-I", "inc", "-DX=1", "-Wconversion", "-c", "a.cpp", "-o", str(self.OUTPUT),
+            *SET, f"{SARIF_OPTION}{self.SARIF}", "-MD", "-MF", str(self.DEPS),
+        ], f"argv returned {found}"  # fmt: skip
+
+    def test_the_whole_vector_of_a_flight_entry_with_no_output_option_ends_with_the_output(self) -> None:
+        """With no `-o` recorded: the set, the flight flags, the SARIF option, the dependency file, then `-o <output>`."""
+        found = self.argv(("g++", "-std=c++14", "-c", "a.cpp"), flight=True)
+
+        assert found == [
+            "g++", "-std=c++14", "-c", "a.cpp",
+            *SET, *FLIGHT, f"{SARIF_OPTION}{self.SARIF}", "-MD", "-MF", str(self.DEPS), "-o", str(self.OUTPUT),
+        ], f"argv returned {found}"  # fmt: skip
+
     @pytest.mark.parametrize(
         ("argument", "expected"),
         [
@@ -273,10 +300,59 @@ class TestResults:
         ), f"results returned {found!r}"
 
     def test_an_error_whose_uri_is_absolute_with_no_base_gives_that_path(self) -> None:
-        """An `error` result's absolute `uri` is the path as written."""
+        """An `error` result's absolute `uri` is the path as written; its `ruleId` is `error`, the option as written."""
         found = warnings.results(CAPTURES / "gcc-absolute-error.sarif")
 
-        assert found is not None and [(d.path, d.line, d.level) for d in found] == [("/seed/err.cpp", 1, "error")], (
+        assert found == (
+            Diagnostic("/seed/err.cpp", 1, "error", "error", "‘missing’ was not declared in this scope"),
+        ), f"results returned {found!r}"
+
+    def variant(self, tmp_path: Path, name: str, edit: Callable[[dict[str, Any]], None]) -> Path:
+        """Write a copy of a captured report with one result edited.
+
+        Args:
+            tmp_path: The case's temporary directory.
+            name: The capture's file name.
+            edit: Changes the report's first result.
+
+        Returns:
+            The copy's path.
+        """
+        report = json.loads((CAPTURES / name).read_text(encoding="utf-8"))
+        edit(report["runs"][0]["results"][0])
+        path = tmp_path / "out.sarif"
+        path.write_text(json.dumps(report), encoding="utf-8")
+        return path
+
+    def test_a_percent_encoded_uri_gives_the_decoded_path(self, tmp_path: Path) -> None:
+        """`inc/a%20b.hpp` under the `PWD` base `file:///seed/` is `/seed/inc/a b.hpp`.
+
+        Args:
+            tmp_path: The case's temporary directory.
+        """
+
+        def encode(result: dict[str, Any]) -> None:
+            result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] = "inc/a%20b.hpp"
+
+        found = warnings.results(self.variant(tmp_path, "gcc-header-warning.sarif", encode))
+
+        assert found is not None and [diagnostic.path for diagnostic in found] == ["/seed/inc/a b.hpp"], (
+            f"results returned {found!r}"
+        )
+
+    def test_a_result_with_no_rule_id_gives_an_empty_option(self, tmp_path: Path) -> None:
+        """A result carrying no `ruleId` is a `Diagnostic` whose `option` is `""`.
+
+        Args:
+            tmp_path: The case's temporary directory.
+        """
+
+        def drop(result: dict[str, Any]) -> None:
+            del result["ruleId"]
+
+        found = warnings.results(self.variant(tmp_path, "gcc-absolute-error.sarif", drop))
+
+        assert found == (Diagnostic("/seed/err.cpp", 1, "", "error", "‘missing’ was not declared in this scope"),), (
             f"results returned {found!r}"
         )
 
