@@ -35,36 +35,37 @@ IMPLICIT_THIS = "wise-ci/fprime/implicit-this"
 UNQUALIFIED_STATIC = "wise-ci/fprime/unqualified-static"
 
 
-def branching(branches: int) -> str:
+def branching(name: str, branches: int) -> str:
     """Write a function holding that many `if` statements, so its cyclomatic complexity is one more.
 
     Args:
+        name: The function's name, unique in the seed tree, as CodeQL drops a function defined twice.
         branches: The number of `if` statements.
 
     Returns:
         The function's source.
     """
     tests = "".join(f"    if (value == {number}) {{\n        return {number};\n    }}\n" for number in range(branches))
-    return f"int classify(int value) {{\n{tests}    return 0;\n}}\n"
+    return f"int {name}(int value) {{\n{tests}    return 0;\n}}\n"
 
 
 SEEDS: dict[str, str] = {
     "av/av162.cpp": "bool mixed(long long s, unsigned int u) { return s < u; }\n",
     "av/av180.cpp": "short narrow(int wide) { return wide; }\n",
     "av/av202.cpp": "bool same(double a, double b) { return a == b; }\n",
-    "av/av3_21.cpp": branching(20),
-    "av/av3_20.cpp": branching(19),
-    "cert/int33.c": "unsigned int quotient(unsigned int a, unsigned int b) { return a / b; }\n",
+    "av/av3_21.cpp": branching("over_limit", 20),
+    "av/av3_20.cpp": branching("at_limit", 19),
+    "cert/int33.c": "unsigned int quotient_c(unsigned int a, unsigned int b) { return a / b; }\n",
     "cert/int33.cpp": "unsigned int quotient(unsigned int a, unsigned int b) { return a / b; }\n",
-    "cert/flp32.c": "#include <math.h>\ndouble inverse(double x) { return acos(x); }\n",
+    "cert/flp32.c": "#include <math.h>\ndouble inverse_c(double x) { return acos(x); }\n",
     "cert/flp32.cpp": "#include <cmath>\ndouble inverse(double x) { return std::acos(x); }\n",
-    "cert/int32_add.cpp": "int add(int a, int b) { return a + b; }\n",
+    "cert/int32_add.cpp": "int add_unguarded(int a, int b) { return a + b; }\n",
     "cert/int32_mul.cpp": "int multiply(int a, int b) { return a * b; }\n",
     "cert/int32_div.cpp": (
         "int divide(int a, int b) {\n    if (b == 0) {\n        return 0;\n    }\n    return a / b;\n}\n"
     ),
     "cert/int32_guarded.cpp": (
-        "int add(int a, int b) {\n"
+        "int add_guarded(int a, int b) {\n"
         "    if (a > -1000 && a < 1000 && b > -1000 && b < 1000) {\n"
         "        return a + b;\n"
         "    }\n"
@@ -73,7 +74,7 @@ SEEDS: dict[str, str] = {
     ),
     "cert/int30_sub.cpp": "unsigned int subtract(unsigned int a, unsigned int b) { return a - b; }\n",
     "cert/int30_cert.cpp": (
-        "unsigned int subtract(unsigned int a, unsigned int b) {\n"
+        "unsigned int subtract_checked(unsigned int a, unsigned int b) {\n"
         "    unsigned int difference = 0U;\n"
         "    if (a < b) {\n"
         "        difference = 0U;\n"
