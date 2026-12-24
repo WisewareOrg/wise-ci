@@ -19,6 +19,7 @@ dependencies = [
   "PyYAML==6.0.5",
   "ruff==0.17.8",
   "ty==0.0.115",
+  "zizmor==1.33.1",
 ]
 
 [project.scripts]
