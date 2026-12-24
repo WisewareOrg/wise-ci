@@ -1438,7 +1438,7 @@ SVELTE = [
 LONG_LINE = Seed(
     "LANG-7",
     "longline",
-    src("// " + "a" * 118, "export {};"),
+    src("// " + "a" * 117 + " b", "export {};"),
     "line length",
     "longer than 120 characters (LANG-7)",
 )
