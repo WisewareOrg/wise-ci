@@ -60,7 +60,7 @@ class TestRenovateReadsMise:
 
 
 class TestShippedWorkflow:
-    """Ticket 169: the shipped `wise-ci.yml` agrees with the runner on the SARIF directory and guards a cancel."""
+    """Ticket 169: the shipped `wise-ci.yml` agrees with the runner on the SARIF directory, and its `wise-ci` job runs whatever its needs concluded."""
 
     @pytest.fixture(autouse=True)
     def workflow(self) -> None:
