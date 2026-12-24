@@ -772,6 +772,7 @@ class TestImagePins:
                 ["from", "copy-from", "compose", "container", "services", "devcontainer"],
                 id="python",
             ),
+            pytest.param("bash", "bash:5.2", ["from", "compose", "container", "devcontainer"], id="bash"),
         ],
     )
     def test_a_language_reads_its_image_in_each_of_its_places(
@@ -1185,6 +1186,26 @@ class TestManagers:
         found = self.managers("go", files)
 
         assert found == (Pin(".devcontainer.json", "ghcr.io/devcontainers/features/go:1", ""),), f"managers was {found}"
+
+    @pytest.mark.parametrize(
+        ("shell", "expected"),
+        [
+            pytest.param('["/bin/bash", "-c"]', (Pin("justfile", "set shell", ""),), id="an-absolute-path-to-bash"),
+            pytest.param('["bash", "-c"]', (), id="a-bare-bash-is-none"),
+            pytest.param('["/usr/bin/env", "bash"]', (), id="env-bash-is-none"),
+            pytest.param('["/bin/zsh", "-c"]', (), id="a-path-to-another-shell-is-none"),
+        ],
+    )
+    def test_a_justfiles_set_shell_naming_bash_by_a_path_is_a_pin(self, shell: str, expected: tuple[Pin, ...]) -> None:
+        """A tracked justfile's `set shell` whose command holds a `/` and whose basename is `bash` is a pin.
+
+        Args:
+            shell: The `set shell` list as just writes it.
+            expected: The pins.
+        """
+        found = self.managers("bash", {"justfile": f"set shell := {shell}\n\nbuild:\n    true\n"})
+
+        assert found == expected, f"managers was {found}"
 
     @pytest.mark.parametrize(
         ("files", "expected"),

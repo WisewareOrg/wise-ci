@@ -67,6 +67,32 @@ class TestLongLines:
         assert found == [2], f"long_lines was {found}, expected [2]"
 
 
+class TestLineCount:
+    """`line_count` over a text: SH-3's count of every physical line, split on LF alone."""
+
+    @pytest.mark.parametrize(
+        ("text", "count"),
+        [
+            pytest.param("a\nb\n", 2, id="two-lines-each-ending-in-a-newline"),
+            pytest.param("a\nb", 2, id="a-last-line-with-no-newline-counts"),
+            pytest.param("", 0, id="an-empty-text-has-no-line"),
+            pytest.param("\n", 1, id="a-lone-newline-is-one-blank-line"),
+            pytest.param("a\r\nb\r\n", 2, id="crlf-line-ends"),
+            pytest.param("a\rb\n", 1, id="a-lone-cr-is-not-a-line-end"),
+        ],
+    )
+    def test_every_physical_line_counts(self, text: str, count: int) -> None:
+        """Lines are counted as the line-length rule splits them: at LF, the last line counted without one.
+
+        Args:
+            text: The text under test.
+            count: The number of lines SH-3 counts in it.
+        """
+        found = _text.line_count(text)
+
+        assert found == count, f"line_count was {found} for {text!r}, expected {count}"
+
+
 class TestDecode:
     """`decode` over files on disk."""
 
