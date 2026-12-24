@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import tempfile
 from collections.abc import Mapping, Sequence
+from fnmatch import fnmatchcase
 from pathlib import Path, PurePosixPath
 from typing import Any, NamedTuple
 
@@ -107,6 +108,23 @@ def _declares(document: Any) -> bool:  # noqa: ANN401 -- a JSON document of any 
     return isinstance(document, dict) and any(document.get(key) for key in _DEPENDENCY_KEYS)
 
 
+def _names(pattern: str, member: PurePosixPath) -> bool:
+    """Tell whether a `workspaces` entry names a directory.
+
+    Args:
+        pattern: The entry.
+        member: The directory, relative to the manifest that holds the entry.
+
+    Returns:
+        Whether the entry, less a leading `./` and a trailing `/`, has as many `/`-separated parts as the directory
+        and each part matches by `fnmatch`.
+    """
+    parts = pattern.removeprefix("./").rstrip("/").split("/")
+    return len(parts) == len(member.parts) and all(
+        fnmatchcase(name, part) for name, part in zip(member.parts, parts, strict=True)
+    )
+
+
 def _workspace(root: Path, packages: Sequence[str], path: str) -> str:
     """Find the root of the npm workspace a `package.json` belongs to.
 
@@ -127,8 +145,7 @@ def _workspace(root: Path, packages: Sequence[str], path: str) -> str:
         listed = document.get("workspaces") if isinstance(document, dict) else None
         relative = PurePosixPath(directory).relative_to(candidate)
         if isinstance(listed, list) and any(
-            isinstance(pattern, str) and relative.full_match(pattern.removeprefix("./").rstrip("/"))
-            for pattern in listed
+            isinstance(pattern, str) and _names(pattern, relative) for pattern in listed
         ):
             return candidate.as_posix()
     return directory
