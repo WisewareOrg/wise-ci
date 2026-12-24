@@ -1,3 +1,8 @@
+[settings]
+lockfile = true
+
 [tools]
 uv = "0.14.0"
 just = "1.60.0"
+go = "1.27.5"
+"conda:gxx" = "15.2.0"
