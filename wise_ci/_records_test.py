@@ -6,6 +6,7 @@ read comment tokens only, so a record inside a string literal is none, and a tex
 
 import pytest
 
+from wise_ci import _records
 from wise_ci._records import Form, Record, Stale, stale, unexplained
 
 # form -> a file's text holding three records on lines 1 to 3: with a reason, bare, and with ` -- ` and nothing after.
@@ -119,3 +120,25 @@ class TestStale:
         assert found == (Stale(first, "B"), Stale(first, "A"), Stale(second, "A"), Stale(late, "A")), (
             f"stale was {found}"
         )
+
+
+class TestNoReason:
+    """`no_reason`: the one line every check prints for an inline record that carries no reason."""
+
+    @pytest.mark.parametrize(
+        ("marker", "line"),
+        [
+            pytest.param("# shellcheck disable", "bin/run:4: # shellcheck disable has no reason", id="shellcheck"),
+            pytest.param("# noqa", "bin/run:4: # noqa has no reason", id="noqa"),
+        ],
+    )
+    def test_the_line_names_the_file_the_line_and_the_marker(self, marker: str, line: str) -> None:
+        """The line is `<path>:<line>: <marker> has no reason`.
+
+        Args:
+            marker: The record's marker as written.
+            line: The expected line.
+        """
+        found = _records.no_reason("bin/run", 4, marker)
+
+        assert found == line, f"no_reason was {found!r}, expected {line!r}"
