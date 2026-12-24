@@ -1392,15 +1392,46 @@ class TestGoogleTestSkips:
 class TestStatusTable:
     """A tool's error status is not judged, never a pass: the tool's answer is mocked, everything else real."""
 
-    def test_cppcheck_writing_no_output_and_exiting_non_zero_makes_reach_not_judged_naming_it(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+    @pytest.mark.parametrize(
+        ("tool", "status", "stdout", "expected"),
+        [
+            pytest.param(
+                "cppcheck",
+                1,
+                "",
+                [f"not judged: cppcheck exited 1: {cpp_project.DATABASE}"],
+                id="cppcheck-exit-1-no-output",
+            ),
+            pytest.param(
+                "gcovr",
+                2,
+                "gcovr: first line\ngcovr: second line\n",
+                ["gcovr: first line", "gcovr: second line", "not judged: gcovr exited 2"],
+                id="gcovr-exit-2-with-output",
+            ),
+            pytest.param("gcovr", 0, "", ["not judged: gcovr wrote no readable report"], id="gcovr-exit-0-no-report"),
+        ],
+    )
+    def test_a_tool_exiting_with_an_error_status_makes_reach_not_judged_naming_it(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capfd: pytest.CaptureFixture[str],
+        tool: str,
+        status: int,
+        stdout: str,
+        expected: list[str],
     ) -> None:
-        """The part prints a not-judged line that names cppcheck, and no pass.
+        """The part prints the tool's own lines when it printed any, then the not-judged line that names it, and no pass.
 
         Args:
             tmp_path: The case's temporary directory.
             monkeypatch: The case's patcher.
             capfd: Captures what the check prints, at the descriptor.
+            tool: The tool whose answer is mocked.
+            status: The mocked exit status.
+            stdout: The mocked standard output, which the tool wrote no report beside.
+            expected: The lines `reach` holds.
         """
         repo = FixtureRepo(tmp_path / "repo")
         fixtures.build_valid(repo)
@@ -1409,16 +1440,16 @@ class TestStatusTable:
         _testing.set_environ(monkeypatch, repo.env)
         _testing.answer_one(
             monkeypatch,
-            lambda args: Path(str(args[0])).name == "cppcheck",
-            lambda args, _real: subprocess.CompletedProcess(args, 1, "", ""),
+            lambda args: Path(str(args[0])).name == tool,
+            lambda args, _real: subprocess.CompletedProcess(args, status, stdout, ""),
         )
 
         verdict = check.main()
 
-        printed = capfd.readouterr().out.splitlines()
-        not_judged = [line for line in printed if line.startswith("not judged: ")]
+        printed = capfd.readouterr().out
+        reach = _testing.sections(printed, CHECK).get("reach", "").strip("\n").splitlines()
         assert verdict == Verdict.NOT_JUDGED, f"verdict was {verdict!r}; output:\n{printed}"
-        assert any("cppcheck" in line.lower() for line in not_judged), f"reach printed {printed}"
+        assert reach == expected, f"reach was {reach!r}; output:\n{printed}"
 
 
 def _entries(path: Path) -> list[dict[str, object]]:
