@@ -21,9 +21,9 @@ class Step(NamedTuple):
     """One tool invocation.
 
     In `argv`, `{files}` becomes the matched files, `{file}` the one file of an `each` run, and `{pkg}` the check's
-    shipped directory. `{toml:table.key}` becomes the strings the repository's `wise-ci.toml` states there; a step
-    whose key is absent is not judged. `{wheel}` is the Node wheel's directory; in an npm check, `{npm}` is the install directory
-    holding `node_modules`.
+    shipped directory. `{wheel}` is the Node wheel's directory; in an npm check, `{npm}` is the install directory
+    holding `node_modules`. `{toml:table.key}` becomes the strings the repository's `wise-ci.toml` states there; a step
+    whose key is absent or empty is not judged.
 
     Attributes:
         label: The header printed above the tool's output.
@@ -86,7 +86,7 @@ def _stated(dotted: str) -> list[str]:
         The strings, one for a string value.
 
     Raises:
-        KeyError: The file or the key is absent.
+        KeyError: The file or the key is absent, or the value is empty or is not a string or a list of strings.
     """
     path = Path("wise-ci.toml")
     value = tomllib.loads(path.read_text()) if path.is_file() else {}
@@ -95,7 +95,10 @@ def _stated(dotted: str) -> list[str]:
             value = value[part]
     except KeyError:
         raise KeyError(dotted) from None
-    return [value] if isinstance(value, str) else list(value)
+    strings = [value] if isinstance(value, str) else value
+    if not isinstance(strings, list) or not strings or not all(isinstance(each, str) for each in strings):
+        raise KeyError(dotted)
+    return strings
 
 
 def _argv(step: Step, selected: list[str], file: str | None, subs: dict[str, str]) -> list[str]:
@@ -211,7 +214,7 @@ def run(
             try:
                 argv = _argv(step, selected, file, subs)
             except KeyError as absent:
-                print(f"{name}: not judged, wise-ci.toml has no {absent.args[0]} for {step.label}")
+                print(f"{name}: not judged, wise-ci.toml states no strings at {absent.args[0]} for {step.label}")
                 missing = True
                 continue
             cwd = Path(file).parent if file else None

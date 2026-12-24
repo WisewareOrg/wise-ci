@@ -110,7 +110,7 @@ def test_a_program_missing_where_the_step_runs_is_not_judged(
 def test_a_stated_key_becomes_the_commands_words_and_an_absent_one_is_not_judged(
     repo: FixtureRepo, capfd: pytest.CaptureFixture[str]
 ) -> None:
-    """`{toml:table.key}` is the list, or the one string, `wise-ci.toml` states; a missing key or file is not judged.
+    """`{toml:table.key}` is the list, or the one string, `wise-ci.toml` states; a missing or empty key, or a file, is not judged.
 
     Args:
         repo: The repository.
@@ -123,11 +123,16 @@ def test_a_stated_key_becomes_the_commands_words_and_an_absent_one_is_not_judged
     )
 
     assert _steps.run("x", ("*.txt",), steps) == Verdict.NOT_JUDGED
-    assert "x: not judged, wise-ci.toml has no t.none for absent" in capfd.readouterr().out
+    assert "x: not judged, wise-ci.toml states no strings at t.none for absent" in capfd.readouterr().out
 
     repo.write("wise-ci.toml", '[t]\nmany = ["a", "b"]\none = "c"\n')
 
     assert _steps.run("x", ("*.txt",), steps) == Verdict.NOT_JUDGED
     out = capfd.readouterr().out
     assert "x: list\na b\nx: string\nc\n" in out
-    assert "x: not judged, wise-ci.toml has no t.none for absent" in out
+    assert "x: not judged, wise-ci.toml states no strings at t.none for absent" in out
+
+    for stated in ("[]", "[1]", "{ a = 1 }"):
+        repo.write("wise-ci.toml", f"[t]\nnone = {stated}\n")
+        assert _steps.run("x", ("*.txt",), steps[2:]) == Verdict.NOT_JUDGED
+        assert "wise-ci.toml states no strings at t.none" in capfd.readouterr().out
