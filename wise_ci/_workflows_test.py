@@ -120,6 +120,33 @@ class TestLoad:
 
         assert loaded is None, f"load was {loaded}"
 
+    @pytest.mark.parametrize(
+        ("scalar", "text", "line"),
+        [
+            pytest.param("x", "x", 5, id="plain-scalar-the-key-line"),
+            pytest.param("|\n          x", "x\n", 6, id="block-scalar-the-line-after-the-indicator"),
+        ],
+    )
+    def test_a_run_scalar_is_a_string_equal_to_its_text_that_knows_its_line(
+        self, scalar: str, text: str, line: int
+    ) -> None:
+        """The `run:` value equals its text and its `line` is where the text starts.
+
+        Args:
+            scalar: The `run:` value as written in the file.
+            text: The string the scalar holds.
+            line: The 1-based line the text starts on.
+        """
+        self.repo.seed({"a.yml": f"on: push\njobs:\n  a:\n    steps:\n      - run: {scalar}\n"})
+        document = _workflows.load(self.repo.root, "a.yml")
+        assert document is not None, "the arranged file did not load"
+
+        value = _workflows.steps(document)[0]["run"]
+
+        assert isinstance(value, _workflows.Text), f"run was {type(value)}"
+        assert value == text, f"run was {value!r}"
+        assert value.line == line, f"run's line was {value.line}, expected {line}"
+
 
 class TestSteps:
     """`steps` over documents the case constructs."""
