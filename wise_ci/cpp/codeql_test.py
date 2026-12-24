@@ -58,6 +58,17 @@ class TestSarifReview:
 
         assert read == frozenset(fixtures.listed(fixtures.seeds(), fixtures.EXTRACTED)), f"the files read were {read!r}"
 
+    def test_a_notification_location_with_no_uri_is_skipped(self) -> None:
+        """An extracted-files notification whose location names no file adds none to the files read."""
+        document = fixtures.seeds()
+        document["runs"][0]["invocations"][0]["toolExecutionNotifications"].append(
+            {"descriptor": {"id": fixtures.EXTRACTED}, "locations": [{"physicalLocation": {"artifactLocation": {}}}]}
+        )
+
+        read = codeql.extracted(document)
+
+        assert read == frozenset(fixtures.listed(fixtures.seeds(), fixtures.EXTRACTED)), f"the files read were {read!r}"
+
 
 class QuerySeed(NamedTuple):
     """One seed of the query set and what its rule does with it.
