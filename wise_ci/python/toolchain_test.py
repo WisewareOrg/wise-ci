@@ -6,7 +6,6 @@ import pytest
 
 from wise_ci import _toolchain
 from wise_ci._testing.repo import FixtureRepo
-from wise_ci._toolchain import Unreadable
 from wise_ci._toolchain_test import BACKENDS
 from wise_ci.python import toolchain
 
@@ -115,12 +114,3 @@ class TestToolchain:
         found = self.problems({"mise.toml": tools})
 
         assert found == expected, f"problems were {found}, expected {expected}"
-
-    def test_a_mise_file_that_is_not_toml_cannot_be_judged(self) -> None:
-        """A mise file that does not parse raises `Unreadable` for that file."""
-        with pytest.raises(Unreadable) as unreadable:
-            self.problems({"mise.toml": "[tools\n"})
-
-        assert (unreadable.value.path, unreadable.value.why) == ("mise.toml", "does not parse"), (
-            f"raised {unreadable.value!r}"
-        )

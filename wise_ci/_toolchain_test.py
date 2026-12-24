@@ -228,6 +228,27 @@ class TestMisePins:
         assert found == (Pin("mise.toml", "python", VERSION),), f"mise_pins returned {found}"
 
 
+class TestUnreadable:
+    """`Unreadable` printed as the not-judged line a part shows."""
+
+    @pytest.mark.parametrize(
+        ("path", "why", "line"),
+        [
+            pytest.param("a.toml", "does not parse", "not judged: a.toml: does not parse", id="a-file"),
+            pytest.param(None, "mise is not on PATH", "not judged: mise is not on PATH", id="no-file"),
+        ],
+    )
+    def test_an_unreadable_prints_as_a_not_judged_line(self, path: str | None, why: str, line: str) -> None:
+        """A file's path leads the cause; with no file the cause stands alone.
+
+        Args:
+            path: The file's path, or None.
+            why: The cause.
+            line: The line it prints as.
+        """
+        assert str(Unreadable(path, why)) == line, f"{Unreadable(path, why)!s} was not {line!r}"
+
+
 class TestIsRoot:
     """`is_root` over paths alone."""
 

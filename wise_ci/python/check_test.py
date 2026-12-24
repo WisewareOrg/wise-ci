@@ -20,7 +20,6 @@ from pathlib import Path
 
 import pytest
 
-from wise_ci import _testing
 from wise_ci._runner import Verdict
 from wise_ci._testing import python_project
 from wise_ci._testing.repo import FixtureRepo, Run
@@ -308,20 +307,15 @@ class TestPython:
         assert MARKERS[tool] in sections[tool], f"{tool}'s section lacks its marker: {sections[tool]!r}"
         assert name in sections[tool], f"{tool}'s section does not name {name}: {sections[tool]!r}"
 
-    def test_without_mise_the_toolchain_part_is_not_judged_and_the_other_parts_still_run(self, tmp_path: Path) -> None:
-        """With a tracked mise file and no `mise` on `PATH`, the toolchain section is the one not-judged line.
+    def test_a_mise_file_that_cannot_be_read_makes_the_toolchain_part_not_judged_and_the_others_still_run(self) -> None:
+        """A tracked mise file that is not TOML leaves the toolchain section one not-judged line, every part printed."""
+        self.repo.write("mise.toml", "[tools\n")
 
-        Args:
-            tmp_path: The case's temporary directory.
-        """
-        self.repo.write("mise.toml", '[tools]\nnode = "24.22.3"\n')
-        path = _testing.isolated_path(tmp_path / "bin", ["git"])
-
-        run = self.repo.launch("python", PATH=path)
+        run = self.repo.launch("python")
 
         sections = self.sections(run)
         assert run.verdict == "not judged", f"verdict was {run.verdict!r}, expected 'not judged'; output:\n{run.output}"
-        assert sections["toolchain"].strip() == "not judged: mise is not on PATH", (
+        assert sections["toolchain"].strip() == "not judged: mise.toml: does not parse", (
             f"toolchain: {sections['toolchain']!r}"
         )
         assert list(sections) == list(TOOLS), f"sections were {list(sections)!r}, expected every part in order"
