@@ -5,17 +5,20 @@ Each shape is an abstract test class whose name does not begin `Test`, so pytest
 report and the one arrange step that leaves it unparseable. Each expected line is written from the design's words.
 """
 
+import importlib
 import tomllib
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
-from wise_ci import _testing
+from wise_ci import _runner, _testing
 from wise_ci._testing.repo import FixtureRepo, render_toml
+from wise_ci.go import environment
 
 CONFIG_FILE = "wise-ci.toml"
 NOT_READ_LINE = "not judged: the JUnit report is missing, does not parse or holds no test case"
+GO_TOOLS = frozenset({"go", "golangci-lint", "govulncheck"})
 NO_SYSTEM_LINE = "not judged: wise-ci.toml states no [tests] system, which this check requires (README § Versioning)"
 
 
@@ -309,3 +312,55 @@ class IncompleteAuditWiring:
         stale = [line for line in run.output.splitlines() if "matches no finding" in line]
         assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
         assert stale == [], f"a record was called stale: {stale!r}"
+
+
+class GoModule(Wiring):
+    """Every Go child runs under the one Go environment; a module holding no Go file is not judged, naming it."""
+
+    def test_every_go_child_of_the_valid_tree_runs_under_exactly_the_go_environment(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Run the check in-process over the valid tree with each child recorded and passed through to the real call.
+
+        Args:
+            monkeypatch: The case's patcher.
+        """
+        monkeypatch.chdir(self.repo.root)
+        _testing.set_environ(monkeypatch, self.repo.env)
+        children = _testing.record_children(monkeypatch, run=True)
+
+        verdict = importlib.import_module(f"{_runner.PACKAGE}.{self.CHECK}.check").main()
+
+        expected = environment.child_env()
+        go_children = [child for child in children if Path(child.args[0]).name in GO_TOOLS]
+        assert verdict == _runner.Verdict.PASSED, f"verdict was {verdict!r}"
+        assert go_children, f"no Go child was recorded among {[child.args[0] for child in children]!r}"
+        wrong = [child.args for child in go_children if child.env != expected]
+        assert wrong == [], f"these Go children ran under another environment: {wrong!r}"
+
+    @pytest.mark.parametrize(
+        ("module", "line"),
+        [
+            pytest.param("tools/go.mod", "tools/go.mod: module holds no Go file", id="a-nested-module"),
+            pytest.param("go.mod", "go.mod: module holds no Go file", id="the-root-module"),
+        ],
+    )
+    def test_a_module_holding_no_go_file_is_not_judged_naming_its_go_mod_and_no_part_runs(
+        self, tmp_path: Path, module: str, line: str
+    ) -> None:
+        """A repository holding one `go.mod` and no Go file: not judged, one line on standard error, no part section.
+
+        Args:
+            tmp_path: The case's temporary directory.
+            module: The `go.mod` the repository tracks.
+            line: What follows the check's name on the one line printed.
+        """
+        bare = FixtureRepo(tmp_path / "tools-only" / "repo")
+        bare.write(module, "module example.com/tools\n\ngo 1.26\n")
+        bare.commit()
+
+        run = bare.launch(self.CHECK)
+
+        assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
+        assert run.stderr.splitlines() == [f"{self.CHECK}: {line}"], f"standard error was {run.stderr!r}"
+        assert _testing.sections(run.output, self.CHECK) == {}, f"a part ran; output:\n{run.output}"
