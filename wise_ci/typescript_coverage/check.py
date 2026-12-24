@@ -213,9 +213,7 @@ def _judge(
         failing = [f"{directory}: vitest exited {done.returncode}"]
     verdicts = [Verdict.FAILED if failing else Verdict.PASSED]
     verdicts.append(Verdict.FAILED if skipped else Verdict.PASSED)
-    if measured is None:
-        line = f"not judged: {directory}: vitest wrote no readable coverage report"
-        return Judged(failing, skipped, [line], [], [*verdicts, Verdict.NOT_JUDGED])
+    assert measured is not None, "the check's options make vitest write a coverage report"
     items = _coverage.unreached(measured, population, stated)
     ran_system = [_coverage.describe(item) for item in items if item.kind == "system"]
     missed = [_coverage.describe(item) for item in items if item.kind != "system"]
