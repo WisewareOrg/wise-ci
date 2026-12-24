@@ -49,6 +49,10 @@ FLIGHT_ARGS = ("-I{root}/" + f"{GROUND}/fprime", "-std=c++14")
 RECORD = "-- the reason is stated here"
 NOT_JUDGED = "not judged: "
 UNDOCUMENTED = " is undocumented (CXX-5)"
+LOCATIONLESS_CAPTURE = (
+    Path(__file__).resolve().parent.parent / "_testing" / "captures" / "cpp" / "gcc-locationless-warning.sarif"
+)
+LOCATIONLESS_MESSAGE = "command-line option '[-fno-rtti](https://gcc.gnu.org/onlinedocs/gcc-15.2.0/gcc/C_002b_002b-Dialect-Options.html#index-fno-rtti)' is valid for C++/D/ObjC++ but not for C"
 
 
 def lines(*rows: str) -> str:
@@ -1760,6 +1764,41 @@ class TestOwnLaunches:
         assert any(NOT_JUDGED in line and path in line for line in section_lines(run, "warnings")), (
             f"warnings:\n{run.output}"
         )
+
+    @pytest.mark.parametrize(
+        ("capture", "verdict", "line"),
+        [
+            pytest.param(
+                None,
+                "not judged",
+                "not judged: {path}: no readable SARIF report, the compiler exited 0",
+                id="no-report-written",
+            ),
+            pytest.param(
+                LOCATIONLESS_CAPTURE, "failed", "{path}: " + LOCATIONLESS_MESSAGE + " [warning]", id="locationless"
+            ),
+        ],
+    )
+    def test_a_compiler_exiting_0_judges_the_entry_by_the_report_it_wrote(
+        self, capture: Path | None, verdict: str, line: str
+    ) -> None:
+        """No report is not judged naming the entry; GCC's report of a result with no location fails naming the entry.
+
+        Args:
+            capture: The report the compiler writes at its `sarif:file=` option, none for no report.
+            verdict: The run's verdict.
+            line: The one line `warnings` prints, `{path}` standing for the entry's source.
+        """
+        path = f"{SEEDS}/reported.cpp"
+        copy = f'cp "{capture}" "${{a#*file=}}"; ' if capture is not None else ""
+        wrapper = self.compiler(
+            f'for a in "$@"; do case "$a" in -fdiagnostics-add-output=sarif:file=*) {copy}exit 0 ;; esac; done'
+        )
+
+        run = self.launch_entries({path: lines("int seedReported() {", "    return 1;", "}")}, [(path, STD17, wrapper)])
+
+        self.assert_verdict(run, verdict)
+        assert section_lines(run, "warnings") == [line.format(path=path)], f"warnings:\n{run.output}"
 
     def test_a_compiler_defining_clang_is_not_judged_since_the_warning_set_is_gccs(self) -> None:
         """A wrapper whose predefined macros hold `__clang__`: the entry is not judged, with the set's reason."""

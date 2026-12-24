@@ -22,6 +22,7 @@ SET = [
     "-Wlogical-op",
     "-Wvla",
 ]
+LOCATIONLESS_MESSAGE = "command-line option '[-fno-rtti](https://gcc.gnu.org/onlinedocs/gcc-15.2.0/gcc/C_002b_002b-Dialect-Options.html#index-fno-rtti)' is valid for C++/D/ObjC++ but not for C"
 FLIGHT = ["-Wold-style-cast", "-Wsuggest-override", "-Wnon-virtual-dtor", "-fno-exceptions", "-fno-rtti"]
 SARIF_OPTION = "-fdiagnostics-add-output=sarif:file="
 
@@ -312,6 +313,18 @@ class TestResults:
         assert found == (
             Diagnostic("/seed/err.cpp", 1, "error", "error", "‘missing’ was not declared in this scope"),
         ), f"results returned {found!r}"
+
+    def test_a_result_with_no_location_gives_one_diagnostic_with_no_path_or_line(self) -> None:
+        """GCC 15.2's report of `-fno-rtti` given to a C file has one result with `locations` empty and `ruleId` `warning`.
+
+        The capture is the pinned `conda-gxx` 15.2.0's `gcc -fdiagnostics-add-output=sarif:file=a.sarif -fno-rtti -c a.c`
+        over `int main(void) { return 0; }`, its scratch directory written `/seed` and its toolchain `/toolchain`.
+        """
+        found = warnings.results(CAPTURES / "gcc-locationless-warning.sarif")
+
+        assert found == (Diagnostic(None, None, "warning", "warning", LOCATIONLESS_MESSAGE),), (
+            f"results returned {found!r}"
+        )
 
     def variant(self, tmp_path: Path, name: str, edit: Callable[[dict[str, Any]], None]) -> Path:
         """Write a copy of a captured report with one result edited.

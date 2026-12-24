@@ -1,0 +1,75 @@
+{
+ "$schema": "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json",
+ "version": "2.1.0",
+ "runs": [
+  {
+   "tool": {
+    "driver": {
+     "name": "GNU C23",
+     "fullName": "GNU C23 (conda-forge gcc 15.2.0-20) version 15.2.0 (x86_64-conda-linux-gnu)",
+     "version": "15.2.0",
+     "informationUri": "https://gcc.gnu.org/gcc-15/",
+     "rules": []
+    }
+   },
+   "invocations": [
+    {
+     "arguments": [
+      "/toolchain/bin/../libexec/gcc/x86_64-conda-linux-gnu/15.2.0/cc1",
+      "-quiet",
+      "-iprefix",
+      "/toolchain/bin/../lib/gcc/x86_64-conda-linux-gnu/15.2.0/",
+      "-isysroot",
+      "/toolchain/bin/../x86_64-conda-linux-gnu/sysroot",
+      "a.c",
+      "-quiet",
+      "-dumpbase",
+      "a.c",
+      "-dumpbase-ext",
+      ".c",
+      "-mtune=generic",
+      "-march=x86-64",
+      "-fdiagnostics-add-output=sarif:file=a.sarif",
+      "-fno-rtti",
+      "-o",
+      "/tmp/ccJpYAuh.s"
+     ],
+     "workingDirectory": {
+      "uri": "/seed"
+     },
+     "startTimeUtc": "2026-12-24T08:14:01Z",
+     "executionSuccessful": true,
+     "toolExecutionNotifications": [],
+     "endTimeUtc": "2026-12-24T08:14:01Z"
+    }
+   ],
+   "originalUriBaseIds": {
+    "PWD": {
+     "uri": "file:///seed/"
+    }
+   },
+   "artifacts": [
+    {
+     "location": {
+      "uri": "a.c",
+      "uriBaseId": "PWD"
+     },
+     "sourceLanguage": "c",
+     "roles": [
+      "analysisTarget"
+     ]
+    }
+   ],
+   "results": [
+    {
+     "ruleId": "warning",
+     "level": "warning",
+     "message": {
+      "text": "command-line option '[-fno-rtti](https://gcc.gnu.org/onlinedocs/gcc-15.2.0/gcc/C_002b_002b-Dialect-Options.html#index-fno-rtti)' is valid for C++/D/ObjC++ but not for C"
+     },
+     "locations": []
+    }
+   ]
+  }
+ ]
+}
