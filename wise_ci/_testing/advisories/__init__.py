@@ -32,10 +32,11 @@ class Vulnerability(NamedTuple):
 
 
 def python_lock(project: Callable[..., None], directory: str) -> Vulnerability:
-    """Write a uv project pinning the package the snapshot holds an advisory for, and lock it.
+    """Write a uv project pinning the package the snapshot holds an advisory for.
 
     Args:
-        project: The writer of a locked uv project at a directory, called with the directory and `pins=`.
+        project: The writer of a uv project at a directory, called with the directory and `pins=`; it decides where
+            the pin is declared and whether it locks.
         directory: The project's directory under the repository's root.
 
     Returns:

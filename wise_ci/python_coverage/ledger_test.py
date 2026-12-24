@@ -61,6 +61,13 @@ DESELECTED_HOOK_REMOVES_Q = """def pytest_collection_modifyitems(config, items):
 LOOP_RUNS_NONE = """def pytest_runtestloop(session):
     return True
 """
+UNREGISTERS_LEDGER = """import pytest
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_configure(config):
+    config.pluginmanager.unregister(name="wise-ci-ledger")
+"""
 
 SEEDS = [
     pytest.param(REMOVE_P3, (P3,), id="1-modifyitems-removes-a-case"),
@@ -210,4 +217,14 @@ pytest.skip("x", allow_module_level=True)
         self.run_ledger("--junitxml=report.xml")
 
         found = self.property_values(self.pytester.path / "report.xml")
+        assert "wise-ci-ledger" not in found, f"properties were {found}"
+
+    def test_a_run_whose_ledger_was_unregistered_records_no_ledger_property(self) -> None:
+        """With the ledger instance unregistered and its module still loaded, the report holds no property."""
+        self.pytester.makeconftest(UNREGISTERS_LEDGER)
+
+        result = self.run_ledger("--junitxml=report.xml")
+
+        found = self.property_values(self.pytester.path / "report.xml")
+        assert result.ret == 0, f"status was {result.ret}; output:\n{result.stdout.str()}"
         assert "wise-ci-ledger" not in found, f"properties were {found}"

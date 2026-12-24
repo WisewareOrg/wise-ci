@@ -58,7 +58,7 @@ class TestMatch:
         """The finding is recorded with its record, and nothing is unrecorded or at fault."""
         found, entry = finding(), record()
 
-        matched = _audit.match([entry], [found], ECOSYSTEM)
+        matched = _audit.match([entry], [found], ECOSYSTEM, complete=True)
 
         assert matched == _audit.Matched(unrecorded=(), recorded=((found, entry),), bad=()), f"matched was {matched!r}"
 
@@ -66,15 +66,22 @@ class TestMatch:
         """An alias of the advisory is as good as its ID."""
         found, entry = finding(), record(id_="CVE-2018-18074")
 
-        matched = _audit.match([entry], [found], ECOSYSTEM)
+        matched = _audit.match([entry], [found], ECOSYSTEM, complete=True)
 
         assert matched == _audit.Matched(unrecorded=(), recorded=((found, entry),), bad=()), f"matched was {matched!r}"
 
-    def test_a_record_naming_another_package_leaves_the_finding_unrecorded_and_is_at_fault(self) -> None:
-        """The advisory's ID alone does not excuse it in another package."""
-        found, entry = finding(), record(package="urllib3")
+    @pytest.mark.parametrize(
+        "package", [pytest.param("urllib3", id="another-package"), pytest.param("Requests", id="another-case")]
+    )
+    def test_a_record_naming_another_package_leaves_the_finding_unrecorded_and_is_at_fault(self, package: str) -> None:
+        """The advisory's ID alone does not excuse it in another package, and a package name is matched exactly.
 
-        matched = _audit.match([entry], [found], ECOSYSTEM)
+        Args:
+            package: The package the record names.
+        """
+        found, entry = finding(), record(package=package)
+
+        matched = _audit.match([entry], [found], ECOSYSTEM, complete=True)
 
         assert matched == _audit.Matched(unrecorded=(found,), recorded=(), bad=((entry, STALE),)), (
             f"matched was {matched!r}"
@@ -84,7 +91,7 @@ class TestMatch:
         """A record that gives no reason is in `bad` with that cause, and its finding stays unrecorded."""
         found, entry = finding(), record(reason="")
 
-        matched = _audit.match([entry], [found], ECOSYSTEM)
+        matched = _audit.match([entry], [found], ECOSYSTEM, complete=True)
 
         assert matched == _audit.Matched(unrecorded=(found,), recorded=(), bad=((entry, EMPTY_REASON),)), (
             f"matched was {matched!r}"
@@ -108,16 +115,27 @@ class TestMatch:
         """
         found, entry = finding(id_=advisory, aliases=frozenset()), record(id_=advisory)
 
-        matched = _audit.match([entry], [found], ECOSYSTEM)
+        matched = _audit.match([entry], [found], ECOSYSTEM, complete=True)
 
         assert matched == _audit.Matched(unrecorded=(), recorded=((found, entry),), bad=()), f"matched was {matched!r}"
 
-    def test_a_malformed_advisory_id_is_at_fault_and_records_nothing(self) -> None:
-        """An ID that is none of the five forms is in `bad` with that cause, even beside a finding that carries it."""
-        malformed = "GHSA-x84v-xcm2"
+    @pytest.mark.parametrize(
+        "malformed",
+        [
+            pytest.param("GHSA-x84v-xcm2", id="a-ghsa-of-two-groups"),
+            pytest.param("CVE-2020-1234x", id="a-cve-with-a-trailing-letter"),
+            pytest.param("ghsa-x84v-xcm2-53pg", id="a-lower-case-ghsa-prefix"),
+        ],
+    )
+    def test_a_malformed_advisory_id_is_at_fault_and_records_nothing(self, malformed: str) -> None:
+        """An ID that is none of the five forms in full is in `bad` with that cause, beside a finding carrying it.
+
+        Args:
+            malformed: The ID, both the finding's and the record's.
+        """
         found, entry = finding(id_=malformed, aliases=frozenset()), record(id_=malformed)
 
-        matched = _audit.match([entry], [found], ECOSYSTEM)
+        matched = _audit.match([entry], [found], ECOSYSTEM, complete=True)
 
         assert matched == _audit.Matched(unrecorded=(found,), recorded=(), bad=((entry, MALFORMED_ID),)), (
             f"matched was {matched!r}"
@@ -127,7 +145,7 @@ class TestMatch:
         """A record whose advisory no finding carries is stale, so it is in `bad` with that cause."""
         found, entry = finding(), record(id_="GHSA-xvch-5gv4-984h")
 
-        matched = _audit.match([entry], [found], ECOSYSTEM)
+        matched = _audit.match([entry], [found], ECOSYSTEM, complete=True)
 
         assert matched == _audit.Matched(unrecorded=(found,), recorded=(), bad=((entry, STALE),)), (
             f"matched was {matched!r}"
@@ -137,7 +155,7 @@ class TestMatch:
         """A record naming something else neither excuses the finding nor escapes being stale."""
         found, entry = finding(), record(id_="GHSA-xvch-5gv4-984h", package="minimist")
 
-        matched = _audit.match([entry], [found], ECOSYSTEM)
+        matched = _audit.match([entry], [found], ECOSYSTEM, complete=True)
 
         assert matched == _audit.Matched(unrecorded=(found,), recorded=(), bad=((entry, STALE),)), (
             f"matched was {matched!r}"
@@ -147,7 +165,7 @@ class TestMatch:
         """No finding anywhere leaves every record stale."""
         entries = [record(), record(id_="GHSA-xvch-5gv4-984h", package="minimist")]
 
-        matched = _audit.match(entries, [], ECOSYSTEM)
+        matched = _audit.match(entries, [], ECOSYSTEM, complete=True)
 
         assert (matched.unrecorded, matched.recorded) == ((), ()), f"matched was {matched!r}"
         assert set(matched.bad) == {(entry, STALE) for entry in entries}, f"bad was {matched.bad!r}"
@@ -158,7 +176,7 @@ class TestMatch:
         first, second = finding(where="a/uv.lock"), finding(where="b/uv.lock")
         entry = record()
 
-        matched = _audit.match([entry], [first, second], ECOSYSTEM)
+        matched = _audit.match([entry], [first, second], ECOSYSTEM, complete=True)
 
         assert set(matched.recorded) == {(first, entry), (second, entry)}, f"recorded was {matched.recorded!r}"
         assert len(matched.recorded) == 2, f"recorded was {matched.recorded!r}"
@@ -173,7 +191,7 @@ class TestMatch:
         """
         found, entry = finding(), record()
 
-        matched = _audit.match([entry] if recorded else [], [found, found], ECOSYSTEM)
+        matched = _audit.match([entry] if recorded else [], [found, found], ECOSYSTEM, complete=True)
 
         expected = _audit.Matched(
             unrecorded=() if recorded else (found,), recorded=((found, entry),) if recorded else (), bad=()
@@ -184,17 +202,35 @@ class TestMatch:
         """The same advisory in two locks is reported once for each."""
         first, second = finding(where="a/uv.lock"), finding(where="b/uv.lock")
 
-        matched = _audit.match([], [first, second], ECOSYSTEM)
+        matched = _audit.match([], [first, second], ECOSYSTEM, complete=True)
 
         assert set(matched.unrecorded) == {first, second}, f"unrecorded was {matched.unrecorded!r}"
         assert len(matched.unrecorded) == 2, f"unrecorded was {matched.unrecorded!r}"
         assert (matched.recorded, matched.bad) == ((), ()), f"matched was {matched!r}"
 
+    def test_an_incomplete_audit_judges_no_record_stale_and_still_partitions_the_findings_it_read(self) -> None:
+        """With a lock not audited, a record matching no finding read is in neither list: its finding may be unread."""
+        found, entry = finding(), record(id_="GHSA-xvch-5gv4-984h", package="minimist")
+
+        matched = _audit.match([entry], [found], ECOSYSTEM, complete=False)
+
+        assert matched == _audit.Matched(unrecorded=(found,), recorded=(), bad=()), f"matched was {matched!r}"
+
+    def test_an_incomplete_audit_still_judges_a_records_form(self) -> None:
+        """With a lock not audited, a record with an empty reason is still in `bad` with its cause."""
+        found, entry = finding(), record(reason="")
+
+        matched = _audit.match([entry], [found], ECOSYSTEM, complete=False)
+
+        assert matched == _audit.Matched(unrecorded=(found,), recorded=(), bad=((entry, EMPTY_REASON),)), (
+            f"matched was {matched!r}"
+        )
+
     def test_a_record_with_an_empty_reason_and_a_malformed_id_gives_two_entries_the_reasons_first(self) -> None:
         """Each fault of one record is its own `bad` entry, the empty reason's before the malformed id's."""
         found, entry = finding(id_="GHSA-x84v-xcm2", aliases=frozenset()), record(id_="GHSA-x84v-xcm2", reason="")
 
-        matched = _audit.match([entry], [found], ECOSYSTEM)
+        matched = _audit.match([entry], [found], ECOSYSTEM, complete=True)
 
         assert matched == _audit.Matched(
             unrecorded=(found,), recorded=(), bad=((entry, EMPTY_REASON), (entry, MALFORMED_ID))
@@ -210,7 +246,9 @@ class TestLines:
         unrecorded_finding = finding(where="b/uv.lock", package="urllib3", id_="PYSEC-2019-132", aliases=frozenset())
         stale = record(id_="GHSA-xvch-5gv4-984h", package="minimist")
 
-        printed = _audit.lines(_audit.match([record(), stale], [recorded_finding, unrecorded_finding], ECOSYSTEM))
+        printed = _audit.lines(
+            _audit.match([record(), stale], [recorded_finding, unrecorded_finding], ECOSYSTEM, complete=True)
+        )
 
         assert printed == [
             f"a/uv.lock: requests PYSEC-2018-28: recorded, skipped: {REASON}",

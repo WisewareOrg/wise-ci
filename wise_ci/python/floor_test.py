@@ -136,6 +136,11 @@ class TestProblems:
                 id="row-16-tool-ruff-in-a-nested-pyproject",
             ),
             pytest.param(
+                {"pkg/pyproject.toml": "[tool.other]\nkey = 1\n"},
+                (),
+                id="row-16a-a-nested-pyproject-with-no-tool-ruff",
+            ),
+            pytest.param(
                 {"pyproject.toml": python_project.pyproject(requires=">=3.11")},
                 ('pyproject.toml: [project] requires-python: lower bound must be >= 3.12, found ">=3.11"',),
                 id="row-17-requires-python-below-3-12",

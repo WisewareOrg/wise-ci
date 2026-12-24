@@ -55,3 +55,12 @@ class TestFileSet:
         found = file_set.file_set(self.repo.root)
 
         assert (f"bin/{name}" in found) == python, f"bin/{name} was {'absent' if python else 'present'} in {found}"
+
+    def test_a_tracked_suffixless_file_missing_from_the_working_tree_is_not_in_the_set(self) -> None:
+        """A tracked path that was deleted and not `git rm`-ed cannot be read, so it is left out without a crash."""
+        self.repo.seed({"bin/script": b"#!/usr/bin/env python3\nprint(1)\n"})
+        (self.repo.root / "bin" / "script").unlink()
+
+        found = file_set.file_set(self.repo.root)
+
+        assert "bin/script" not in found, f"the missing file was in {found}"

@@ -25,6 +25,9 @@ from wise_ci.python_coverage import check, fixtures
 CHECK = "python_coverage"
 PARTS = ("locations", "tests", "skips", "system tier", "reach")
 RUN_NOT_REACHED_LINE = "not read: the run did not reach its tests"
+NO_PRODUCT_LINE = (
+    "python_coverage: no product Python — every tracked Python file is test code, a stub or under [tests] system."
+)
 LEDGER_DID_NOT_RUN_LINE = "not judged: the removal ledger did not run"
 LEDGER = "wise_ci.python_coverage.ledger"
 CONFIG_FILE = "wise-ci.toml"
@@ -579,6 +582,21 @@ class TestCoverage:
         )
         assert "fixtures/plugin_test.py" not in reached, f"the postfix did not win: {reached}"
 
+    def test_a_repository_whose_only_python_is_its_system_tests_has_nothing_to_judge(self) -> None:
+        """With every tracked Python file under `[tests] system` there is no product Python: no run, one line."""
+        only = FixtureRepo(self.tmp_path / "system-only" / "repo")
+        only.declare_system(fixtures.SYSTEM_TESTS)
+        only.write(fixtures.SYSTEM_CONFTEST, fixtures.SYSTEM_CONFTEST_TEXT)
+        only.write(fixtures.SYSTEM_TEST, fixtures.SYSTEM_TEST_TEXT)
+        only.commit()
+
+        run = only.launch(CHECK)
+
+        found = _testing.sections(run.output, CHECK)
+        assert run.verdict == "nothing to judge", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
+        assert NO_PRODUCT_LINE in run.output.splitlines(), f"output was:\n{run.output}"
+        assert {"tests", "skips", "system tier", "reach"}.isdisjoint(found), f"parts printed were {list(found)!r}"
+
 
 @pytest.fixture(scope="class")
 def tree(tmp_path_factory: pytest.TempPathFactory) -> Run:
@@ -780,7 +798,15 @@ class TestEnvironment:
 
 
 class TestSystemTier:
-    """The system tier stays out of the measured run, and a file of it that runs anyway fails."""
+    """The system tier stays out of the measured run, and a file of it that runs anyway fails.
+
+    Attributes:
+        SYSTEM_ONLY: A product module only the system tier calls.
+        SYSTEM_TEST: A system-tier test that reaches it.
+        IGNORE_NOTHING: A hook that ignores no collected path.
+        IMPORTS_SYSTEM: A product module importing from the system tier.
+        IMPORTS_SYSTEM_TEST: The test that reaches it.
+    """
 
     SYSTEM_ONLY = (
         '"""A product module only the system tier calls."""\n\n\ndef reached() -> int:\n'
@@ -857,6 +883,18 @@ class TestSystemTier:
         line = f"{fixtures.SYSTEM_TEST}: a system-tier file ran in the measured run"
         assert line in tier, f"system tier was {tier}"
 
+    def test_a_combine_that_exits_non_zero_is_not_judged_and_reach_is_not_run(self) -> None:
+        """A run that leaves no coverage data makes `coverage combine` exit 1: `system tier` says so, no `reach`."""
+        self.repo.write("conftest.py", hook("def pytest_unconfigure(config):\n    import os\n\n    os._exit(0)\n"))
+        self.repo.remove(python_project.INTEGRATION_TEST)
+
+        run = self.repo.launch(CHECK)
+
+        found = observed(run)
+        assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
+        assert found["system tier"] == ["not judged: coverage combine exited 1"], f"system tier was {found}"
+        assert "reach" not in found, f"parts printed were {list(found)!r}"
+
 
 class TestStatusTable:
     """`coverage report`'s "not judged" side, with no repository: the tool is mocked and answers one status."""
@@ -901,7 +939,13 @@ class TestWiring(
     wiring.UntouchedTree,
     wiring.NothingToJudge,
 ):
-    """The shapes every coverage check carries, instantiated for `python_coverage`."""
+    """The shapes every coverage check carries, instantiated for `python_coverage`.
+
+    Attributes:
+        CHECK: The check's name.
+        JUNIT_PART: The part that reads the JUnit report.
+        build_valid: The check's builder of its valid repository.
+    """
 
     CHECK = CHECK
     JUNIT_PART = "skips"

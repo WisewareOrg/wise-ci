@@ -20,7 +20,12 @@ NO_SYSTEM_LINE = "not judged: wise-ci.toml states no [tests] system, which this 
 
 
 class Wiring:
-    """The valid repository of one check, committed, which each shape's row then changes and launches."""
+    """The valid repository of one check, committed, which each shape's row then changes and launches.
+
+    Attributes:
+        CHECK: The check's name.
+        build_valid: The check's builder of its valid repository.
+    """
 
     CHECK: str
     build_valid: Callable[[FixtureRepo], None]
@@ -73,7 +78,11 @@ class ConfigWiring(Wiring):
 
 
 class JunitWiring(Wiring):
-    """A report that does not parse makes the part reading it not judged."""
+    """A report that does not parse makes the part reading it not judged.
+
+    Attributes:
+        JUNIT_PART: The part that reads the report.
+    """
 
     JUNIT_PART: str
 
@@ -104,6 +113,17 @@ class AbsentLocation(Wiring):
         found = _testing.sections(run.output, self.CHECK)
         assert run.verdict == "failed", f"verdict was {run.verdict!r}; output:\n{run.output}"
         assert "absent" in found.get("locations", ""), f"locations' section was {found.get('locations')!r}"
+        assert list(found) == ["locations"], f"parts printed were {list(found)!r}, expected only locations"
+
+    def test_a_system_location_outside_the_repository_is_not_judged_naming_it_and_stops_the_check(self) -> None:
+        """`locations` is not judged naming `../outside`, and it is the only part printed."""
+        self.rewrite_tests_table(system=["../outside"])
+
+        run = self.repo.launch(self.CHECK)
+
+        found = _testing.sections(run.output, self.CHECK)
+        assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}"
+        assert "../outside" in found.get("locations", ""), f"locations' section was {found.get('locations')!r}"
         assert list(found) == ["locations"], f"parts printed were {list(found)!r}, expected only locations"
 
 
@@ -159,7 +179,11 @@ class UntouchedTree(Wiring):
 
 
 class NothingToJudge:
-    """A repository holding only a README is nothing to judge: exit 0 and no part section."""
+    """A repository holding only a README is nothing to judge: exit 0 and no part section.
+
+    Attributes:
+        CHECK: The check's name.
+    """
 
     CHECK: str
 
@@ -183,7 +207,12 @@ class NothingToJudge:
 
 
 class AuditRecordWiring:
-    """A record of the check's ecosystem in a repository with no lock of it is stale, so the check fails naming it."""
+    """A record of the check's ecosystem in a repository with no lock of it is stale, so the check fails naming it.
+
+    Attributes:
+        CHECK: The check's name.
+        ECOSYSTEM: The ecosystem as the file spells it.
+    """
 
     CHECK: str
     ECOSYSTEM: str
@@ -214,3 +243,47 @@ class AuditRecordWiring:
         line = f"wise-ci.toml: {self.ECOSYSTEM} example GHSA-xvch-5gv4-984h: matches no finding; remove the entry"
         assert run.verdict == "failed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
         assert line in run.output.splitlines(), f"output was:\n{run.output}"
+
+
+class IncompleteAuditWiring:
+    """With a lock or module not audited, no record is judged stale: the check is not judged and prints no stale line.
+
+    Attributes:
+        CHECK: The check's name.
+        ECOSYSTEM: The ecosystem as the file spells it.
+    """
+
+    CHECK: str
+    ECOSYSTEM: str
+
+    def unaudited(self, repo: FixtureRepo) -> None:
+        """Arrange a repository with one lock or module audited and one that cannot be; the consumer states how.
+
+        Args:
+            repo: The repository to arrange.
+        """
+        raise NotImplementedError
+
+    def test_a_record_naming_an_advisory_no_audited_lock_holds_is_not_called_stale(self, tmp_path: Path) -> None:
+        """The check is not judged, and no line says the record matches no finding.
+
+        Args:
+            tmp_path: The case's temporary directory.
+        """
+        repo = FixtureRepo(tmp_path / "incomplete" / "repo")
+        self.unaudited(repo)
+        repo.write(
+            CONFIG_FILE,
+            "[[audit.not-exploitable]]\n"
+            f'ecosystem = "{self.ECOSYSTEM}"\n'
+            'id = "GHSA-xvch-5gv4-984h"\n'
+            'package = "example"\n'
+            'reason = "The vulnerable parser is reached only with trusted input from the build."\n',
+        )
+        repo.commit()
+
+        run = repo.launch(self.CHECK)
+
+        stale = [line for line in run.output.splitlines() if "matches no finding" in line]
+        assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
+        assert stale == [], f"a record was called stale: {stale!r}"

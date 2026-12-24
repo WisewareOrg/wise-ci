@@ -188,6 +188,8 @@ class TestConfig:
             pytest.param("tests = 1\n", "tests", id="tests-an-integer"),
             pytest.param(record_text(id=5), "id", id="record-id-an-integer"),
             pytest.param("audit = 1\n", "audit", id="audit-an-integer"),
+            pytest.param("[audit]\nnot-exploitable = 1\n", "not-exploitable", id="records-not-a-list"),
+            pytest.param("[audit]\nnot-exploitable = [1]\n", "not-exploitable", id="records-a-list-of-numbers"),
         ],
     )
     def test_a_value_of_the_wrong_type_is_refused_naming_the_key(self, text: str, key: str) -> None:

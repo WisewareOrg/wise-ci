@@ -30,6 +30,7 @@ CONFIG_FILE = "wise-ci.toml"
 REASON = "The redirect is never followed: every request goes to one trusted host."
 NOT_REACHED = "pip-audit could not reach its service"
 SERVICE_NOT_REACHED_FOR_LOCK = "pip-audit's service was not reached for this lock"
+CUTOFF_TABLE = f'[tool.uv]\nexclude-newer = "{EXCLUDE_NEWER}"\n'
 UV_CHECK_STATUS_OFFLINE = 2
 UV_WORKSPACE_STATUS = 2
 UV_LOCK_STATUS_UNPARSEABLE = 2
@@ -118,8 +119,9 @@ class TestAudit:
     ) -> None:
         """Write a uv project with a `[project]` table at a directory, and lock it.
 
-        A lock holding no package is made offline. A project declaring a package states a fixed `exclude-newer` in
-        its own `[tool.uv]`, so its lock is a function of the revision and `uv lock --check` reads the same cutoff.
+        A lock holding no package is made offline. A project declaring a package, or members that may, states a fixed
+        `exclude-newer` in its own `[tool.uv]`, so its lock is a function of the revision and `uv lock --check` reads
+        the same cutoff.
 
         Args:
             path: The project's directory under the root; `.` for the root itself.
@@ -130,15 +132,56 @@ class TestAudit:
         name = "project-" + (path.replace("/", "-") if path != "." else "root")
         text = f'[project]\nname = "{name}"\nversion = "0"\nrequires-python = ">=3.12"\n'
         text += f"dependencies = {json.dumps(list(pins))}\n"
-        if pins:
-            text += f'\n[tool.uv]\nexclude-newer = "{EXCLUDE_NEWER}"\n'
+        if pins or workspace_members:
+            text += f"\n{CUTOFF_TABLE}"
         if workspace_members:
             text += f"\n[tool.uv.workspace]\nmembers = {json.dumps(list(workspace_members))}\n"
         prefix = "" if path == "." else f"{path}/"
         self.repo.write(f"{prefix}pyproject.toml", text)
         if lock:
-            self.repo.run("uv", "lock", "--project", path, *([] if pins else ["--offline"]))
+            self.repo.run("uv", "lock", "--project", path, *([] if pins or workspace_members else ["--offline"]))
             self.repo.track(f"{prefix}uv.lock")
+
+    def root_declaring(self, tail: str) -> None:
+        """Write a root project holding no `dependencies` of its own, with more TOML after its tables, and lock it.
+
+        Args:
+            tail: The TOML appended to the project's text, which declares a package where the row says.
+        """
+        self.project(".", lock=False)
+        self.repo.write("pyproject.toml", f"{(self.repo.root / 'pyproject.toml').read_text()}\n{tail}")
+        self.repo.run("uv", "lock", "--project", ".")
+        self.repo.track("uv.lock")
+
+    def in_member(self, directory: str, pins: tuple[str, ...]) -> None:
+        """Declare the pins in a workspace member, under a root that lists it, and lock the workspace.
+
+        Args:
+            directory: The member's directory.
+            pins: The pins the member declares.
+        """
+        self.project(directory, pins=pins, lock=False)
+        self.project(".", workspace_members=(directory,))
+
+    def in_group(self, directory: str, pins: tuple[str, ...]) -> None:
+        """Declare the pins only in the root's `lint` dependency group, which uv does not install by default, and lock.
+
+        Args:
+            directory: The root's directory, `.`.
+            pins: The pins the group declares.
+        """
+        assert directory == ".", f"a dependency group is the root's, not {directory!r}"
+        self.root_declaring(f"[dependency-groups]\nlint = {json.dumps(list(pins))}\n\n{CUTOFF_TABLE}")
+
+    def in_extra(self, directory: str, pins: tuple[str, ...]) -> None:
+        """Declare the pins only in the root's `web` optional extra, and lock.
+
+        Args:
+            directory: The root's directory, `.`.
+            pins: The pins the extra declares.
+        """
+        assert directory == ".", f"an extra is the root's, not {directory!r}"
+        self.root_declaring(f"[project.optional-dependencies]\nweb = {json.dumps(list(pins))}\n\n{CUTOFF_TABLE}")
 
     def offline(self) -> None:
         """Point both spellings of `HTTPS_PROXY` at a local port nothing listens on, for every later call."""
@@ -374,6 +417,31 @@ class TestAudit:
         failed_line = f"uv.lock: uv lock --check exited {UV_CHECK_STATUS_OFFLINE}"
         assert failed_line not in run.output.splitlines(), f"the output held the failed line:\n{run.output}"
 
+    @pytest.mark.parametrize(
+        ("declare", "directory"),
+        [
+            pytest.param("in_member", "member", id="only-a-workspace-member"),
+            pytest.param("in_group", ".", id="only-a-dependency-group"),
+            pytest.param("in_extra", ".", id="only-an-optional-extra"),
+        ],
+    )
+    def test_a_pin_declared_only_where_the_export_must_be_told_to_look_fails_naming_the_root_lock(
+        self, declare: str, directory: str
+    ) -> None:
+        """A member's pin, a group's and an extra's are in the root's lock, so each is audited and reported.
+
+        Args:
+            declare: The method that declares the pin at the place under test.
+            directory: The directory the pin is declared in.
+        """
+        vulnerability = advisories.python_lock(getattr(self, declare), directory)
+
+        run = self.launch()
+
+        line = f"uv.lock: {vulnerability.package} {vulnerability.id}: not recorded"
+        assert run.verdict == "failed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
+        assert section_lines(run, "advisories") == [line], f"advisories was {section_lines(run, 'advisories')!r}"
+
     def test_a_pyproject_that_is_not_valid_toml_is_not_judged_naming_uv(self) -> None:
         """`uv workspace dir` exits non-zero over it, so `committed` is not judged and prints uv's own text."""
         self.repo.write("pyproject.toml", "[project\nname = \n")
@@ -402,9 +470,25 @@ class TestAudit:
         assert len(lines) >= 2, f"uv's own output did not follow the line: {lines!r}"
 
 
-class TestWiring(wiring.ConfigWiring, wiring.NothingToJudge, wiring.AuditRecordWiring):
-    """The shapes every audit check carries, instantiated for `python_audit`."""
+class TestWiring(wiring.ConfigWiring, wiring.NothingToJudge, wiring.AuditRecordWiring, wiring.IncompleteAuditWiring):
+    """The shapes every audit check carries, instantiated for `python_audit`.
+
+    Attributes:
+        CHECK: The check's name.
+        ECOSYSTEM: The ecosystem as `wise-ci.toml` spells it.
+        build_valid: The check's builder of its valid repository.
+    """
 
     CHECK = CHECK
     ECOSYSTEM = "PyPI"
     build_valid = staticmethod(fixtures.build_valid)
+
+    def unaudited(self, repo: FixtureRepo) -> None:
+        """Arrange the valid root project and a second root whose lock is not valid TOML, so `uv export` fails over it.
+
+        Args:
+            repo: The repository to arrange.
+        """
+        fixtures.build_valid(repo)
+        repo.write("other/pyproject.toml", '[project]\nname = "other"\nversion = "0"\nrequires-python = ">=3.12"\n')
+        repo.write("other/uv.lock", "this is not toml = [\n")

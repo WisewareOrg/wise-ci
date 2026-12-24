@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+import wise_ci
 from wise_ci import _mise, _testing, _toolchain
 from wise_ci._testing.repo import FixtureRepo
 from wise_ci._toolchain import Pin, Unreadable
@@ -127,6 +128,14 @@ class TestMisePins:
 
         assert found == tuple(Pin(".tool-versions", name, value) for name, value in expected), f"mise_pins: {found}"
 
+    def test_wise_cis_own_checkout_names_no_variable_that_moves_mise_files(self) -> None:
+        """The search leaves out the running package's own directory, so reading wise-ci's checkout is not refused."""
+        checkout = Path(wise_ci.__file__).resolve().parents[1]
+
+        found = _toolchain.mise_pins(checkout, frozenset({"core:nothing"}))
+
+        assert found == (), f"mise_pins returned {found}"
+
     def test_a_nested_tool_versions_file_is_named_by_its_path(self) -> None:
         """A nested `.tool-versions` yields a pin naming its own path."""
         found = self.pins({"app/.tool-versions": "python 3.12.1\n"})
@@ -137,6 +146,7 @@ class TestMisePins:
         ("path", "content"),
         [
             pytest.param("mise.toml", "[tools\n", id="a-mise-file-that-is-not-toml"),
+            pytest.param("mise.toml", 'tools = "x"\n', id="a-tools-key-that-is-not-a-table"),
             pytest.param(".tool-versions", b"\xff", id="a-tool-versions-file-that-is-not-utf-8"),
         ],
     )

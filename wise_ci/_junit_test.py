@@ -1,6 +1,7 @@
 """Specifies the one JUnit reader: the cases of a report, each outcome and name, and what makes a report unreadable."""
 
 from pathlib import Path
+from typing import Literal
 
 import pytest
 
@@ -62,7 +63,9 @@ class TestRead:
             pytest.param("<failure/><skipped/>", "failed", id="the-first-child-wins"),
         ],
     )
-    def test_a_cases_outcome_is_its_first_failure_error_or_skipped_child(self, child: str, outcome: str) -> None:
+    def test_a_cases_outcome_is_its_first_failure_error_or_skipped_child(
+        self, child: str, outcome: Literal["failed", "error", "skipped"]
+    ) -> None:
         """A case's outcome is told by its first `<failure>`, `<error>` or `<skipped>` child.
 
         Args:
@@ -160,3 +163,70 @@ class TestCaptured:
         found = _junit.read(CAPTURES / producer)
 
         assert found == expected, f"read returned {found!r}, expected {expected!r}"
+
+
+class TestProperty:
+    """`property` over a report written to a temporary file: the value of one named testsuite property."""
+
+    @pytest.fixture(autouse=True)
+    def setup(self, tmp_path: Path) -> None:
+        """Keep the case's temporary directory, where each report is written.
+
+        Args:
+            tmp_path: The case's temporary directory.
+        """
+        self.directory = tmp_path
+
+    def write(self, text: str) -> Path:
+        """Write a report.
+
+        Args:
+            text: The report's text.
+
+        Returns:
+            The report's path.
+        """
+        path = self.directory / "report.xml"
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def test_a_testsuite_property_of_the_name_gives_its_value(self) -> None:
+        """A `<property name="wise-ci-ledger" value="ran">` of the testsuite is read as `ran`."""
+        path = self.write(
+            '<testsuites><testsuite><properties><property name="wise-ci-ledger" value="ran"/></properties>'
+            '<testcase name="t"/></testsuite></testsuites>'
+        )
+
+        found = _junit.property(path, "wise-ci-ledger")
+
+        assert found == "ran", f"property returned {found!r}"
+
+    def test_a_testsuite_with_other_properties_and_not_the_name_gives_none(self) -> None:
+        """Properties of other names leave the one asked for absent."""
+        path = self.write(
+            '<testsuites><testsuite><properties><property name="other" value="ran"/></properties>'
+            '<testcase name="t"/></testsuite></testsuites>'
+        )
+
+        found = _junit.property(path, "wise-ci-ledger")
+
+        assert found is None, f"property returned {found!r}"
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            pytest.param(None, id="a-missing-file"),
+            pytest.param("this is not xml", id="text-that-does-not-parse"),
+        ],
+    )
+    def test_a_missing_file_and_text_that_does_not_parse_give_none(self, text: str | None) -> None:
+        """A report that is not there, or not XML, holds no property.
+
+        Args:
+            text: The report's text, or None for no file.
+        """
+        path = self.directory / "report.xml" if text is None else self.write(text)
+
+        found = _junit.property(path, "wise-ci-ledger")
+
+        assert found is None, f"property returned {found!r}"

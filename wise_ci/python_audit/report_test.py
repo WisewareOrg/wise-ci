@@ -8,8 +8,8 @@ import json
 from pathlib import Path
 
 import pytest
-from wise_ci._audit import Finding
 
+from wise_ci._audit import Finding
 from wise_ci.python_audit import report
 
 CAPTURES = Path(__file__).resolve().parents[1] / "_testing" / "captures" / "python_audit"
