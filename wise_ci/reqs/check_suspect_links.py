@@ -12,7 +12,7 @@ from pathlib import Path
 import doorstop
 
 
-def _suspect():
+def _suspect() -> tuple[list[tuple[object, object]], list[tuple[object, object]]]:
     """Find the tree's suspect inactive links.
 
     Returns:

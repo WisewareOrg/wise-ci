@@ -59,8 +59,9 @@ def request(
     token = os.environ.get("GITHUB_TOKEN")
     if token:
         headers["Authorization"] = f"Bearer {token}"
+    request = urllib.request.Request(url, headers=headers, data=payload)  # noqa: S310 -- an https API URL
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers=headers, data=payload)) as response:
+        with urllib.request.urlopen(request) as response:  # noqa: S310 -- the same https URL
             if response.status != 200:
                 return response.status, response.headers, None
             try:

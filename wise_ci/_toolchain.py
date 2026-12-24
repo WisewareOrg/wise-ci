@@ -49,7 +49,7 @@ class Pin(NamedTuple):
     value: str
 
 
-class Unreadable(Exception):
+class Unreadable(Exception):  # noqa: N818 -- the name is the interface the design and the tests fix
     """A file or a tool a reader needs cannot be read, so the part is not judged.
 
     Attributes:

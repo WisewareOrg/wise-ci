@@ -12,7 +12,7 @@ from .check_adr_revs import ADR_FILE, HEAD_REV, current_revs
 DECISIONS = "docs/decisions/"
 
 
-def git(root: Path, *args: str):
+def git(root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
     """Run a git command in `root`, capturing its output as bytes.
 
     Args:
@@ -25,7 +25,7 @@ def git(root: Path, *args: str):
     return subprocess.run(["git", *args], cwd=root, capture_output=True, check=True)
 
 
-def fetch_default_branch(root: Path):
+def fetch_default_branch(root: Path) -> None:
     """Fetch the remote's default branch into FETCH_HEAD.
 
     Args:
@@ -41,7 +41,7 @@ def fetch_default_branch(root: Path):
         raise
 
 
-def default_branch_revs(root: Path):
+def default_branch_revs(root: Path) -> tuple[dict[str, int], int]:
     """The head rev of each ADR number on the default branch, and how many ADR files were read.
 
     A number carried by two files, or by a file without exactly one head rev, has no entry.
