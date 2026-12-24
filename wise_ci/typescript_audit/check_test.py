@@ -220,6 +220,7 @@ class TestCommittedTree:
         )
 
 
+@pytest.mark.usefixtures("mise_tools")
 class TestAudit:
     """`typescript_audit` over a repository of minimal npm projects, committed and launched through the runner."""
 
@@ -265,6 +266,7 @@ class TestAudit:
         run = self.launch()
 
         lines = section_lines(run, "current")
+        assert lines, f"current printed nothing; output:\n{run.output}\n{run.stderr}"
         assert lines[0] == "lacking/package-lock.json: npm ci --dry-run exited 1", f"current was {lines!r}"
         assert len(lines) >= 2, f"npm's own text did not follow the line: {lines!r}"
 
@@ -381,6 +383,7 @@ class TestAudit:
         lines = section_lines(run, "advisories")
         expected = "not judged: tssrc/package-lock.json: npm audit printed no vulnerabilities report"
         assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
+        assert lines, f"advisories printed nothing; output:\n{run.output}\n{run.stderr}"
         assert lines[0] == expected, f"advisories was {lines!r}"
         assert len(lines) >= 2, f"npm's own text did not follow the line: {lines!r}"
 

@@ -141,6 +141,7 @@ class TestSeedTree:
         assert others == [], f"the part held lines beside the two directories: {others!r}"
 
 
+@pytest.mark.usefixtures("mise_tools")
 class TestOwnLaunches:
     """The check's own launches: the records, the service out of reach, a clone git cannot be read over."""
 

@@ -1,5 +1,6 @@
 """Fixtures shared by every test in the repository."""
 
+import subprocess
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -63,6 +64,26 @@ def cache_home(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
             directory.mkdir(parents=True, exist_ok=True)
             monkeypatch.setenv(name, str(directory))
         yield home
+
+
+@pytest.fixture(scope="session")
+def mise_tools(cache_home: Path) -> None:
+    """Install every shipped tool as its lock pins it into the session cache, once.
+
+    Args:
+        cache_home: The session's cache home.
+    """
+    from wise_ci import _mise
+
+    done = subprocess.run(
+        ["mise", "install", "--locked"],
+        cwd=_mise.TOOLS,
+        env=_mise.environment(),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, f"mise install --locked exited {done.returncode}; standard error:\n{done.stderr}"
 
 
 @pytest.fixture(scope="session")

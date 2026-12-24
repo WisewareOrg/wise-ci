@@ -293,6 +293,7 @@ class TestSeedTree:
         assert f"{path}:{line}: unpinned-uses suppresses no finding" in records, f"records' section was {records!r}"
 
 
+@pytest.mark.usefixtures("mise_tools")
 class TestOwnLaunches:
     """`workflow_audit` launched over the valid repository, plus the files and environment a case gives it."""
 

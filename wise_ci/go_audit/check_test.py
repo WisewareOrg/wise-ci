@@ -62,6 +62,7 @@ def record(vulnerability: advisories.Vulnerability, ecosystem: str = "Go") -> st
     )
 
 
+@pytest.mark.usefixtures("mise_tools")
 class TestAudit:
     """`go_audit` over a repository of minimal Go modules, committed and launched through the runner's child."""
 
@@ -243,6 +244,7 @@ class TestAudit:
 
         lines = section_lines(run, "advisories")
         assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
+        assert lines, f"advisories printed nothing; output:\n{run.output}\n{run.stderr}"
         assert lines[0] == f"not judged: {MODULE}: govulncheck exited 1", f"advisories was {lines!r}"
         assert len(lines) >= 2, f"govulncheck's own text did not follow the line: {lines!r}"
 
