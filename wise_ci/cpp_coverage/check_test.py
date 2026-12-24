@@ -1210,15 +1210,9 @@ class TestOwnLaunches:
 
         run = self.repo.launch(CHECK)
 
-        headers = [
-            f"{GROUND}/binding/Python.h",
-            f"{GROUND}/fprime/Fw/FwTypes.hpp",
-            f"{GROUND}/fprime/Svc/Flight/Flight.hpp",
-            f"{GROUND}/include/cppsrc/clean.h",
-        ]
         assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
         assert section_lines(run, "reach") == [
-            f"not judged: {header}: {cpp_project.NO_ENTRY_CAUSE}" for header in headers
+            f"not judged: {header}: {cpp_project.NO_ENTRY_CAUSE}" for header in cpp_project.HEADERS
         ], f"reach was:\n{run.output}"
 
     @pytest.mark.parametrize(

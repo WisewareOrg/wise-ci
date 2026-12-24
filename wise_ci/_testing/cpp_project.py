@@ -343,6 +343,7 @@ int main() {
     ),
     f"{DIRECTORY}/Gnc/Top/Top.fpp": "module Gnc {\n    topology Top {\n    }\n}\n",
 }
+HEADERS = sorted(path for path in FILES if path.endswith((".h", ".hpp")))
 
 
 def pin(tool: str) -> str:

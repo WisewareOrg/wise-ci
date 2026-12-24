@@ -1761,14 +1761,9 @@ class TestOwnLaunches:
 
         run = self.repo.launch(CHECK)
 
-        headers = [
-            f"{GROUND}/binding/Python.h",
-            f"{GROUND}/fprime/Fw/FwTypes.hpp",
-            f"{GROUND}/fprime/Svc/Flight/Flight.hpp",
-            f"{GROUND}/include/cppsrc/clean.h",
-            test_header,
+        expected = [
+            f"{NOT_JUDGED}{path}: {cpp_project.NO_ENTRY_CAUSE}" for path in sorted([*cpp_project.HEADERS, test_header])
         ]
-        expected = [f"{NOT_JUDGED}{path}: {cpp_project.NO_ENTRY_CAUSE}" for path in headers]
         assert [line for line in section_lines(run, "warnings") if cpp_project.NO_ENTRY_CAUSE in line] == expected, (
             f"warnings:\n{run.output}"
         )
