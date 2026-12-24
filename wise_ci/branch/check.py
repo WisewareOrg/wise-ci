@@ -47,7 +47,7 @@ def not_judged(message: str, proc: str | None = None) -> Verdict:
     return Verdict.NOT_JUDGED
 
 
-def matches_shape(name: str):
+def matches_shape(name: str) -> bool:
     """Report whether a branch name has the work-branch shape.
 
     Args:
@@ -59,7 +59,7 @@ def matches_shape(name: str):
     return bool(BRANCH_PATTERN.match(name))
 
 
-def is_number(value: object):
+def is_number(value: object) -> bool:
     """Report whether a value is a number other than a bool.
 
     Args:

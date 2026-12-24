@@ -10,12 +10,13 @@ import sys
 from pathlib import Path
 
 import doorstop
+import doorstop.core.types
 
 # Case-insensitive: a mis-cased identifier defeats the rule exactly as an uppercase one does.
 UID = re.compile(r"\b(?:SYS|SRS|TST)\d{3}\b", re.IGNORECASE)
 
 
-def _cited():
+def _cited() -> list[tuple[doorstop.core.types.UID, list[str]]]:
     """Find every item whose `text` names another item.
 
     Returns:

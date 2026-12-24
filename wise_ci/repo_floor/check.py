@@ -35,7 +35,7 @@ def broken(message: str) -> NoReturn:
     sys.exit(Verdict.NOT_JUDGED)
 
 
-def shortfall(ruleset_name: str, message: str):
+def shortfall(ruleset_name: str, message: str) -> None:
     """Print a `repo_floor: shortfall:` line to stderr.
 
     Args:
@@ -45,7 +45,7 @@ def shortfall(ruleset_name: str, message: str):
     print(f"{NAME}: shortfall: {ruleset_name}: {message}", file=sys.stderr)
 
 
-def not_verified(name: str, key_path: str):
+def not_verified(name: str, key_path: str) -> None:
     """Print a `repo_floor: not verified:` line to stderr.
 
     Args:
@@ -55,7 +55,7 @@ def not_verified(name: str, key_path: str):
     print(f"{NAME}: not verified: {name}: {key_path}", file=sys.stderr)
 
 
-def _canonicalize(value: object):
+def _canonicalize(value: object) -> tuple[str, object]:
     """Tag a value with its own type, recursively.
 
     A scalar then compares type-strict wherever it appears -- 1, True and 1.0 are each distinct, even
@@ -76,7 +76,7 @@ def _canonicalize(value: object):
     return (type(value).__name__, value)
 
 
-def values_equal(floor_value: object, live_value: object, key: str | None = None):
+def values_equal(floor_value: object, live_value: object, key: str | None = None) -> bool:
     """Exact equality in canonical, type-tagged form, order-independent for lists.
 
     The one exception is the required_status_checks parameter's own list, which allows extra live entries: each
@@ -97,7 +97,7 @@ def values_equal(floor_value: object, live_value: object, key: str | None = None
     return _canonicalize(floor_value) == _canonicalize(live_value)
 
 
-def validate_floor_shape(floor: object):
+def validate_floor_shape(floor: object) -> None:
     """A floor file that is empty or malformed is broken, never a pass and never a shortfall.
 
     Args:
@@ -138,7 +138,7 @@ def validate_floor_shape(floor: object):
 
 def compare_fields(
     name: str, floor_dict: dict, live_dict: object, path: str = "", *, absent_not_verified: bool = False
-):
+) -> bool:
     """Every key floor_dict lists must equal the live value; a key it does not list is never compared.
 
     Recurses into a nested mapping both sides agree is a mapping, so a shortfall names the full key path (e.g.
@@ -174,7 +174,7 @@ def compare_fields(
     return ok
 
 
-def compare_ruleset(name: str, floor_entry: dict, live: dict):
+def compare_ruleset(name: str, floor_entry: dict, live: dict) -> bool:
     """Every field/rule the floor lists for this ruleset must equal the live value.
 
     Fields and rules the floor does not list are never compared. bypass_actors is never compared here -- it is
@@ -211,7 +211,7 @@ def compare_ruleset(name: str, floor_entry: dict, live: dict):
     return ok
 
 
-def own_contributing_guides(api_url: str, repo: str, ref: str | None):
+def own_contributing_guides(api_url: str, repo: str, ref: str | None) -> list[str]:
     """List the contributing guides a repository carries of its own (PROC-020).
 
     Args:

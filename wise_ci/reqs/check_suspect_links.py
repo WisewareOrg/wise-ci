@@ -10,9 +10,10 @@ import sys
 from pathlib import Path
 
 import doorstop
+from doorstop.core.types import UID
 
 
-def _suspect():
+def _suspect() -> tuple[list[tuple[UID, UID]], list[tuple[UID, UID]]]:
     """Find the tree's suspect inactive links.
 
     Returns:

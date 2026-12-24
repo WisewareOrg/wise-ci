@@ -15,7 +15,7 @@ from wise_ci._runner import Verdict
 from wise_ci._testing.github import pull_request_event, push_event, write_event
 
 URL = "https://api.github.com/repos/x/y"
-TOKEN = "tok-secret-123"
+TOKEN = "tok-secret-123"  # noqa: S105 -- a fixture value, never a real credential
 
 
 class Reply:

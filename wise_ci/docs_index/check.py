@@ -22,7 +22,7 @@ NAME = __name__.split(".")[1]
 INDEX = "docs/README.md"
 
 
-def from_docs(path: str):
+def from_docs(path: str) -> str:
     """The index's links are written relative to docs/; this returns them repo-relative.
 
     A trailing slash is a subtree claim, and posixpath.normpath strips it, so it is put back.

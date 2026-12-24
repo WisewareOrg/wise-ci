@@ -14,7 +14,7 @@ from pathlib import Path
 NAME = __name__.split(".")[1]
 
 
-def destination(value: str):
+def destination(value: str) -> str:
     """A destination may be angle-bracketed, carry a title, lead with ./ or end in an anchor.
 
     None of that is part of the filename the row is claiming.

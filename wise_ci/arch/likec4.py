@@ -54,4 +54,4 @@ def run(*args: str) -> None:
 def main() -> NoReturn:
     """The `likec4` console script: replace this process with the cached CLI, passing arguments."""
     binary = str(ensure_installed())
-    os.execvpe(binary, [binary, *sys.argv[1:]], _npm.child_env())
+    os.execvpe(binary, [binary, *sys.argv[1:]], _npm.child_env())  # noqa: S606 -- the cached CLI is the process's purpose
