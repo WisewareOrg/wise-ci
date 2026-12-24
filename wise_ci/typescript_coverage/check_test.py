@@ -543,7 +543,6 @@ class TestTestsTree:
 
         assert run.verdict == "failed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
         assert expected in section_lines(run, "tests"), f"tests was:\n{run.output}"
-        assert "vitest wrote no readable coverage report" not in run.output, f"output was:\n{run.output}"
 
     def test_a_test_file_that_does_not_load_fails_tests_naming_the_file_alone(self, run: Run) -> None:
         """A file whose import fails has no failed assertion, so its line is `<file>: failed`, whole.

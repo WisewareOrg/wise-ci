@@ -96,6 +96,9 @@ def tool_key(binary: str) -> str:
     return next(key for key in tools if re.search(rf"[/:]{re.escape(binary)}$", key))
 
 
+LINT = tool_key("golangci-lint")
+
+
 def zero_checksums(lock: str, key: str) -> str:
     """Replace every checksum of one tool's entries in a `mise.lock` text with zeros.
 
@@ -231,6 +234,59 @@ class TestExecutable:
             f"the child ran {done.stdout.splitlines()[0]}, not the copy"
         )
 
+    @pytest.mark.parametrize(
+        ("tool", "binary", "mise", "line"),
+        [
+            pytest.param(
+                "aqua:nobody/nothing",
+                "x",
+                None,
+                "probe: mise install --locked aqua:nobody/nothing exited 1",
+                id="a-key-the-file-lacks",
+            ),
+            pytest.param(
+                LINT,
+                "govulncheck",
+                None,
+                f"probe: {LINT} has no govulncheck in its directories",
+                id="a-binary-the-tool-does-not-hold",
+            ),
+            pytest.param(
+                LINT,
+                "golangci-lint",
+                '#!/bin/sh\ncase "$1" in\n    install) exit 0 ;;\n    bin-paths) exit 2 ;;\nesac\nexit 1\n',
+                f"probe: mise bin-paths {LINT} exited 2",
+                id="a-bin-paths-that-exits-2",
+            ),
+        ],
+    )
+    def test_a_cause_that_ends_the_process_not_judged_prints_its_line_last_on_standard_error(
+        self, capfd: pytest.CaptureFixture[str], tool: str, binary: str, mise: str | None, line: str
+    ) -> None:
+        """`executable` called in process ends in `SystemExit` not judged, its line the last on standard error.
+
+        Args:
+            capfd: Captures standard error at the descriptor, since mise streams its text there.
+            tool: The `[tools]` key asked for.
+            binary: The binary asked for.
+            mise: The `mise` script that answers first on the `PATH`, none for the real one.
+            line: The line standard error ends with.
+        """
+        if mise is not None:
+            directory = self.tmp_path / "mock-bin"
+            directory.mkdir()
+            script = directory / "mise"
+            script.write_text(mise, encoding="utf-8")
+            script.chmod(0o755)
+            self.monkeypatch.setenv("PATH", str(directory))
+
+        with pytest.raises(SystemExit) as raised:
+            _mise.executable("probe", tool=tool, binary=binary)
+
+        lines = capfd.readouterr().err.splitlines()
+        assert raised.value.code == _runner.Verdict.NOT_JUDGED, f"the exit was {raised.value.code!r}; stderr:\n{lines}"
+        assert lines[-1:] == [line], f"standard error was {lines!r}, expected {line!r} last"
+
 
 class TestNotJudged:
     """Each cause `executable` cannot return a binary for ends the process not judged, in one line under the check's name."""
@@ -284,23 +340,6 @@ class TestNotJudged:
 
         self.assert_not_judged_by(words, lines, f"probe: mise install --locked {self.lint} exited 1")
         assert any("Checksum mismatch" in line for line in lines), f"mise's text did not name it:\n{lines!r}"
-
-    def test_a_key_the_file_lacks_is_not_judged_naming_the_check(self) -> None:
-        """A tool key the shipped file does not hold ends not judged on the install line, beginning `probe: `."""
-        tool = "aqua:nobody/nothing"
-
-        words, lines = self.run(tool, "x")
-
-        self.assert_not_judged_by(words, lines, f"probe: mise install --locked {tool} exited 1")
-
-    def test_a_binary_the_tool_does_not_hold_is_not_judged_naming_both(self) -> None:
-        """Asking golangci-lint's key for govulncheck ends not judged on the no-binary line."""
-        words, lines = self.run(self.lint, "govulncheck")
-
-        assert words == "not judged", f"the child ended {words!r}; standard error:\n" + "\n".join(lines)
-        assert lines[-1:] == [f"probe: {self.lint} has no govulncheck in its directories"], (
-            f"standard error was {lines!r}"
-        )
 
     def test_no_mise_on_the_path_is_not_judged_naming_it_first(self, tmp_path: Path) -> None:
         """With a `PATH` holding no `mise`, standard error is exactly the not-on-`PATH` line.
