@@ -161,6 +161,12 @@ class TestCommands(Reading):
 
         assert found == [("build.sh", 2, "script", ("uv", "lock"))], f"commands was {found}"
 
+    def test_a_tracked_bats_file_gives_the_command_of_its_test_body_at_its_line(self) -> None:
+        """An `@test` body is not bash, so shfmt reads the file under its own name; its command is of kind `script`."""
+        found = self.read({"tests/run.bats": '@test "installs" {\n  pip install x\n}\n'})
+
+        assert found == [("tests/run.bats", 2, "script", ("pip", "install", "x"))], f"commands was {found}"
+
     def test_commands_joined_by_and_give_one_each(self) -> None:
         """`uv lock && uv sync` is two commands."""
         found = self.read({"justfile": "build:\n    uv lock && uv sync\n"})
