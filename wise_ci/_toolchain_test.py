@@ -692,6 +692,10 @@ class TestImagePins:
             ),
             pytest.param("FROM golang:${GO_VERSION}\n", "golang", "${GO_VERSION}", id="a-tag-that-is-a-variable"),
             pytest.param("from golang:1.26\n", "golang", "1.26", id="lower-case"),
+            pytest.param(
+                "FROM scratch\n\nFROM golang:1.26\n", "golang", "1.26", id="a-blank-line-between-instructions"
+            ),
+            pytest.param("FROM golang:1.26 \\\n", "golang", "1.26", id="a-last-line-ending-in-a-backslash"),
             pytest.param("FROM \\\n    golang:1.26\n", "golang", "1.26", id="split-over-a-backslash-line"),
             pytest.param("FROM library/golang:1.26\n", "library/golang", "1.26", id="the-library-namespace"),
             pytest.param("ARG BASE=golang:1.26\nFROM ${BASE}\n", "golang", "1.26", id="an-arg-with-a-default"),
@@ -726,6 +730,7 @@ class TestImagePins:
             pytest.param("# FROM golang:1.26\n", id="a-comment"),
             pytest.param("FROM scratch\nRUN echo FROM golang:1.26\n", id="inside-a-run"),
             pytest.param("FROM node:24\n", id="another-image"),
+            pytest.param("FROM --platform=linux/amd64\n", id="a-from-holding-only-a-flag"),
             pytest.param("FROM golangci/golangci-lint:v2\n", id="another-image-that-starts-with-golang"),
             pytest.param("ARG BASE=node:24\nFROM ${BASE}\n", id="an-arg-naming-another-image"),
         ],
@@ -737,6 +742,12 @@ class TestImagePins:
             dockerfile: The Dockerfile's text.
         """
         found = self.pins("go", {"Dockerfile": dockerfile})
+
+        assert found == [], f"image_pins was {found}"
+
+    def test_a_job_that_is_not_a_mapping_names_no_image(self) -> None:
+        """A workflow whose job is null holds no container and no service: no pin."""
+        found = self.pins("go", {".github/workflows/a.yml": "on: push\njobs:\n  a:\n"})
 
         assert found == [], f"image_pins was {found}"
 
@@ -997,6 +1008,11 @@ class TestManagers:
                 id="environment-yml-with-no-version",
             ),
             pytest.param(
+                {"environment.yml": "dependencies:\n  - python=3.12\n  - pip:\n      - requests\n"},
+                Pin("environment.yml", "python", "=3.12"),
+                id="environment-yml-with-a-pip-mapping-entry",
+            ),
+            pytest.param(
                 {"pyproject.toml": '[tool.poetry.dependencies]\npython = "^3.12"\n'},
                 Pin("pyproject.toml", "python", "^3.12"),
                 id="poetry",
@@ -1043,6 +1059,7 @@ class TestManagers:
             pytest.param(recipe("uv run -p=3.12 pytest"), SHORT_PIN, id="short-flag-with-an-equals"),
             pytest.param(recipe("uv run -p3.12 pytest"), SHORT_PIN, id="short-flag-attached"),
             pytest.param(recipe("uvx -p 3.12 ruff"), SHORT_PIN, id="uvx"),
+            pytest.param(recipe("uvx -p 3.12"), SHORT_PIN, id="uvx-with-nothing-after-the-flag"),
             pytest.param(recipe("uv tool run --python 3.12 x"), UV_PIN, id="uv-tool-run"),
             pytest.param(
                 step("uv sync --python 3.12"), Pin(WORKFLOW_PATH, "--python", "3.12"), id="in-a-workflow-step"
@@ -1073,6 +1090,9 @@ class TestManagers:
             pytest.param(recipe("uv tool run pytest -p xdist"), id="the-flag-belongs-to-the-tool-uv-tool-run-runs"),
             pytest.param(recipe("uv run -- python -p 3"), id="the-flag-is-after-the-double-dash"),
             pytest.param(
+                recipe("uv --directory x run pytest -p xdist"), id="the-flag-belongs-to-pytest-after-a-global-option"
+            ),
+            pytest.param(
                 {"pyproject.toml": '[project]\nname = "x"\nrequires-python = ">=3.12"\n'},
                 id="requires-python-is-a-floor",
             ),
@@ -1095,32 +1115,70 @@ class TestManagers:
         assert found == (), f"managers was {found}"
 
     @pytest.mark.parametrize(
-        ("files", "expected"),
+        ("language", "files", "expected"),
         [
             pytest.param(
-                {"Pipfile": "[requires\n"}, Unreadable("Pipfile", DOES_NOT_PARSE), id="a-pipfile-that-does-not-parse"
+                "python",
+                {"Pipfile": "[requires\n"},
+                Unreadable("Pipfile", DOES_NOT_PARSE),
+                id="a-pipfile-that-does-not-parse",
             ),
             pytest.param(
+                "python",
                 {"environment.yml": "a: [unclosed\n"},
                 Unreadable("environment.yml", DOES_NOT_PARSE),
                 id="an-environment-file-that-does-not-parse",
             ),
             pytest.param(
+                "python",
                 {"justfile": "build:\n    echo a\n    fi\n"},
                 Unreadable("justfile:2", DOES_NOT_PARSE),
                 id="a-recipe-shfmt-cannot-parse-names-its-first-line",
             ),
+            pytest.param(
+                "python",
+                {WORKFLOW_PATH: "on: [unclosed\n"},
+                Unreadable(WORKFLOW_PATH, DOES_NOT_PARSE),
+                id="a-tracked-workflow-that-does-not-parse",
+            ),
+            pytest.param(
+                "python",
+                {".devcontainer.json": '{"features": '},
+                Unreadable(".devcontainer.json", DOES_NOT_PARSE),
+                id="a-devcontainer-file-that-does-not-parse",
+            ),
+            pytest.param(
+                "node",
+                {"package.json": "{"},
+                Unreadable("package.json", DOES_NOT_PARSE),
+                id="a-package-json-that-does-not-parse",
+            ),
+            pytest.param(
+                "cpp",
+                {"CMakeLists.txt": b"set(CMAKE_CXX_COMPILER g++)\n# \xff\n"},
+                Unreadable("CMakeLists.txt", DOES_NOT_PARSE),
+                id="a-cmake-file-that-does-not-decode",
+            ),
+            pytest.param(
+                "cpp",
+                {"native.ini": "c = gcc\n[binaries]\ncpp = g++\n"},
+                Unreadable("native.ini", DOES_NOT_PARSE),
+                id="a-meson-file-with-an-entry-before-its-section",
+            ),
         ],
     )
-    def test_a_file_that_does_not_parse_is_unreadable(self, files: dict[str, str], expected: Unreadable) -> None:
-        """A `Pipfile`, an `environment.yml` and a recipe that do not parse raise `Unreadable`, naming the file.
+    def test_a_file_that_does_not_parse_is_unreadable(
+        self, language: _toolchain.Language, files: dict[str, str | bytes], expected: Unreadable
+    ) -> None:
+        """A manager's file or recipe that does not parse or decode raises `Unreadable`, naming the file.
 
         Args:
+            language: The language read.
             files: The files to seed.
             expected: The `Unreadable` the call raises.
         """
         with pytest.raises(Unreadable) as raised:
-            self.managers("python", files)
+            self.managers(language, files)
 
         assert (raised.value.path, raised.value.why, str(raised.value)) == (
             expected.path,
@@ -1206,6 +1264,11 @@ class TestManagers:
             ),
             pytest.param({".prototools": 'node = "24"\n'}, Pin(".prototools", "node", "24"), id="prototools"),
             pytest.param(
+                {".prototools": 'node = { version = "24.19.0" }\n'},
+                Pin(".prototools", "node", "24.19.0"),
+                id="prototools-table-form",
+            ),
+            pytest.param(
                 {".devcontainer.json": '{"features": {"ghcr.io/devcontainers/features/node:1": {"version": "24"}}}\n'},
                 Pin(".devcontainer.json", "ghcr.io/devcontainers/features/node:1", "24"),
                 id="devcontainer-node-feature",
@@ -1223,9 +1286,20 @@ class TestManagers:
 
         assert found == (expected,), f"managers was {found}"
 
-    def test_go_build_is_no_pin(self) -> None:
-        """A `go build ./...` names no wrapper."""
-        found = self.managers("go", recipe("go build ./..."))
+    @pytest.mark.parametrize(
+        "line",
+        [
+            pytest.param("go build ./...", id="go-build"),
+            pytest.param("go install ./cmd/x", id="go-install-of-a-local-package"),
+        ],
+    )
+    def test_a_go_command_naming_no_wrapper_is_no_pin(self, line: str) -> None:
+        """A `go build ./...` and a `go install` of a local package name no `golang.org/dl/` wrapper.
+
+        Args:
+            line: The recipe's line.
+        """
+        found = self.managers("go", recipe(line))
 
         assert found == (), f"managers was {found}"
 
@@ -1284,6 +1358,16 @@ class TestManagers:
                 },
                 (Pin(WORKFLOW_PATH, "UV_PYTHON", "3.12"),),
                 id="step-env",
+            ),
+            pytest.param(
+                {
+                    "action.yml": (
+                        "runs:\n  using: composite\n  steps:\n    - run: echo\n      shell: bash\n      env:\n"
+                        "        UV_PYTHON: 3.12\n"
+                    )
+                },
+                (Pin("action.yml", "UV_PYTHON", "3.12"),),
+                id="composite-action-step-env",
             ),
             pytest.param(
                 recipe("UV_PYTHON=3.12 uv sync"),

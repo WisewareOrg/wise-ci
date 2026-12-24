@@ -149,3 +149,13 @@ class TestSpawns:
         found = self.read(text)
 
         assert found == [], f"commands was {found}"
+
+    def test_a_file_that_does_not_parse_gives_no_command_and_the_next_file_is_still_read(self) -> None:
+        """A tracked Python file with a syntax error is skipped; the commands of the file after it are read."""
+        self.repo.seed(
+            {"tools/a.py": "def (:\n", "tools/b.py": 'import subprocess\n\nsubprocess.run(["uv", "lock"])\n'}
+        )
+
+        found = [(c.path, c.line, c.kind, c.words) for c in spawns.commands(self.repo.root)]
+
+        assert found == [("tools/b.py", 3, "script", ("uv", "lock"))], f"commands was {found}"
