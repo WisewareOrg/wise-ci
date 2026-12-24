@@ -188,6 +188,7 @@ class TestSecretScan:
 
         assert run.verdict == "passed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
         assert list(_testing.sections(run.output, CHECK)) == list(PARTS), f"output:\n{run.output}"
+        assert lines_of(run, "history") == [], f"history's section was {lines_of(run, 'history')!r}"
 
     def test_a_pull_request_with_the_seed_inside_its_range_fails_printing_both_findings_redacted(self) -> None:
         """Both findings print with file, line, commit and rule on one line each; no secret text is in either stream."""
@@ -202,11 +203,39 @@ class TestSecretScan:
 
     def test_a_pull_request_whose_range_starts_after_the_seed_passes(self) -> None:
         """The same seed in a commit before the base is outside `<base>..<head>`, so nothing is found."""
-        base, _seed, head = self.history("before")
+        base, _seed, _head = self.history("before")
+        self.repo.commit()
+        head = self.head()
 
         run = self.repo.launch(CHECK, **self.pull_request(base, head))
 
         assert run.verdict == "passed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
+        assert lines_of(run, "history") == [f"{base}..{head}: 2 commits scanned"], (
+            f"history's section was {lines_of(run, 'history')!r}"
+        )
+
+    @pytest.mark.parametrize(
+        "pair",
+        [
+            pytest.param("base-equal-to-head", id="base-equal-to-head"),
+            pytest.param("head-an-ancestor-of-its-base", id="head-an-ancestor-of-its-base"),
+        ],
+    )
+    def test_a_range_holding_no_commit_is_not_judged_naming_it_and_the_history_is_not_scanned(self, pair: str) -> None:
+        """Gitleaks over zero commits would pass as a scan does: the range is not judged, its section that one line.
+
+        Args:
+            pair: `base-equal-to-head` for the head as both ends; `head-an-ancestor-of-its-base` for the ends swapped.
+        """
+        base, _seed, head = self.history("inside")
+        start, end = (head, head) if pair == "base-equal-to-head" else (head, base)
+
+        run = self.repo.launch(CHECK, **self.pull_request(start, end))
+
+        assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
+        assert lines_of(run, "history") == [f"not judged: {start}..{end} holds no commit"], (
+            f"history's section was {lines_of(run, 'history')!r}"
+        )
 
     def test_a_local_run_with_the_seed_in_the_first_commit_walks_the_whole_history_and_fails(self) -> None:
         """With no event file the whole history reaches gitleaks, so the first commit's seed is found."""
@@ -405,6 +434,63 @@ class TestSecretScan:
         shown = lines_of(run, "records")
         assert run.verdict == "failed", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
         assert shown == [f"{IGNORE_FILE}:2: aws-access-token suppresses no finding"], f"records' section was {shown!r}"
+
+    @pytest.mark.parametrize(
+        ("entry", "tree", "lines", "verdict"),
+        [
+            pytest.param(
+                f"{SEED_FILE}:aws-access-token:1", None, [], "failed", id="a-fingerprint-with-no-commit-reads-the-tree"
+            ),
+            pytest.param(
+                f"{MISSING_SHA}:{SEED_FILE}:aws-access-token:1",
+                None,
+                [f"not judged: commit {MISSING_SHA} is not in this clone"],
+                "not judged",
+                id="a-commit-the-clone-lacks",
+            ),
+            pytest.param(
+                "{seed}:absent.txt:aws-access-token:1",
+                None,
+                [f"{IGNORE_FILE}:2: aws-access-token suppresses no finding"],
+                "failed",
+                id="a-file-absent-at-a-present-commit",
+            ),
+            pytest.param(
+                f"{SEED_FILE}:aws-access-token:1",
+                "absent",
+                [f"{IGNORE_FILE}:2: aws-access-token suppresses no finding"],
+                "failed",
+                id="a-fingerprint-with-no-commit-whose-file-is-absent-from-the-tree",
+            ),
+            pytest.param(
+                f"{SEED_FILE}:aws-access-token:1",
+                f"aws = {AWS}\n\xff\n".encode("latin-1"),
+                [],
+                "failed",
+                id="a-tree-file-holding-an-undecodable-byte-beside-its-secret",
+            ),
+        ],
+    )
+    def test_each_form_of_a_gitleaksignore_fingerprint_is_judged_against_the_text_it_names(
+        self, entry: str, tree: str | bytes | None, lines: list[str], verdict: str
+    ) -> None:
+        """The entry on line 2 is read at its commit, or from the working tree with none, and judged by its rule.
+
+        Args:
+            entry: The fingerprint, `{seed}` standing for the seed's commit.
+            tree: What the seed file becomes in the working tree after its commit: `absent` removes it, None keeps it.
+            lines: The `records` section.
+            verdict: The run's verdict.
+        """
+        _base, seed, _head = self.history("first")
+        self.repo.write(IGNORE_FILE, f"{REASON}\n{entry.format(seed=seed)}\n")
+        if tree is not None:
+            self.repo.seed({SEED_FILE: None if tree == "absent" else tree})
+
+        run = self.repo.launch(CHECK)
+
+        assert run.verdict == verdict, f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
+        assert lines_of(run, "records") == lines, f"records' section was {lines_of(run, 'records')!r}"
 
 
 class TestStatusTable:
