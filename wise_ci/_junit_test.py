@@ -94,6 +94,24 @@ class TestRead:
 
         assert found == (Case(name, "passed", None),), f"read returned {found!r}"
 
+    @pytest.mark.parametrize(
+        ("attributes", "file"),
+        [
+            pytest.param('name="t" file="src/a_test.cpp"', "src/a_test.cpp", id="a-file-attribute"),
+            pytest.param('name="t"', None, id="no-file-attribute"),
+        ],
+    )
+    def test_a_cases_file_is_its_file_attribute_or_none(self, attributes: str, file: str | None) -> None:
+        """A case's `file` is the attribute's text, and None when the case writes none.
+
+        Args:
+            attributes: The case's attributes.
+            file: The `file` read.
+        """
+        found = self.read(f"<testsuite><testcase {attributes}/></testsuite>")
+
+        assert found == (Case("t", "passed", file),), f"read returned {found!r}"
+
     def test_a_missing_file_is_none(self) -> None:
         """A path that does not exist gives None."""
         found = _junit.read(self.directory / "absent.xml")

@@ -13,6 +13,11 @@ from wise_ci._testing.repo import FixtureRepo, Untracked
 RECORD_ID = "GHSA-xvch-5gv4-984h"
 RECORD_REASON = "The vulnerable parser is reached only with trusted input from the build."
 
+CPP_TABLE = (
+    '[cpp]\ncompile-commands = ["build/compile_commands.json"]\n'
+    'test = ["cmake", "--workflow", "--preset", "coverage"]\njunit = "build/junit.xml"\n'
+)
+
 
 def record_text(**fields: str | int | None) -> str:
     """Write one `[[audit.not-exploitable]]` entry, valid unless a field is overridden or given as None.
@@ -77,7 +82,15 @@ class TestConfig:
         [
             pytest.param(
                 '[environment]\nprepare = ["just", "build"]\n',
-                {"prepare": ("just", "build"), "system": None, "product_code": (), "not_exploitable": ()},
+                {
+                    "prepare": ("just", "build"),
+                    "system": None,
+                    "product_code": (),
+                    "not_exploitable": (),
+                    "cpp_compile_commands": None,
+                    "cpp_test": None,
+                    "cpp_junit": None,
+                },
                 id="environment",
             ),
             pytest.param(
@@ -87,6 +100,9 @@ class TestConfig:
                     "system": ("tests/system",),
                     "product_code": ("wisebench/fixtures",),
                     "not_exploitable": (),
+                    "cpp_compile_commands": None,
+                    "cpp_test": None,
+                    "cpp_junit": None,
                 },
                 id="tests",
             ),
@@ -97,8 +113,24 @@ class TestConfig:
                     "system": None,
                     "product_code": (),
                     "not_exploitable": (("PyPI", RECORD_ID, "example", RECORD_REASON),),
+                    "cpp_compile_commands": None,
+                    "cpp_test": None,
+                    "cpp_junit": None,
                 },
                 id="audit-record",
+            ),
+            pytest.param(
+                CPP_TABLE,
+                {
+                    "prepare": None,
+                    "system": None,
+                    "product_code": (),
+                    "not_exploitable": (),
+                    "cpp_compile_commands": ("build/compile_commands.json",),
+                    "cpp_test": ("cmake", "--workflow", "--preset", "coverage"),
+                    "cpp_junit": "build/junit.xml",
+                },
+                id="cpp",
             ),
         ],
     )
@@ -119,6 +151,9 @@ class TestConfig:
             "system": config.system,
             "product_code": config.product_code,
             "not_exploitable": config.not_exploitable,
+            "cpp_compile_commands": config.cpp_compile_commands,
+            "cpp_test": config.cpp_test,
+            "cpp_junit": config.cpp_junit,
         }
         assert found == expected, f"the fields were {found!r}, expected {expected!r}"
 
@@ -161,10 +196,11 @@ class TestConfig:
             pytest.param('[environment]\nprepare = ["just"]\nbogus = 1\n', "bogus", id="environment"),
             pytest.param('[tests]\nsystem = ["a"]\nbogus = 1\n', "bogus", id="tests"),
             pytest.param(record_text(bogus=1), "bogus", id="record"),
+            pytest.param('[cpp]\ncompile-commands = ["a"]\nbogus = 1\n', "bogus", id="cpp"),
         ],
     )
     def test_an_unknown_key_is_refused_naming_it(self, text: str, key: str) -> None:
-        """An unknown key at the top level, in `[environment]`, `[tests]` or a record raises `ConfigError` naming it.
+        """An unknown key at the top level, in `[environment]`, `[tests]`, a record or `[cpp]` raises `ConfigError` naming it.
 
         Args:
             text: The file's content.
@@ -188,6 +224,10 @@ class TestConfig:
             pytest.param("tests = 1\n", "tests", id="tests-an-integer"),
             pytest.param(record_text(id=5), "id", id="record-id-an-integer"),
             pytest.param("audit = 1\n", "audit", id="audit-an-integer"),
+            pytest.param("cpp = 1\n", "cpp", id="cpp-an-integer"),
+            pytest.param('[cpp]\ncompile-commands = "x"\n', "compile-commands", id="compile-commands-a-string"),
+            pytest.param('[cpp]\ntest = "make"\n', "test", id="test-a-string"),
+            pytest.param('[cpp]\njunit = ["x"]\n', "junit", id="junit-a-list"),
             pytest.param("[audit]\nnot-exploitable = 1\n", "not-exploitable", id="records-not-a-list"),
             pytest.param("[audit]\nnot-exploitable = [1]\n", "not-exploitable", id="records-a-list-of-numbers"),
         ],
@@ -218,7 +258,11 @@ class TestConfig:
 
     @pytest.mark.parametrize(
         ("value", "member"),
-        [pytest.param("PyPI", "PYPI", id="pypi"), pytest.param("Go", "GO", id="go")],
+        [
+            pytest.param("PyPI", "PYPI", id="pypi"),
+            pytest.param("Go", "GO", id="go"),
+            pytest.param("GIT", "GIT", id="git"),
+        ],
     )
     def test_each_ecosystem_value_is_read_as_its_member(self, value: str, member: str) -> None:
         """A record's `ecosystem` is returned as the closed set's member that the value spells.
@@ -251,6 +295,19 @@ class TestConfig:
         message = self.refusal("[environment]\nprepare = []\n")
 
         assert "prepare" in message, f"the message did not name prepare: {message!r}"
+
+    @pytest.mark.parametrize("key", ["test", "compile-commands"])
+    def test_an_empty_cpp_list_is_refused_naming_the_key(self, key: str) -> None:
+        """An empty `[cpp] test` or `[cpp] compile-commands` list raises `ConfigError` naming the key.
+
+        Args:
+            key: The `[cpp]` key stated as an empty list.
+        """
+        message = self.refusal(f"[cpp]\n{key} = []\n")
+
+        assert re.search(rf"(?<![\w-]){re.escape(key)}(?![\w-])", message), (
+            f"the message did not name {key}: {message!r}"
+        )
 
     def test_an_empty_system_list_is_valid_and_states_no_system_tier(self) -> None:
         """`[tests] system = []` is read as an empty tuple, not as absent."""
