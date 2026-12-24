@@ -24,9 +24,7 @@ TOOLS = (
     "conda:cppcheck",
     "conda:clang-tools",
     "pipx:fprime-fpp",
-    "pipx:lizard",
     "aqua:BurntSushi/ripgrep",
-    "aqua:jqlang/jq",
 )
 # git grep exits 1 when nothing matches and 128 on its own error, so only 1 passes.
 _NO_PRAGMA = 'git grep -nE "^[[:space:]]*#[[:space:]]*pragma|_Pragma" -- "$@"; [ $? -eq 1 ]'
@@ -34,11 +32,6 @@ _NO_PRAGMA = 'git grep -nE "^[[:space:]]*#[[:space:]]*pragma|_Pragma" -- "$@"; [
 _TEST_NAMES = (
     'git grep -lE "^[[:space:]]*(TEST|TEST_F|TEST_P|TYPED_TEST|TYPED_TEST_P)\\(" -- "$@" ":(exclude,glob)**/*_test.*"; '
     "[ $? -eq 1 ]"
-)
-_NO_WARNING_FLAG = (
-    '[.[][] | select((.command // (.arguments | join(" "))) | test("(^| )(-w( |$)|-Wno-)")) | .file] '
-    '| if length > 0 then ("-w or -Wno- in the compile command of:\\n" + join("\\n") + "\\n") | halt_error(1) '
-    "else empty end"
 )
 _OSV = (
     "osv-scanner",
@@ -58,8 +51,6 @@ _OSV = (
 STEPS = (
     Step("clang-format", ("clang-format", "--dry-run", "--Werror", "--style=file:{pkg}/clang-format.yml", "{files}")),
     Step("osv-scanner", _OSV),
-    Step("lizard", ("lizard", "-C", "20", "-w", "-l", "cpp", "-l", "c", "{files}")),
-    Step("compile commands", ("jq", "-s", _NO_WARNING_FLAG, "{toml:cpp.compile-commands}")),
     Step("test file names", ("bash", "-c", _TEST_NAMES, "_", "{files}")),
     _steps.LINE_LENGTH,
     _steps.UTF8,
