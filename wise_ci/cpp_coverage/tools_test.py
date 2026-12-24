@@ -6,6 +6,7 @@ The compiler is the mock compiler of `_testing/compiler.py`, answering `-print-p
 
 import stat
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -184,7 +185,7 @@ class TestFind:
         ],
     )
     def test_a_query_that_fails_is_refused_naming_the_command_whole_and_why(
-        self, answers: dict[str, object], banner: str | None, installed: bool, query: str, cause: str
+        self, answers: dict[str, Any], banner: str | None, installed: bool, query: str, cause: str
     ) -> None:
         """A run that prints nothing, exits non-zero or cannot start is refused as such, before any other refusal.
 
@@ -200,7 +201,8 @@ class TestFind:
             cause: The reason, with the compiler's path to fill in.
         """
         self.toolchain(gcov_banner=banner)
-        path = self.mock(**{"answer": str(self.readelf), **answers}) if installed else str(self.bin / "g++")
+        arguments: dict[str, Any] = {"answer": str(self.readelf), **answers}
+        path = self.mock(**arguments) if installed else str(self.bin / "g++")
 
         with pytest.raises(tools.ToolsError) as raised:
             tools.find(path)

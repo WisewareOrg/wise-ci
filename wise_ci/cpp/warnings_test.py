@@ -128,7 +128,13 @@ class TestNamesStd:
 
 
 class TestArgv:
-    """`argv(entry, output, sarif, deps, tracked, flight)`: the recorded arguments rewritten as the recompile runs them."""
+    """`argv(entry, output, sarif, deps, tracked, flight)`: the recorded arguments rewritten as the recompile runs them.
+
+    Attributes:
+        OUTPUT: The object file the recompile writes.
+        SARIF: The SARIF file the recompile writes.
+        DEPS: The dependency file the recompile writes.
+    """
 
     OUTPUT = Path("/t/out.o")
     SARIF = Path("/t/out.sarif")
@@ -332,6 +338,11 @@ class TestResults:
         """
 
         def encode(result: dict[str, Any]) -> None:
+            """Percent-encode the one space of the result's location.
+
+            Args:
+                result: The SARIF result to change.
+            """
             result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] = "inc/a%20b.hpp"
 
         found = warnings.results(self.variant(tmp_path, "gcc-header-warning.sarif", encode))
@@ -348,6 +359,11 @@ class TestResults:
         """
 
         def drop(result: dict[str, Any]) -> None:
+            """Remove the result's rule ID.
+
+            Args:
+                result: The SARIF result to change.
+            """
             del result["ruleId"]
 
         found = warnings.results(self.variant(tmp_path, "gcc-absolute-error.sarif", drop))

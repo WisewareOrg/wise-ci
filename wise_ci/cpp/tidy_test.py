@@ -8,7 +8,10 @@ from wise_ci.cpp import tidy
 
 CAPTURES = Path(__file__).resolve().parent.parent / "_testing" / "captures" / "cpp"
 STORE = "/nix/store/vcl03wprz13z197xl5bjsyi575bglqxg-gcc-16.2.0"
-FRAMEWORK = "#include <...> search starts here:\n /usr/include\n /System/Library/Frameworks (framework directory)\nEnd of search list.\n"
+FRAMEWORK = (
+    "#include <...> search starts here:\n /usr/include\n /System/Library/Frameworks (framework directory)\n"
+    "End of search list.\n"
+)
 
 
 class TestSearchList:

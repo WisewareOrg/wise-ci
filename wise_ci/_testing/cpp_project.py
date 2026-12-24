@@ -3,12 +3,13 @@
 `build` writes `cppsrc/`, a CMake project whose build tree is ignored, and the root `.clang-format` equal to the shipped
 floor. The project has presets and `CMAKE_EXPORT_COMPILE_COMMANDS`, a `-std=` on every target, one `.c` and one `.cpp`
 source, documented headers each with a file comment and include guards, an inline function a test reaches, tests
-registered by plain `add_test` reaching every line and branch, a `push_back` whose throw branch is untaken (a copy of the vector keeps a cleanup live across the call) and a
-120-character line. It holds an F´-shaped `fprime/` directory with one flight unit built on it at `-std=c++14`, a
-`test/foo_test.cpp` test unit, a binding unit including a mock `Python.h`, a template product code instantiates and one
-only `foo_test.cpp` instantiates, and documentation on every compound, member and enumerator. It uses no test
-framework. It declares `[environment] prepare`, `[cpp] compile-commands`, `[cpp] test`, `[cpp] junit`, the
-`conda:gxx` pin and `cppsrc/system/`. `assert_toolchain` checks the machine runs what the root `mise.toml` pins.
+registered by plain `add_test` reaching every line and branch, a `push_back` whose throw branch is untaken (a copy of
+the vector keeps a cleanup live across the call) and a 120-character line. It holds an F´-shaped `fprime/` directory
+with one flight unit built on it at `-std=c++14`, a `test/foo_test.cpp` test unit, a binding unit including a mock
+`Python.h`, a template product code instantiates and one only `foo_test.cpp` instantiates, and documentation on
+every compound, member and enumerator. It uses no test framework. It declares `[environment] prepare`,
+`[cpp] compile-commands`, `[cpp] test`, `[cpp] junit`, the `conda:gxx` pin and `cppsrc/system/`.
+`assert_toolchain` checks the machine runs what the root `mise.toml` pins.
 """
 
 import json
@@ -195,8 +196,15 @@ int sameOfFour() {
 
 }  // namespace cppsrc
 """,
-    f"{DIRECTORY}/binding/Python.h": "/**\n * \\file Python.h\n * A mock of the interpreter header the binding unit includes.\n */\n#ifndef CPPSRC_MOCK_PYTHON_H\n#define CPPSRC_MOCK_PYTHON_H\n\n/** The mock interpreter's object. */\ntypedef struct PyObject PyObject;\n\n#endif\n",
-    f"{DIRECTORY}/binding/binding.cpp": "#include <Python.h>\n\n/** A binding function that takes no interpreter object. */\nint bindingValue() {\n    return 3;\n}\n",
+    f"{DIRECTORY}/binding/Python.h": (
+        "/**\n * \\file Python.h\n * A mock of the interpreter header the binding unit includes.\n */\n"
+        "#ifndef CPPSRC_MOCK_PYTHON_H\n#define CPPSRC_MOCK_PYTHON_H\n\n"
+        "/** The mock interpreter's object. */\ntypedef struct PyObject PyObject;\n\n#endif\n"
+    ),
+    f"{DIRECTORY}/binding/binding.cpp": (
+        "#include <Python.h>\n\n/** A binding function that takes no interpreter object. */\n"
+        "int bindingValue() {\n    return 3;\n}\n"
+    ),
     f"{DIRECTORY}/fprime/cmake/FPrime.cmake": "# The marker of an F´ checkout.\n",
     FPRIME_HEADER: """/**
  * \\file FwTypes.hpp
@@ -353,8 +361,7 @@ def assert_toolchain() -> None:
 class Compiled:
     """A committed project over a repository, the compile database its own prepare writes and the entries a case adds.
 
-    Attributes:
-        repo: The repository holding the valid project.
+    `repo` is the repository holding the valid project.
     """
 
     def __init__(self, repo: FixtureRepo) -> None:

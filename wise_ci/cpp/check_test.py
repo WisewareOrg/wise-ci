@@ -580,7 +580,7 @@ HOST = Seed(
     (*FLIGHT_ARGS, "-MD", "-MF", "{root}/" + HOST_DEPFILE),
 )
 DEEP = "/".join(["d" * 19] * 6) + "/" + "h" * 19 + ".hpp"
-INCLUDER = header("SEEDS_LONG_INCLUDER_HPP", f'#include "{DEEP}"')
+INCLUDER = header("SEEDS_LONG_INCLUDER_HPP", f'#include "{DEEP}"  // deep')
 LINE_LENGTH = (
     Seed(
         f"{SEEDS}/long/includer.hpp", INCLUDER, "line length", "longer than 120 characters (LANG-7)", "#include", None
@@ -1169,8 +1169,10 @@ class TestSeedTree:
 
         assert printed == expected, f"docs printed {printed!r}; output:\n{run.output}"
 
-    def test_the_line_length_part_prints_the_154_character_include_as_one_whole_line(self, run: Run) -> None:
-        """The include clang-format cannot break is LANG-7's one finding of the tree.
+    def test_the_line_length_part_prints_the_long_include_with_its_trailing_comment_as_one_whole_line(
+        self, run: Run
+    ) -> None:
+        """The include clang-format cannot break, a word of comment after its path, is LANG-7's one finding of the tree.
 
         Args:
             run: The run.
