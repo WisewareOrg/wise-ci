@@ -14,15 +14,23 @@ class Form(Enum):
     Attributes:
         NOQA: A ruff `# noqa` comment.
         TY_IGNORE: A ty `# ty: ignore` comment.
+        ZIZMOR: A zizmor `# zizmor: ignore[<audit>]` comment.
+        GITLEAKS_ALLOW: A gitleaks `gitleaks:allow` comment.
+        GITLEAKSIGNORE: A fingerprint line of a `.gitleaksignore` file.
     """
 
     NOQA = "# noqa"
     TY_IGNORE = "# ty: ignore"
+    ZIZMOR = "# zizmor: ignore"
+    GITLEAKS_ALLOW = "gitleaks:allow"
+    GITLEAKSIGNORE = "fingerprint"
 
 
 _PATTERNS = {
     Form.NOQA: re.compile(r"#\s*noqa\b(?::\s*[A-Za-z]+\d+(?:[\s,]+[A-Za-z]+\d+)*)?", re.IGNORECASE),
     Form.TY_IGNORE: re.compile(r"#\s*ty:\s*ignore\b(?:\[[^\]]*\])?", re.IGNORECASE),
+    Form.ZIZMOR: re.compile(r"#\s*zizmor:\s*ignore\b(?:\[[^\]]*\])?"),
+    Form.GITLEAKS_ALLOW: re.compile(r"gitleaks:allow\b"),
 }
 _REASON = re.compile(r" -- \s*\S")
 
@@ -47,20 +55,46 @@ def _unexplained_in(comment: str, form: Form) -> int:
     return count
 
 
+def _fingerprints(text: str) -> tuple[int, ...]:
+    """Find the fingerprint lines of a `.gitleaksignore` file that carry no reason.
+
+    Args:
+        text: The file's text.
+
+    Returns:
+        The line number of each fingerprint whose directly preceding line is not a `#` line with text after the `#`.
+    """
+    rows = text.splitlines()
+    return tuple(
+        number
+        for number, row in enumerate(rows, start=1)
+        if row.strip()
+        and not row.lstrip().startswith("#")
+        and not (number > 1 and rows[number - 2].lstrip().startswith("#") and rows[number - 2].lstrip()[1:].strip())
+    )
+
+
 def unexplained(text: str, form: Form) -> tuple[int, ...]:
     """Find the records of a form that carry no reason.
 
     A record's reason is the text after its codes, up to the next record's marker or the line's end; it passes when
-    it starts ` -- ` and holds a non-blank character after. Only comment tokens are read, so a marker inside a
-    string is no record.
+    it starts ` -- ` and holds a non-blank character after. A Python form reads comment tokens only, so a marker
+    inside a string is no record; a zizmor or gitleaks comment is read on each line. A `.gitleaksignore` fingerprint
+    has its reason in words on the `#` line directly above it.
 
     Args:
         text: A whole file's text.
         form: The record form.
 
     Returns:
-        The line number of each record with no reason, in order; empty when the text does not tokenize.
+        The line number of each record with no reason, in order; empty when a Python text does not tokenize.
     """
+    if form is Form.GITLEAKSIGNORE:
+        return _fingerprints(text)
+    if form in (Form.ZIZMOR, Form.GITLEAKS_ALLOW):
+        return tuple(
+            number for number, row in enumerate(text.splitlines(), start=1) for _ in range(_unexplained_in(row, form))
+        )
     lines: list[int] = []
     try:
         for token in tokenize.generate_tokens(io.StringIO(text).readline):

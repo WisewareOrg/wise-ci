@@ -6,8 +6,9 @@ import re
 import sys
 import urllib.error
 import urllib.request
+from collections.abc import Mapping
 from email.message import Message
-from typing import NamedTuple, NoReturn
+from typing import Any, NamedTuple, NoReturn
 
 from wise_ci._runner import Verdict
 
@@ -87,21 +88,34 @@ def next_page(headers: Message) -> str | None:
     return match.group(1) if match else None
 
 
+def event() -> Mapping[str, object] | None:
+    """Read the event payload at `GITHUB_EVENT_PATH`.
+
+    Returns:
+        The payload, or None when `GITHUB_EVENT_PATH` is unset, as in a local run.
+    """
+    path = os.environ.get("GITHUB_EVENT_PATH")
+    if not path:
+        return None
+    try:
+        with open(path) as handle:
+            payload: Mapping[str, object] = json.load(handle)
+    except (OSError, ValueError) as error:
+        _not_judged(f"cannot read the event at {path}: {error}")
+    return payload
+
+
 def pull_request() -> PullRequest | None:
     """Read the pull request from the event payload at `GITHUB_EVENT_PATH`.
 
     Returns:
         The pull request, or None when the payload holds none.
     """
-    path = os.environ.get("GITHUB_EVENT_PATH")
-    if not path:
+    payload = event()
+    if payload is None:
         _not_judged("GITHUB_EVENT_PATH is not set")
-    try:
-        with open(path) as handle:
-            event = json.load(handle)
-    except (OSError, ValueError) as error:
-        _not_judged(f"cannot read the event at {path}: {error}")
-    pull = event.get("pull_request")
+    pull: Any = payload.get("pull_request")
     if pull is None:
         return None
-    return PullRequest(pull["number"], pull["head"]["ref"], pull["head"]["sha"], event["repository"]["default_branch"])
+    repository: Any = payload["repository"]
+    return PullRequest(pull["number"], pull["head"]["ref"], pull["head"]["sha"], repository["default_branch"])
