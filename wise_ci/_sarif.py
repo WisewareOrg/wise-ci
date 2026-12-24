@@ -134,13 +134,8 @@ def _is_untracked(result: dict[str, Any], tracked: frozenset[str], root: Path) -
     Returns:
         False for a result with no location, and for one in a tracked file.
     """
-    locations = result.get("locations")
-    if not locations:
-        return False
-    uri = locations[0].get("physicalLocation", {}).get("artifactLocation", {}).get("uri")
-    if not isinstance(uri, str):
-        return False
-    return _repository_path(uri, root) not in tracked
+    uri = _primary_uri(result)
+    return uri is not None and _repository_path(uri, root) not in tracked
 
 
 def drop_untracked(sarif: dict[str, Any], *, tracked: frozenset[str], root: Path) -> int:

@@ -306,12 +306,7 @@ def _current(root: Path, lock: str, packages: Mapping[str, str]) -> Part:
         return Part(
             (f"not judged: {lock}: npm ci --dry-run exited {installed.returncode}", *errors), Verdict.NOT_JUDGED
         )
-    try:
-        tree = json.loads(listed.stdout)
-    except ValueError:
-        return Part(
-            (f"not judged: {lock}: npm ls exited {listed.returncode}", *listed.stderr.splitlines()), Verdict.NOT_JUDGED
-        )
+    tree = json.loads(listed.stdout)
     names = _extraneous(tree)
     lines = tuple(f"{lock}: {name}: in the lock and not declared" for name in names)
     return Part((*lines, *(listed.stderr.splitlines() if lines else ())), Verdict.FAILED if lines else Verdict.PASSED)

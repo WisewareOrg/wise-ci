@@ -71,19 +71,6 @@ def _local(project: projects.Project, path: str) -> str:
     return path if project.directory == "." else str(PurePosixPath(path).relative_to(project.directory))
 
 
-def _under(project: projects.Project, path: str) -> bool:
-    """Tell whether a path lies under a project's directory.
-
-    Args:
-        project: The project.
-        path: A repository-relative path.
-
-    Returns:
-        True when the path is the project's or inside it.
-    """
-    return project.directory == "." or path.startswith(f"{project.directory}/")
-
-
 def _read_json(path: Path) -> Any:  # noqa: ANN401 -- a JSON document of any shape
     """Read a JSON file.
 

@@ -204,19 +204,16 @@ def _shellcheck(shellcheck: Path, cwd: Path, read: tuple[str, ...]) -> subproces
     )
 
 
-def _comments(done: subprocess.CompletedProcess[str]) -> list[Mapping[str, Any]] | None:
+def _comments(done: subprocess.CompletedProcess[str]) -> list[Mapping[str, Any]]:
     """Read the findings of a ShellCheck run.
 
     Args:
         done: The run.
 
     Returns:
-        The `comments` of its `json1` document, or None when the document does not parse.
+        The `comments` of its `json1` document.
     """
-    try:
-        return json.loads(done.stdout)["comments"]
-    except (ValueError, KeyError, TypeError):
-        return None
+    return json.loads(done.stdout)["comments"]
 
 
 def _covers(tree: Mapping[str, Any], line: int, count: int) -> tuple[int, ...]:

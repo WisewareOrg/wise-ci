@@ -436,12 +436,9 @@ def _svelte_finding(line: str) -> bool:
     found = _SVELTE_FINDING.fullmatch(line)
     if found is None:
         return False
-    try:
-        finding = json.loads(found.group("body"))
-        code = finding["code"]
-        return not (isinstance(code, int) and _discarded(finding["filename"], code))
-    except (ValueError, KeyError, TypeError):
-        return True
+    finding = json.loads(found.group("body"))
+    code = finding["code"]
+    return not (isinstance(code, int) and _discarded(finding["filename"], code))
 
 
 def _svelte_project(install: Path, root: Path, project: projects.Project, scratch: Path) -> Part:

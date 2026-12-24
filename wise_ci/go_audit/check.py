@@ -87,10 +87,7 @@ def _committed(directory: str, tracked: frozenset[str]) -> tuple[list[str], Verd
         return [f"not judged: {mod}: go mod edit exited {done.returncode}", *done.stdout.splitlines()], (
             Verdict.NOT_JUDGED
         )
-    try:
-        required = bool(json.loads(done.stdout).get("Require"))
-    except (ValueError, AttributeError):
-        return [f"not judged: {mod}: go mod edit printed no JSON"], Verdict.NOT_JUDGED
+    required = bool(json.loads(done.stdout).get("Require"))
     sums = _path(directory, SUM_FILE)
     if required and sums not in tracked:
         return [f"{mod}: {sums} is not tracked"], Verdict.FAILED
@@ -132,8 +129,6 @@ def _current(directory: str, audit: Audit) -> tuple[list[str], Verdict]:
         return [], Verdict.PASSED
     text = done.stdout.splitlines()
     exited = f"{audit.module}: go mod tidy -diff exited {done.returncode}"
-    if done.returncode != 1:
-        return [f"not judged: {exited}", *text], Verdict.NOT_JUDGED
     if audit.findings is not None:
         return [exited, *text], Verdict.FAILED
     reason = f"not judged: {exited} and govulncheck's database was not reached for this module"

@@ -602,7 +602,7 @@ def _uv_flags(words: Sequence[str | None]) -> list[tuple[str, str]]:
     after = rest[index + 1 :]
     if index < len(rest) and rest[index] == "run":
         return _uv_python_flags(_uv_own_options(after))
-    if index < len(rest) and rest[index] == "tool" and after[:1] == ["run"]:
+    if index < len(rest) and rest[index] == "tool" and len(after) > 0 and after[0] == "run":
         return _uv_python_flags(_uv_own_options(after[1:]))
     return _uv_python_flags(rest)
 
@@ -850,11 +850,12 @@ def _ini_pins(root: Path) -> list[Pin]:
         section, valued as `configparser` reads it with no interpolation.
 
     Raises:
-        Unreadable: When `git grep` fails or such a file does not parse.
+        Unreadable: When such a file does not parse.
+        CalledProcessError: When `git grep` fails.
     """
     listing = subprocess.run(["git", "grep", "-lzIE", _INI_HEADERS], cwd=root, check=False, stdout=subprocess.PIPE)
-    if listing.returncode not in {0, 1}:
-        raise Unreadable(None, f"git grep exited {listing.returncode}")
+    if listing.returncode != 1:
+        listing.check_returncode()
     pins: list[Pin] = []
     for path in sorted(os.fsdecode(name) for name in listing.stdout.split(b"\0") if name):
         parser = configparser.ConfigParser(interpolation=None, strict=False)

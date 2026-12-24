@@ -28,8 +28,6 @@ def _objects(report: bytes) -> list[dict[str, Any]]:
         if place >= len(text):
             return objects
         document, place = decoder.raw_decode(text, place)
-        if not isinstance(document, dict):
-            raise ValueError("a stream object is not an object")
         objects.append(document)
 
 

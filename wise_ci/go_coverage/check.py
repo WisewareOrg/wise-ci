@@ -117,7 +117,7 @@ def _objects(text: str) -> list[dict[str, Any]]:
         text: The stream.
 
     Returns:
-        Each object, in order; text that is not an object is skipped.
+        Each object, in order.
     """
     decoder = json.JSONDecoder()
     found: list[dict[str, Any]] = []
@@ -126,15 +126,8 @@ def _objects(text: str) -> list[dict[str, Any]]:
         if text[place].isspace():
             place += 1
             continue
-        try:
-            value, place = decoder.raw_decode(text, place)
-        except ValueError:
-            place = text.find("\n", place)
-            if place < 0:
-                break
-            continue
-        if isinstance(value, dict):
-            found.append(value)
+        value, place = decoder.raw_decode(text, place)
+        found.append(value)
     return found
 
 
