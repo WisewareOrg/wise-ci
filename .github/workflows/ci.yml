@@ -74,6 +74,9 @@ jobs:
           version: 2026.12.15
           add_shims_to_path: false
           cache: false
+        env:
+          # The plain job deselects the CLI classes, so the 560 MB bundle is not installed.
+          MISE_DISABLE_TOOLS: github:github/codeql-action
 
       - name: Every test in the tree, no coverage
         run: just test-plain

@@ -46,7 +46,8 @@ check.
 CI runs every pytest command through a `just` recipe, never the tool directly, so a broken recipe
 fails the CI step that calls it the same way it would fail a developer running it by hand. The
 pytest job of `ci.yml` sits outside the entry, since a gate cannot be the only judge of itself:
-`test-plain` runs `just test-plain`, every test in the tree with no coverage and nothing excluded.
+`test-plain` runs `just test-plain`, every test in the tree with no coverage but the query-set contract test's CodeQL CLI classes, which
+run in the measured job and not in this one, whose mise step skips the CodeQL bundle.
 The measure is the entry's: its `python_coverage` check runs wise-ci's own tests measured and fails
 under 100% over the product code, which [`../wise_ci/python_coverage/README.md`](../wise_ci/python_coverage/README.md)
 defines. `wise-ci.toml` states the `system/` tier, which that run leaves out, and wise-ci keeps no
@@ -54,8 +55,8 @@ coverage configuration of its own.
 
 ## Running tests locally
 
-`just --list` shows every recipe. `just test-plain` runs every test in the tree, no coverage, nothing
-excluded; its command line is in the `justfile`. The measured run is `uv run --locked wise-ci python_coverage`.
+`just --list` shows every recipe. `just test-plain` runs every test in the tree, no coverage, but
+the CodeQL CLI classes of `wise_ci/cpp/codeql_test.py`; its command line is in the `justfile`. The measured run is `uv run --locked wise-ci python_coverage`.
 Both are the same locally and in CI.
 
 The tests of `arch` and `pr_title` run the real LikeC4 and commitlint, which the session's `npm_cache`
