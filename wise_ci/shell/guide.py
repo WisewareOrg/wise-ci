@@ -7,7 +7,7 @@ from typing import Any, cast
 FUNCTION_NAME = re.compile(r"^[a-z][a-z0-9_]*(::[a-z][a-z0-9_]*)*$")
 CONSTANT_NAME = re.compile(r"^[A-Z][A-Z0-9_]*$")
 TODO = re.compile(r"^\s*TODO\b(?!\([^()\s]+\):)")
-INCLUDES = frozenset({"set", "source", ".", "shopt", "unset", "load"})
+INCLUDES = frozenset({"set", "source", ".", "shopt", "unset", "load", "readonly", "export"})
 SEALING = frozenset({"readonly", "export"})
 DECLARING = frozenset({"declare", "typeset"})
 LOOPS = frozenset({"ForClause", "WhileClause"})
@@ -78,6 +78,19 @@ def _literal(word: Mapping[str, Any]) -> str | None:
     """
     parts = word["Parts"]
     return parts[0]["Value"] if len(parts) == 1 and parts[0]["Type"] == "Lit" else None
+
+
+def _leading_literal(word: Mapping[str, Any]) -> str:
+    """Read the literal a word starts with, up to what it expands or quotes.
+
+    Args:
+        word: One word.
+
+    Returns:
+        The first part's value when it is a literal, else the empty string.
+    """
+    first = word["Parts"][0]
+    return first["Value"] if first["Type"] == "Lit" else ""
 
 
 def _first_word(command: Mapping[str, Any]) -> str | None:
@@ -209,19 +222,28 @@ def _between(problems: list[Problem], statements: list[Mapping[str, Any]], first
     )
 
 
-def _declared(command: Mapping[str, Any]) -> tuple[bool, list[str]]:
-    """Read a declaration clause.
+def _declared(command: Mapping[str, Any]) -> tuple[bool, list[str]] | None:
+    """Read a declaration, which shfmt gives as a `DeclClause` in bash and as a plain call in POSIX.
 
     Args:
-        command: A `DeclClause`.
+        command: A statement's command.
 
     Returns:
-        Whether it makes constants or exports, and the names it declares; none for `export -f` and `declare -p`.
+        None when the command is no declaration; else whether it makes constants or exports, and the names it
+        declares, none for `export -f` and `declare -p`.
     """
-    variant = command["Variant"]["Value"]
-    arguments = command.get("Args", [])
-    flags = "".join(_literal(argument["Value"]) or "" for argument in arguments if "Name" not in argument)
-    names = [argument["Name"]["Value"] for argument in arguments if "Name" in argument]
+    if command["Type"] == "DeclClause":
+        variant = command["Variant"]["Value"]
+        arguments = command.get("Args", [])
+        flags = "".join(_literal(argument["Value"]) or "" for argument in arguments if "Name" not in argument)
+        names = [argument["Name"]["Value"] for argument in arguments if "Name" in argument]
+    elif command["Type"] == "CallExpr" and _first_word(command) in SEALING | DECLARING:
+        variant = cast("str", _first_word(command))
+        words = [_leading_literal(word) for word in command["Args"][1:]]
+        flags = "".join(word for word in words if word.startswith("-"))
+        names = [word.partition("=")[0] for word in words if not word.startswith("-")]
+    else:
+        return None
     if "f" in flags or "p" in flags:
         return False, []
     sealing = variant in SEALING or (variant in DECLARING and ("r" in flags or "x" in flags))
@@ -238,16 +260,16 @@ def _constants(problems: list[Problem], tree: Mapping[str, Any], first_line: int
     """
     sealed = set()
     for node in _nodes(tree):
-        if node.get("Type") == "DeclClause":
-            sealing, names = _declared(node)
-            if sealing:
-                sealed.update(names)
+        declaration = _declared(node) if "Type" in node else None
+        if declaration is not None and declaration[0]:
+            sealed.update(declaration[1])
     for statement in _outside_functions(tree.get("Stmts", [])):
         command = statement.get("Cmd")
         if command is None:
             continue
-        if command["Type"] == "DeclClause":
-            sealing, names = _declared(command)
+        declaration = _declared(command)
+        if declaration is not None:
+            sealing, names = declaration
             for name in names if sealing else []:
                 if not CONSTANT_NAME.match(name):
                     problems.append(
