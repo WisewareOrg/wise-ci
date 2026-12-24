@@ -1,51 +1,84 @@
-"""Reads the commands a tracked Python file spawns with a literal `subprocess` or `os.system` call."""
+"""Reads the commands a tracked Python file spawns with a literal `subprocess`, `os` or `asyncio` call."""
 
 import ast
 from pathlib import Path
+from typing import NamedTuple
 
 from wise_ci import _commands, _text
 from wise_ci._commands import Command
 from wise_ci.python.file_set import file_set
 
-_SPAWNING = frozenset({"run", "call", "check_call", "check_output", "Popen"})
+
+class Launch(NamedTuple):
+    """Where a spawning function holds its command.
+
+    Attributes:
+        position: The index of the positional argument that holds the command.
+        keyword: The keyword argument that holds it when no positional argument does, or None.
+        spread: Whether the positional arguments themselves are the command's words.
+    """
+
+    position: int
+    keyword: str | None
+    spread: bool
 
 
-def _subprocess_names(tree: ast.AST) -> frozenset[str]:
-    """Find the spawning names a file binds with `from subprocess import`.
+_SUBPROCESS = Launch(0, "args", False)
+_LAUNCHES = {
+    "subprocess.run": _SUBPROCESS,
+    "subprocess.call": _SUBPROCESS,
+    "subprocess.check_call": _SUBPROCESS,
+    "subprocess.check_output": _SUBPROCESS,
+    "subprocess.Popen": _SUBPROCESS,
+    "os.system": Launch(0, None, False),
+    "os.posix_spawn": Launch(1, None, False),
+    "os.posix_spawnp": Launch(1, None, False),
+    "asyncio.create_subprocess_shell": Launch(0, None, False),
+    "asyncio.create_subprocess_exec": Launch(0, None, True),
+}
+
+
+def _bindings(tree: ast.AST) -> dict[str, str]:
+    """Find the qualified names a file's imports bind.
 
     Args:
         tree: The file's syntax tree.
 
     Returns:
-        The local names that stand for a spawning `subprocess` function.
+        Each local name mapped to the dotted name it stands for.
     """
-    return frozenset(
-        alias.asname or alias.name
-        for node in ast.walk(tree)
-        if isinstance(node, ast.ImportFrom) and node.module == "subprocess"
-        for alias in node.names
-        if alias.name in _SPAWNING
-    )
+    bound: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                bound[alias.asname or alias.name.split(".")[0]] = (
+                    alias.name if alias.asname else alias.name.split(".")[0]
+                )
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            for alias in node.names:
+                bound[alias.asname or alias.name] = f"{node.module}.{alias.name}"
+    return bound
 
 
-def _spawns(call: ast.Call, names: frozenset[str]) -> bool:
-    """Tell whether a call spawns a command.
+def _launch(call: ast.Call, bound: dict[str, str]) -> Launch | None:
+    """Find where a call holds its command when it spawns one.
 
     Args:
         call: The call.
-        names: The local names bound by `from subprocess import`.
+        bound: The qualified names the file's imports bind.
 
     Returns:
-        True for `subprocess.<spawning function>`, `os.system` and a bound spawning name.
+        The call's launch form, None when the call is not a spawning function.
     """
     function = call.func
     if isinstance(function, ast.Name):
-        return function.id in names
-    if isinstance(function, ast.Attribute) and isinstance(function.value, ast.Name):
-        if function.value.id == "subprocess":
-            return function.attr in _SPAWNING
-        return function.value.id == "os" and function.attr == "system"
-    return False
+        name = bound.get(function.id)
+    elif isinstance(function, ast.Attribute) and isinstance(function.value, ast.Name):
+        module = bound.get(function.value.id)
+        name = None if module is None else f"{module}.{function.attr}"
+    else:
+        return None
+    return _LAUNCHES.get(name) if name else None
 
 
 def _word(element: ast.expr, leading: bool) -> str | None:
@@ -68,26 +101,35 @@ def _word(element: ast.expr, leading: bool) -> str | None:
     return "python" if leading and is_executable else None
 
 
-def _read(path: str, call: ast.Call) -> tuple[Command, ...]:
+def _read(path: str, call: ast.Call, launch: Launch) -> tuple[Command, ...]:
     """Read the commands of one spawning call.
 
     Args:
         path: The file's repository-relative path.
         call: The call.
+        launch: Where the call holds its command.
 
     Returns:
-        The commands its first argument names, none when the argument is neither a list of string constants nor one
-        string constant.
+        The commands its command argument names, none when that argument is neither a list or tuple of string
+        constants nor one string constant.
     """
-    if not call.args:
+    if launch.spread:
+        elements: list[ast.expr] | None = call.args
+    else:
+        found = call.args[launch.position] if len(call.args) > launch.position else None
+        for keyword in call.keywords:
+            if found is None and launch.keyword is not None and keyword.arg == launch.keyword:
+                found = keyword.value
+        if isinstance(found, ast.List | ast.Tuple):
+            elements = found.elts
+        elif isinstance(found, ast.Constant) and isinstance(found.value, str):
+            return _commands.parse(found.value, path=path, line=call.lineno, kind="script")
+        else:
+            elements = None
+    if not elements:
         return ()
-    first = call.args[0]
-    if isinstance(first, ast.List):
-        words = tuple(_word(element, place == 0) for place, element in enumerate(first.elts))
-        return (Command(path, call.lineno, "script", words, ()),)
-    if isinstance(first, ast.Constant) and isinstance(first.value, str):
-        return _commands.parse(first.value, path=path, line=call.lineno, kind="script")
-    return ()
+    words = tuple(_word(element, place == 0) for place, element in enumerate(elements))
+    return (Command(path, call.lineno, "script", words, ()),)
 
 
 def commands(root: Path) -> tuple[Command, ...]:
@@ -109,11 +151,13 @@ def commands(root: Path) -> tuple[Command, ...]:
             tree = ast.parse(text or "")
         except SyntaxError:
             continue
-        names = _subprocess_names(tree)
+        bound = _bindings(tree)
         calls = sorted(
-            (node for node in ast.walk(tree) if isinstance(node, ast.Call) and _spawns(node, names)),
+            (node for node in ast.walk(tree) if isinstance(node, ast.Call)),
             key=lambda node: (node.lineno, node.col_offset),
         )
         for call in calls:
-            found.extend(_read(path, call))
+            launch = _launch(call, bound)
+            if launch is not None:
+                found.extend(_read(path, call, launch))
     return tuple(found)
