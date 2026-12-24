@@ -1,11 +1,12 @@
 # 0002 — Define the org Python standards once in wise-ci, run them by one command, and type-check with ty
 
 **Status:** accepted
-**Decided:** 2026-11-22 (WiseGncDesign issue 19 discovery; wise-ci issue 93)
-**Rev:** 2
+**Decided:** 2026-12-24 (wise-ci issue 169 run each language standard's off-the-shelf tools)
+**Rev:** 3
 
 ## Revisions
 
+- **rev 3** — 2026-12-24 — the floor check removed: ruff's configuration ships in wise-ci with the rest, and a repository is held to it by the check running that file, not by a floor over its own (wise-ci issue 169 run each language standard's off-the-shelf tools).
 - **rev 2** — 2026-12-23 — consumption, meaning how a repository takes and runs the Python checks, its one command and its required context included, superseded by ADR 0003 rev 1 (wise-ci issue 158 make wise-ci one entry that a repository pins once and runs once).
 - **rev 1** — 2026-11-22 — first written (wise-ci issue 93 build the org Python standard).
 
@@ -16,25 +17,20 @@ one, and that the lint and docstring gates (ruff, interrogate, pydoclint) were c
 repository with no local entry point, so they drift. The constraints:
 
 - the standards are defined once, here, and run by one command identically in CI and locally;
-- ruff is read by the editor from the repository, so its configuration cannot live only here;
+- ruff is read by the editor from the repository, so the repository must be able to reach its configuration;
 - a repository cannot opt out of the standards by editing its own configuration.
 
 ## Decision
 
-- **Two checks.** `check-python` runs ruff check, ruff format, interrogate, pydoclint and ty against
-  the repository at the working directory, ty pointed at its `.venv`; `check-python-floor` holds the
-  repository's `pyproject.toml` to the floor below. Tools are `==`-pinned in wise-ci, and a
-  consuming repository takes `check-python` as a `tool.uv.sources` git dependency, which brings the
-  same pins into its venv. Each passes, running no tool, in a repository that tracks no Python.
-- **Configuration.** `[tool.ruff]` stays in each repository, held to the floor. Everything else
-  ships inside `check-python`: interrogate and pydoclint options are passed by flag, ty runs on its
-  default rules. A repository deletes its own `[tool.interrogate]` and `[tool.pydoclint]`.
-- **The floor is an exact allowlist**, so drift is impossible by construction: `[tool.ruff]` may hold
-  only the floor's values plus the repository-specific `src`; side configuration is rejected too, a
-  tracked `ruff.toml`, `.ruff.toml` or `ty.toml` anywhere and a `[tool.ruff]` or `[tool.ty]` in a
-  non-root `pyproject.toml`; a repository tracking Python has a root `pyproject.toml`; a repository
-  tracking no Python passes. The values are
-  [`wise_ci/python_floor/README.md`](../../wise_ci/python_floor/README.md)'s.
+- **One check.** `check-python` runs ruff check, ruff format, interrogate, pydoclint and ty against
+  the repository at the working directory, ty pointed at its `.venv`. Tools are `==`-pinned in
+  wise-ci, and a consuming repository takes `check-python` as a `tool.uv.sources` git dependency,
+  which brings the same pins into its venv. It passes, running no tool, in a repository that tracks
+  no Python.
+- **Configuration ships inside `check-python`.** The settings of ruff, interrogate, pydoclint and ty
+  are files passed to each tool, so a repository's own configuration cannot change the verdict. A
+  repository that wants its editor to read the ruff rules points its `[tool.ruff]` at the shipped
+  file with `extend`, and holds no second list.
 - **Scope is every tracked `.py` file, with no exclusions.** interrogate and pydoclint receive
   `git ls-files '*.py'`; ruff and ty honour `.gitignore`.
 - **The type checker is ty**, on its default rules. It is beta
@@ -61,10 +57,9 @@ default level.
   configuration inheritance.
 - **ty's central configuration gap.** ty has no `extends` (astral-sh/ty issue 2137 is open) and
   `--config-file` replaces the project's configuration. A central base file was therefore not
-  available, which is why the configuration ships inside `check-python` and why the floor exists.
-- **A byte-identical copy of a central ruff configuration in each repository.** Rejected for the
-  allowlist: the floor holds the values themselves, and a repository keeps `src`, which is
-  repository-specific.
+  available, which is why the configuration ships inside `check-python`.
+- **A byte-identical copy of a central ruff configuration in each repository.** Rejected: ruff's
+  `extend` reads the shipped file, so no copy exists to drift.
 - **ty's recurring false positive.** scipy `Rotation * Rotation` is flagged as
   `missing-union-attribute`; adopting repositories suppress each site with a per-site
   `ty: ignore[missing-union-attribute]` instead of turning the rule off.
@@ -76,6 +71,5 @@ default level.
   unless pointed at the venv, and their diagnostics may differ from CI's.
 - A repository with compiled or generated modules must build them before `check-python`, or ty
   reports them unresolved.
-- Adoption is zero findings with no baseline, per repository, as its own ticket; only
-  `check-python-floor` becomes a required status-check context.
+- Adoption is zero findings with no baseline, per repository, as its own ticket; the one `wise-ci` job is the required status-check context.
 - ty's diagnostics may move on any version bump.

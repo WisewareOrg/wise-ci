@@ -13,7 +13,7 @@
 
 How does a repository run every wise-ci check that applies to it, in CI and locally? The need: a repository pins
 wise-ci once, states no check, and receives a check added in wise-ci through its normal version update. This decision
-replaces how a check is consumed in ADR 0001 rev 2 and ADR 0002 rev 2; what those two choose for their own checks
+replaces how a check is consumed in ADR 0001 rev 2 and ADR 0002 rev 3; what those two choose for their own checks
 stands.
 
 Constraints: the checks run on GitHub Actions and on a developer's machine; Renovate already moves a repository's
