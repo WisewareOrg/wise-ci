@@ -136,13 +136,13 @@ class TestSarifReview:
         """
         self.repo.write(path, "")
 
-        review = check.sarif_review(self.repo.root, seeds())
+        review = check.sarif_review(self.repo.root, without_fprime_results(seeds()))
 
         assert review.not_analysed == (not_extracted(path),), f"the review was {review!r}"
 
     def test_a_file_the_extracted_list_lacks_that_is_not_in_the_file_set_is_no_entry(self) -> None:
         """The expected list names `flight/Unextracted.cpp`, which the repository does not track: no entry."""
-        review = check.sarif_review(self.repo.root, seeds())
+        review = check.sarif_review(self.repo.root, without_fprime_results(seeds()))
 
         assert review.not_analysed == (), f"the review was {review!r}"
 
@@ -157,7 +157,7 @@ class TestSarifReview:
 
     def test_no_expected_list_raises_nothing(self) -> None:
         """The review does not read the baseline's expected list."""
-        document = without_notifications(seeds(), EXPECTED)
+        document = without_fprime_results(without_notifications(seeds(), EXPECTED))
 
         review = check.sarif_review(self.repo.root, document)
 
