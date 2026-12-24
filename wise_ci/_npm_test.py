@@ -1,37 +1,16 @@
-"""Specifies the npm install: its cache key and base, its pinned Node, its cache and its failure."""
+"""Specifies the npm install: its pinned Node, its cache and its failure."""
 
 import importlib.resources
 import json
 import os
-import platform
 import re
-import sys
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
-from wise_ci import _npm, _testing
+from wise_ci import _cache, _npm, _testing
 from wise_ci._runner import Verdict
-
-CACHE_KEYS = [
-    pytest.param(
-        b"lock one",
-        "20adf566ae5cbdd97d7b841efebead0f1dcae2304cd0859dc4c374361750844d-plan9-zz9",
-        id="lock-one",
-    ),
-    pytest.param(
-        b"lock two",
-        "7e7664cca9ccc35cf6c8cd56527b22f12d5bfbfbd15b72366c6f552f6abd51e1-plan9-zz9",
-        id="lock-two",
-    ),
-]
-
-CACHE_BASES = [
-    pytest.param({"XDG_CACHE_HOME": "/xdg", "HOME": "/home/u"}, Path("/xdg/wise-ci"), id="xdg-set"),
-    pytest.param({"HOME": "/home/u"}, Path("/home/u/.cache/wise-ci"), id="xdg-unset"),
-    pytest.param({"XDG_CACHE_HOME": "", "HOME": "/home/u"}, Path("/home/u/.cache/wise-ci"), id="xdg-empty"),
-]
 
 
 class TestNpm:
@@ -90,33 +69,6 @@ class TestNpm:
         )
         return path
 
-    @pytest.mark.parametrize(("lock", "expected"), CACHE_KEYS)
-    def test_cache_key_is_the_sha256_of_the_lock_then_platform_and_machine(self, lock: bytes, expected: str) -> None:
-        """The cache key is the lock's SHA-256, then the platform and the machine.
-
-        Args:
-            lock: The lock's bytes.
-            expected: The key.
-        """
-        self.monkeypatch.setattr(sys, "platform", "plan9")
-        self.monkeypatch.setattr(platform, "machine", lambda: "zz9")
-
-        key = _npm.cache_key(lock)
-
-        assert key == expected, f"cache_key({lock!r}) was {key!r}, expected {expected!r}"
-
-    @pytest.mark.parametrize(("environ", "expected"), CACHE_BASES)
-    def test_cache_base_follows_xdg_cache_home_else_home(self, environ: dict[str, str], expected: Path) -> None:
-        """The cache base follows `XDG_CACHE_HOME`, else `HOME`.
-
-        Args:
-            environ: The environment.
-            expected: The cache base.
-        """
-        base = _npm.cache_base(environ)
-
-        assert base == expected, f"cache_base({environ}) was {base}, expected {expected}"
-
     def test_install_runs_under_the_pinned_node_not_the_callers(self) -> None:
         """The install runs under the wheel's Node even with a failing `node` first on `PATH`."""
         d = self.manifest(self.tmp_path / "a_check")
@@ -131,17 +83,17 @@ class TestNpm:
         d = self.manifest(self.tmp_path / "a_check")
         self.monkeypatch.setenv("PATH", _testing.decoy_path(self.tmp_path / "decoy"))
         first = _npm.install(d)
-        environments = _testing.record_child_environments(self.monkeypatch)
+        children = _testing.record_children(self.monkeypatch)
 
         second = _npm.install(d)
 
         assert second == first, f"the second install returned {second}, expected {first}"
-        assert environments == [], f"a cache hit ran {len(environments)} child process(es)"
+        assert children == [], f"a cache hit ran {len(children)} child process(es)"
 
     def test_a_failed_npm_ci_is_not_judged_and_leaves_nothing(self) -> None:
         """A failed `npm ci` exits not judged and leaves no install behind."""
         d = self.manifest(self.tmp_path / "a_check", packages=("left-pad",))
-        final = _npm.cache_base(os.environ) / d.name / _npm.cache_key((d / "package-lock.json").read_bytes())
+        final = _cache.cache_base(os.environ) / d.name / _cache.cache_key((d / "package-lock.json").read_bytes())
 
         with pytest.raises(SystemExit) as stop:
             _npm.install(d)
@@ -150,7 +102,7 @@ class TestNpm:
             rf"^a_check: npm ci failed \(exit [1-9][0-9]*\) installing into {re.escape(str(final))}"
             r"; needs the npm registry on first use$"
         )
-        left = _npm.cache_base(os.environ) / d.name
+        left = _cache.cache_base(os.environ) / d.name
         assert stop.value.code == Verdict.NOT_JUDGED, f"exit code was {stop.value.code}"
         assert re.search(message, self.capfd.readouterr().err, re.MULTILINE), f"no line matched {message}"
         assert not left.exists() or not list(left.iterdir()), f"the failed install left {list(left.iterdir())}"
@@ -160,11 +112,12 @@ class TestNpm:
         d = self.manifest(self.tmp_path / "a_check")
         self.monkeypatch.setenv("GITHUB_TOKEN", "ghp_kept_out")
         self.monkeypatch.setenv("UNRELATED", "kept-out")
-        environments = _testing.record_child_environments(self.monkeypatch)
+        children = _testing.record_children(self.monkeypatch)
 
         _npm.install(d)
 
-        assert len(environments) == 1, f"{len(environments)} child processes ran, expected 1"
+        environments = [child.env for child in children]
+        assert len(children) == 1, f"{len(children)} child processes ran, expected 1"
         assert environments == [_npm.child_env()], f"the child saw {environments}, expected exactly child_env()"
 
     @pytest.mark.parametrize(
@@ -203,6 +156,6 @@ class TestNpm:
 
         installed = _npm.install(d)
 
-        expected = _npm.cache_base(os.environ) / "a_check" / _npm.cache_key((d / "package-lock.json").read_bytes())
+        expected = _cache.cache_base(os.environ) / "a_check" / _cache.cache_key((d / "package-lock.json").read_bytes())
         assert installed == expected, f"install returned {installed}, expected {expected}"
         assert installed.is_dir(), f"{installed} is not a directory"

@@ -248,7 +248,7 @@ class TestChildEnvironment:
             tmp_path: A fresh temporary directory.
             monkeypatch: The pytest monkeypatch fixture.
         """
-        self.environments = _testing.record_child_environments(monkeypatch)
+        self.children = _testing.record_children(monkeypatch)
         monkeypatch.chdir(tmp_path)
         monkeypatch.setattr(os, "execvpe", self.record_exec)
         monkeypatch.setattr(sys, "argv", ["likec4", "--version"])
@@ -263,7 +263,7 @@ class TestChildEnvironment:
             args: Its arguments.
             env: Its environment.
         """
-        self.environments.append(dict(env))
+        self.children.append(_testing.Child([file, *args], dict(env), None))
 
     @pytest.mark.parametrize("drive", CHILD_ENV)
     def test_each_child_process_gets_exactly_the_npm_child_environment(self, drive: Callable[[], None]) -> None:
@@ -274,6 +274,7 @@ class TestChildEnvironment:
         """
         drive()
 
-        assert self.environments == [_npm.child_env()], (
-            f"children started with the environments {self.environments}, expected one with exactly child_env()"
+        environments = [child.env for child in self.children]
+        assert environments == [_npm.child_env()], (
+            f"children started with the environments {environments}, expected one with exactly child_env()"
         )

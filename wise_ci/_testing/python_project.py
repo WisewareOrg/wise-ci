@@ -10,6 +10,8 @@ from wise_ci._testing.repo import FixtureRepo
 PYPROJECT = "pyproject.toml"
 GITIGNORE = ".gitignore"
 GITIGNORE_TEXT = ".venv/\n"
+PYTHON_VERSION = ".python-version"
+PYTHON_VERSION_TEXT = "3.13.2\n"
 MODULE = "clean.py"
 MODULE_TEXT = '''"""A module every tool passes."""
 
@@ -90,11 +92,12 @@ def pyproject(
 
 
 def build(repo: FixtureRepo) -> None:
-    """Write the floor-conformant `pyproject.toml`, the `.gitignore` of a tool directory and one clean module.
+    """Write the floor-conformant `pyproject.toml`, the `.gitignore`, the interpreter pin and one clean module.
 
     Args:
         repo: The repository to write into.
     """
     repo.write(PYPROJECT, pyproject())
     repo.write(GITIGNORE, GITIGNORE_TEXT)
+    repo.write(PYTHON_VERSION, PYTHON_VERSION_TEXT)
     repo.write(MODULE, MODULE_TEXT)

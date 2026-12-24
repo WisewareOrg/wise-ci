@@ -1,8 +1,11 @@
 """Test plumbing shared by the checks' tests; never shipped."""
 
 import os
+import shutil
 import subprocess
+from collections.abc import Iterable
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 
@@ -84,19 +87,33 @@ def decoy_path(directory: Path) -> str:
     return f"{directory}{os.pathsep}{os.environ['PATH']}"
 
 
-def record_child_environments(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, str]]:
+class Child(NamedTuple):
+    """One recorded child process.
+
+    Attributes:
+        args: The command and its arguments.
+        env: The environment the call passed, empty when it passed none.
+        cwd: The working directory the call passed, or None when it passed none.
+    """
+
+    args: list[str]
+    env: dict[str, str]
+    cwd: Path | None
+
+
+def record_children(monkeypatch: pytest.MonkeyPatch) -> list[Child]:
     """Put a recorder in place of `subprocess.run`; it answers success and starts nothing.
 
     Args:
         monkeypatch: The patcher that undoes the change.
 
     Returns:
-        The `env` of each call, in order; a call made with no `env` records an empty mapping.
+        Each call's arguments, `env` and `cwd`, in order; a call made with no `env` records an empty mapping.
     """
-    environments: list[dict[str, str]] = []
+    children: list[Child] = []
 
     def record(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
-        """Record the `env` of one call.
+        """Record one call.
 
         Args:
             args: The command.
@@ -106,8 +123,27 @@ def record_child_environments(monkeypatch: pytest.MonkeyPatch) -> list[dict[str,
             A successful completed process.
         """
         env = kwargs.get("env")
-        environments.append(dict(env) if isinstance(env, dict) else {})
+        cwd = kwargs.get("cwd")
+        children.append(Child(list(args), dict(env) if isinstance(env, dict) else {}, Path(str(cwd)) if cwd else None))
         return subprocess.CompletedProcess(args, 0)
 
     monkeypatch.setattr(subprocess, "run", record)
-    return environments
+    return children
+
+
+def isolated_path(directory: Path, names: Iterable[str]) -> str:
+    """Build a `PATH` holding only the named executables, each a symlink to the one the current `PATH` finds.
+
+    Args:
+        directory: Where the links go; created when absent.
+        names: The executables the `PATH` must hold.
+
+    Returns:
+        `directory`, as a `PATH` value.
+    """
+    directory.mkdir(parents=True, exist_ok=True)
+    for name in names:
+        found = shutil.which(name)
+        assert found is not None, f"{name} is not on the current PATH"
+        (directory / name).symlink_to(found)
+    return str(directory)

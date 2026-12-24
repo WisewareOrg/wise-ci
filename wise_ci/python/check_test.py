@@ -20,12 +20,13 @@ from pathlib import Path
 
 import pytest
 
+from wise_ci import _testing
 from wise_ci._runner import Verdict
 from wise_ci._testing import python_project
 from wise_ci._testing.repo import FixtureRepo, Run
 from wise_ci.python import check, fixtures
 
-TOOLS = ("ruff check", "ruff format", "interrogate", "pydoclint", "ty")
+TOOLS = ("toolchain", "ruff check", "ruff format", "interrogate", "pydoclint", "ty")
 HEADER = re.compile(r"^python: (.+)$", re.MULTILINE)
 NO_PYTHON_LINE = "python: no Python — no tracked .py files."
 NOT_JUDGED_LINE = "not judged — no .venv at ./.venv; run uv sync first"
@@ -34,6 +35,7 @@ IGNORED_GITIGNORE = f"{python_project.GITIGNORE_TEXT}ignored/\n"
 
 # Each pinned tool's own output when it fails the tool's seed, never when it passes.
 MARKERS = {
+    "toolchain": "not one X.Y.Z line",
     "ruff check": "F401",
     "ruff format": "would be reformatted",
     "interrogate": "FAILED",
@@ -43,6 +45,7 @@ MARKERS = {
 
 # seed name -> (file name, text). Each trips its own tool.
 SEEDS = {
+    "toolchain": (".python-version", "3.12\n"),
     "ruff check": (
         "seed_ruff_check.py",
         '"""An unused import."""\n\nimport os\n',
@@ -305,6 +308,24 @@ class TestPython:
         assert MARKERS[tool] in sections[tool], f"{tool}'s section lacks its marker: {sections[tool]!r}"
         assert name in sections[tool], f"{tool}'s section does not name {name}: {sections[tool]!r}"
 
+    def test_without_mise_the_toolchain_part_is_not_judged_and_the_other_parts_still_run(self, tmp_path: Path) -> None:
+        """With a tracked mise file and no `mise` on `PATH`, the toolchain section is the one not-judged line.
+
+        Args:
+            tmp_path: The case's temporary directory.
+        """
+        self.repo.write("mise.toml", '[tools]\nnode = "24.22.3"\n')
+        path = _testing.isolated_path(tmp_path / "bin", ["git"])
+
+        run = self.repo.launch("python", PATH=path)
+
+        sections = self.sections(run)
+        assert run.verdict == "not judged", f"verdict was {run.verdict!r}, expected 'not judged'; output:\n{run.output}"
+        assert sections["toolchain"].strip() == "not judged: mise is not on PATH", (
+            f"toolchain: {sections['toolchain']!r}"
+        )
+        assert list(sections) == list(TOOLS), f"sections were {list(sections)!r}, expected every part in order"
+
     def test_every_tool_runs_even_when_earlier_ones_fail(self) -> None:
         """Every tool runs and reports its own seed even when earlier tools fail."""
         for name, text in SEEDS.values():
@@ -331,6 +352,7 @@ class TestPython:
         assert NOT_JUDGED_LINE in sections["ty"].splitlines(), f"ty's section was {sections['ty']!r}"
         for tool in TOOLS[:-1]:
             assert "not judged" not in sections[tool], f"{tool}'s section holds a not-judged line"
+        for tool in TOOLS[1:-1]:
             assert sections[tool].strip(), f"{tool}'s section is empty"
 
     def test_a_nested_tracked_file_is_checked_by_interrogate_and_pydoclint(self) -> None:
@@ -389,7 +411,7 @@ class TestPython:
 
         assert run.verdict == "passed", f"verdict was {run.verdict!r}, expected 'passed'; output:\n{run.output}"
 
-    @pytest.mark.parametrize("seeded", TOOLS)
+    @pytest.mark.parametrize("seeded", TOOLS[1:])
     def test_a_tracked_file_under_a_gitignored_path_is_still_reported(self, seeded: str) -> None:
         """A tracked `.py` file under a gitignored path, holding a seed, is reported in its own tool's section.
 
