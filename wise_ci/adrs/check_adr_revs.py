@@ -351,6 +351,25 @@ def wrapped_citations(where: str, rows: list[tuple[int, str, bool]]) -> list[str
     return problems
 
 
+def revless_links(where: str, number: int, line: str) -> list[str]:
+    """Name each ADR cited as a reference-style link or a raw `<a href>`, which carry no rev.
+
+    Args:
+        where: The file's path relative to the repository root.
+        number: The line number.
+        line: The line's text.
+
+    Returns:
+        One problem string per such citation.
+    """
+    return [
+        f"{where}:{number}: cites an ADR as a {form}, which carries no rev — write it inline as `[ADR NNNN rev M](...)`"
+        for form, pattern in (("reference-style link", REF_DEF), ("raw <a href>", RAW_HREF))
+        for target in pattern.findall(line)
+        if ADR_FILE.match(target.split("#")[0].split("/")[-1])
+    ]
+
+
 def check_citations(
     root: Path, decisions: Path, index: Path, revs: dict[str, int], collided: set[str], problems: list[str]
 ) -> int:
@@ -408,14 +427,9 @@ def check_citations(
                         judge(revs, collided, where, number, titled.group(1), titled.group(2), title, historical)
                     )
 
-            for form, pattern in (("reference-style link", REF_DEF), ("raw <a href>", RAW_HREF)):
-                for target in pattern.findall(line):
-                    if ADR_FILE.match(target.split("#")[0].split("/")[-1]):
-                        judged["link"] += 1
-                        problems.append(
-                            f"{where}:{number}: cites an ADR as a {form}, which carries no rev — "
-                            f"write it inline as `[ADR NNNN rev M](...)`"
-                        )
+            revless = revless_links(where, number, line)
+            judged["link"] += len(revless)
+            problems.extend(revless)
 
             for match in CITATION.finditer(line):
                 # A title already judged above; judging it again would report one defect twice.

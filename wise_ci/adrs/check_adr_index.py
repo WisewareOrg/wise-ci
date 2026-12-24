@@ -35,22 +35,17 @@ def destination(value: str) -> str:
     return raw[2:] if raw.startswith("./") else raw
 
 
-def main(root: Path) -> int:
-    """Check that the decisions directory and its index agree.
+def numbered_files(decisions_dir: Path, problems: list[str]) -> dict[str, str]:
+    """Collect the ADR files of the decisions directory by number.
 
     Args:
-        root: The repository root; unused, since the check reads the working directory.
+        decisions_dir: The `docs/decisions` directory.
+        problems: The problem lines collected so far; findings are appended to it.
 
     Returns:
-        1 if the directory and its index disagree, else 0.
+        Each ADR file name, keyed by its number; a number carried twice keeps its first file.
     """
-    decisions_dir = Path.cwd() / "docs" / "decisions"
-
-    problems = []
-
-    files = {}
-    rows = {}
-
+    files: dict[str, str] = {}
     for name in sorted(os.listdir(decisions_dir)):
         if name in ("README.md", "TEMPLATE.md") or not name.endswith(".md"):
             continue
@@ -67,6 +62,23 @@ def main(root: Path) -> int:
             problems.append(f"number {match.group(1)} is carried by two files: {files[match.group(1)]}, {name}")
         else:
             files[match.group(1)] = name
+    return files
+
+
+def main(root: Path) -> int:
+    """Check that the decisions directory and its index agree.
+
+    Args:
+        root: The repository root; unused, since the check reads the working directory.
+
+    Returns:
+        1 if the directory and its index disagree, else 0.
+    """
+    decisions_dir = Path.cwd() / "docs" / "decisions"
+
+    problems = []
+    files = numbered_files(decisions_dir, problems)
+    rows = {}
 
     index_text = (decisions_dir / "README.md").read_text(encoding="utf-8")
 

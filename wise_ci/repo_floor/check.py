@@ -244,6 +244,31 @@ def own_contributing_guides(api_url: str, repo: str, ref: str | None) -> list[st
     return found
 
 
+def fetch_floor(api_url: str, ref: str | None) -> dict[str, Any]:
+    """Fetch and parse the floor file.
+
+    Args:
+        api_url: The GitHub API base URL.
+        ref: The commit or branch to read the floor at.
+
+    Returns:
+        The parsed floor; a failed fetch, decode or parse exits NOT_JUDGED.
+    """
+    floor_url = f"{api_url}/repos/{FLOOR_OWNER_REPO}/contents/{FLOOR_PATH}?ref={ref}"
+    status, _headers, body = _github.request(floor_url)
+    if status != 200:
+        broken(f"floor fetch returned {status} for {floor_url}")
+    try:
+        content = base64.b64decode(cast("dict[str, Any]", body)["content"]).decode()
+    except (TypeError, KeyError, ValueError) as e:
+        broken(f"floor response could not be decoded: {e}")
+    try:
+        floor = yaml.safe_load(content)
+    except yaml.YAMLError as e:
+        broken(f"floor is not valid YAML: {e}")
+    return cast("dict[str, Any]", floor)
+
+
 def main() -> Verdict:
     """Fetch the floor and the live rulesets, compare them, and report.
 
@@ -259,19 +284,7 @@ def main() -> Verdict:
     # tested against itself before it merges; every other case reads main.
     ref = pr_head_sha if pull and repo.lower() == FLOOR_OWNER_REPO.lower() else "main"
 
-    floor_url = f"{api_url}/repos/{FLOOR_OWNER_REPO}/contents/{FLOOR_PATH}?ref={ref}"
-    status, _headers, body = _github.request(floor_url)
-    if status != 200:
-        broken(f"floor fetch returned {status} for {floor_url}")
-    try:
-        content = base64.b64decode(cast("dict[str, Any]", body)["content"]).decode()
-    except (TypeError, KeyError, ValueError) as e:
-        broken(f"floor response could not be decoded: {e}")
-    try:
-        floor = yaml.safe_load(content)
-    except yaml.YAMLError as e:
-        broken(f"floor is not valid YAML: {e}")
-
+    floor = fetch_floor(api_url, ref)
     validate_floor_shape(floor)
 
     live_entries = []
