@@ -1,11 +1,13 @@
 """Reads the repository's `wise-ci.toml`: the only code that opens it."""
 
 import subprocess
+import sys
 import tomllib
 from pathlib import Path
 from typing import NamedTuple
 
 FILE = "wise-ci.toml"
+NO_SYSTEM = "not judged: wise-ci.toml states no [tests] system, which this check requires (README § Versioning)"
 
 
 class ConfigError(Exception):
@@ -16,9 +18,13 @@ class Config(NamedTuple):
     """The repository's `wise-ci.toml`, read.
 
     Attributes:
+        system: The `[tests] system` locations, `()` when stated empty, or None when absent.
+        product_code: The `[tests] product-code` locations, `()` when absent.
         prepare: The `[environment] prepare` argv, or None when absent.
     """
 
+    system: tuple[str, ...] | None
+    product_code: tuple[str, ...]
     prepare: tuple[str, ...] | None
 
 
@@ -58,6 +64,28 @@ def _table(parent: dict[str, object], key: str, allowed: set[str]) -> dict[str, 
     return value
 
 
+def _strings(table: dict[str, object], key: str, section: str) -> tuple[str, ...] | None:
+    """Take a list of strings out of a table.
+
+    Args:
+        table: The table holding it.
+        key: The key.
+        section: The table's name, for the message.
+
+    Returns:
+        The strings, or None when the key is absent.
+
+    Raises:
+        ConfigError: When the value is not a list of strings.
+    """
+    value = table.get(key)
+    if value is None:
+        return None
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        raise ConfigError(f"[{section}] {key} must be a list of strings")
+    return tuple(value)
+
+
 def read(root: Path) -> Config | None:
     """Read the repository's `wise-ci.toml`.
 
@@ -80,14 +108,30 @@ def read(root: Path) -> Config | None:
     except tomllib.TOMLDecodeError as error:
         raise ConfigError(f"{FILE} does not parse: {error}") from error
     for name in data:
-        if name != "environment":
+        if name not in ("environment", "tests"):
             raise ConfigError(f"unknown key {name!r}")
     environment = _table(data, "environment", {"prepare"})
-    prepare = environment.get("prepare")
-    if prepare is None:
-        return Config(None)
-    if not isinstance(prepare, list) or not all(isinstance(item, str) for item in prepare):
-        raise ConfigError("[environment] prepare must be a list of strings")
-    if not prepare:
+    tests = _table(data, "tests", {"system", "product-code"})
+    prepare = _strings(environment, "prepare", "environment")
+    if prepare is not None and not prepare:
         raise ConfigError("[environment] prepare must not be empty")
-    return Config(tuple(prepare))
+    return Config(_strings(tests, "system", "tests"), _strings(tests, "product-code", "tests") or (), prepare)
+
+
+def load(root: Path, check: str) -> Config | None:
+    """Read the repository's `wise-ci.toml` for a check, which ends not judged when the file is not valid.
+
+    Args:
+        root: The repository's root.
+        check: The check's name, for the line it prints.
+
+    Returns:
+        What `read` returns.
+    """
+    from wise_ci._runner import Verdict  # here, since `_runner` imports this module
+
+    try:
+        return read(root)
+    except ConfigError:
+        print(f"{check}: {FILE} is not valid; its row in the table names the cause", file=sys.stderr)
+        sys.exit(Verdict.NOT_JUDGED)

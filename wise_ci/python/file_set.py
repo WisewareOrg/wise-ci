@@ -8,6 +8,7 @@ from pathlib import Path
 from wise_ci import _shebang
 
 SUFFIXES = (".py", ".pyi")
+TEST_NAMES = ("*_test.py", "conftest.py")
 _INTERPRETER = re.compile(r"python(3(\.\d+t?)?)?")
 _INLINE_METADATA = re.compile(rb"^# /// script\r?$", re.MULTILINE)
 

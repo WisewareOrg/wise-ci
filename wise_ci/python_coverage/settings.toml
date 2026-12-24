@@ -1,0 +1,13 @@
+[tool.coverage.run]
+branch = true
+patch = ["subprocess"]
+concurrency = ["thread", "multiprocessing"]
+
+[tool.coverage.report]
+exclude_lines = [
+  '^\s*((async )?def .*?)?[\])]+(\s*->.*?)?:\s*\.\.\.\s*$',
+  '^\s*if (typing\.)?TYPE_CHECKING:',
+]
+partial_branches = []
+fail_under = 100
+show_missing = true
