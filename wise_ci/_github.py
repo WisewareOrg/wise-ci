@@ -57,7 +57,9 @@ def request(url: str, payload: bytes | None = None) -> tuple[int, Message, objec
     if token:
         headers["Authorization"] = f"Bearer {token}"
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers=headers, data=payload)) as response:  # noqa: S310 -- the URL is built from the https GitHub API base
+        request = urllib.request.Request(url, headers=headers, data=payload)
+        # The URL is built from the https GitHub API base.
+        with urllib.request.urlopen(request) as response:  # noqa: S310
             if response.status != 200:
                 return response.status, response.headers, None
             try:

@@ -11,6 +11,7 @@ GLOBS = ("*.py",)
 CODEQL = {"language": "python", "build-mode": "none"}
 file_set = partial(_steps.files, GLOBS)
 
+TOOLS = ("aqua:BurntSushi/ripgrep",)
 _AUDIT = (
     "set -o pipefail; uv export --locked --no-emit-project --no-hashes -q"
     " | pip-audit -r /dev/stdin -s pypi --no-deps --disable-pip"
@@ -26,9 +27,10 @@ STEPS = (
     Step("pytest", (sys.executable, "-c", _COVERAGE, "{pkg}/coverage.toml"), LOCK, each=True),
     # After the tests, whose `uv run --locked` syncs the environment ty reads.
     Step("ty", ("ty", "check", "--config-file", "{pkg}/ty.toml", "--python", ".venv")),
+    _steps.LINE_LENGTH,
     _steps.UTF8,
     Step("uv lock", ("uv", "lock", "--check"), LOCK, each=True),
     Step("pip-audit", ("bash", "-c", _AUDIT), LOCK, each=True),
 )
 
-main = partial(_steps.run, NAME, GLOBS, STEPS, anchor="uv.lock")
+main = partial(_steps.run, NAME, GLOBS, STEPS, TOOLS, anchor="uv.lock")

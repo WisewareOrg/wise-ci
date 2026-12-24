@@ -110,7 +110,9 @@ def test_a_program_missing_where_the_step_runs_is_not_judged(
 def test_a_stated_key_becomes_the_commands_words_and_an_absent_one_is_not_judged(
     repo: FixtureRepo, capfd: pytest.CaptureFixture[str]
 ) -> None:
-    """`{toml:table.key}` is the list, or the one string, `wise-ci.toml` states; a missing or empty key, or a file, is not judged.
+    """`{toml:table.key}` is the list, or the one string, `wise-ci.toml` states.
+
+    A missing or empty key, or a missing file, is not judged.
 
     Args:
         repo: The repository.
