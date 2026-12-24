@@ -131,27 +131,19 @@ def _objects(text: str) -> list[dict[str, Any]]:
     return found
 
 
-def _events(text: str) -> tuple[list[dict[str, Any]], list[str]]:
+def _events(text: str) -> list[dict[str, Any]]:
     """Read `go test -json`'s stream, one event to a line.
 
     Args:
         text: The stream.
 
     Returns:
-        The events in order, and the lines that are no event.
+        The events in order.
+
+    Raises:
+        json.JSONDecodeError: When a line is no JSON.
     """
-    events: list[dict[str, Any]] = []
-    other: list[str] = []
-    for line in text.splitlines():
-        try:
-            value = json.loads(line)
-        except ValueError:
-            value = None
-        if isinstance(value, dict):
-            events.append(value)
-        else:
-            other.append(line)
-    return events, other
+    return [json.loads(line) for line in text.splitlines()]
 
 
 def _packages(root: Path, directory: str, text: str) -> tuple[Package, ...]:
@@ -298,13 +290,13 @@ def _judge(
             "-json",
             *(package.path for package in measured),
         )
-        events, other = _events(done.stdout)
+        events = _events(done.stdout)
         if done.returncode not in (0, 1) or not events:
             return Judged(_not_judged(mod, "go test", done), [], [], [], [Verdict.NOT_JUDGED])
         tests, skips, _ = _stream([package.path for package in measured], events)
         measured_run = report.read(profile)
     if done.returncode != 0 and not tests:
-        return Judged([*_not_judged(mod, "go test", done), *other], skips, [], [], [Verdict.NOT_JUDGED])
+        return Judged(_not_judged(mod, "go test", done), skips, [], [], [Verdict.NOT_JUDGED])
     verdicts = [Verdict.FAILED if done.returncode == 1 else Verdict.PASSED, Verdict.FAILED if skips else Verdict.PASSED]
     names = {f"{package.path}/{name}": path for package in every for name, path in package.files.items()}
     reached = {names[key]: found for key, found in (measured_run or {}).items() if key in names}
