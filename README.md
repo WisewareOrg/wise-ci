@@ -3,7 +3,9 @@
 Authored CI checks, packaged as one distribution, `wise-ci`, for other repositories to
 depend on. Every check is a module of one package, `wise_ci/<check>/`, and one command,
 `uv run --locked wise-ci`, runs them all and prints a verdict for each. A repository pins wise-ci once,
-by commit, in its dev dependencies.
+by commit, in its dev dependencies. The tools the checks run come from the distribution too: the PyPI
+ones are pinned in its `pyproject.toml`, the Node ones in each check's own `package.json` and lock, and every other
+one in `wise_ci/_tools/mise.toml` and its lock, installed through mise as a check first runs it.
 
 ## Writing a check
 
@@ -11,7 +13,10 @@ A check is a directory directly under `wise_ci/` holding `__init__.py`, `check.p
 Every entry there whose name does not start with `_` or `.` must be one: the runner finds checks by
 listing the directory, and an entry that is not a check, or that fails to import or lacks the
 interface, is reported "not judged", naming it, while the rest still run and the run fails. A
-`_`-prefixed entry is shared code and is never a check. The check's `__init__.py` holds only a module
+`_`-prefixed entry is shared code and is never a check: code that checks of more than one language use
+is a `_`-prefixed module (`_mise.py`, `_toolchain.py`, `_records.py`), and code that only one language's checks
+share lives in that language's static check, `wise_ci/<language>/`, which the language's other checks import (for
+example `python_coverage` imports `wise_ci.python.file_set`). The check's `__init__.py` holds only a module
 docstring. Its `README.md` is the one home of the check's behaviour, its rulings and what it does not
 catch.
 

@@ -53,6 +53,13 @@ under 100% over the product code, which [`../wise_ci/python_coverage/README.md`]
 defines. `wise-ci.toml` states the `system/` tier, which that run leaves out, and wise-ci keeps no
 coverage configuration of its own.
 
+## The toolchains the tests need
+
+A test never skips for want of a toolchain. Each language's shared builder in `wise_ci/_testing/` asserts, as its
+setup's own check, that the toolchain wise-ci's root `mise.toml` pins (`go`, `node`, bash and the C++ compiler among
+them) is on `PATH` at that version, and fails in one sentence naming the tool, the version expected and the one found.
+Run `mise install` at the root first; a host without the pin fails every case that needs it, never passes it.
+
 ## Running tests locally
 
 `just --list` shows every recipe. `just test-plain` runs every test in the tree, no coverage, but
@@ -64,4 +71,6 @@ fixture installs once per session into a session-owned cache: they need the npm 
 session's first install, and `git` on `PATH`.
 
 On a host whose pinned conda binaries load only through a loader variable, such as NixOS under nix-ld, the `shell_tests` rows
-fail locally because the check's environment passes no loader variable.
+fail locally because the check's environment passes no loader variable. The same host cannot run the CodeQL
+contract test (`wise_ci/cpp/codeql_test.py`'s CLI classes) either: the CodeQL CLI needs `/bin/bash` and `/bin/sh`, which
+a NixOS host lacks, so that test runs in CI.
