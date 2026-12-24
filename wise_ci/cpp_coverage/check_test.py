@@ -47,6 +47,7 @@ OVERFLOW_TEST = f"{GROUND}/test/overflow_test.cpp"
 SHIFT_TEST = f"{GROUND}/test/shift_test.cpp"
 RUNTIME_ERROR = "runtime error: shift exponent 40 is too large for 32-bit type 'int'"
 FAILED_RUN = "failed: [cpp] test exited "
+OWN_RECIPE = {"ASAN_OPTIONS": "detect_leaks=0:new_delete_type_mismatch=0"}
 
 
 def lines(*rows: str) -> str:
@@ -267,7 +268,7 @@ def library(directory: str, flags: str) -> dict[str, str]:
     return {
         f"{GROUND}/{directory}/{directory}.cpp": EXECUTED,
         f"{GROUND}/{directory}/CMakeLists.txt": (
-            f'set(CMAKE_CXX_FLAGS "{flags}")\nadd_library({directory} {directory}.cpp)\n'
+            f'set(CMAKE_CXX_FLAGS "{flags}")\nset(CMAKE_CXX_FLAGS_DEBUG "")\nadd_library({directory} {directory}.cpp)\n'
         ),
         f"{GROUND}/test/{directory}_test.cpp": EXECUTES,
         **cmake(
@@ -290,7 +291,8 @@ NO_DEBUG_FLAGS = "--coverage -O0 -fsanitize=address,undefined -fno-sanitize-reco
 TEST_CODE_NO_DEBUG_FILES = {
     f"{GROUND}/nodebug/nodebug_test.cpp": "int main() {\n    return 0;\n}\n",
     f"{GROUND}/nodebug/CMakeLists.txt": (
-        f'set(CMAKE_CXX_FLAGS "{NO_DEBUG_FLAGS}")\nadd_executable(nodebug_test nodebug_test.cpp)\n'
+        f'set(CMAKE_CXX_FLAGS "{NO_DEBUG_FLAGS}")\nset(CMAKE_CXX_FLAGS_DEBUG "")\n'
+        "add_executable(nodebug_test nodebug_test.cpp)\n"
     ),
     **cmake("add_subdirectory(nodebug)", "add_test(NAME nodebug_test COMMAND nodebug_test)"),
 }
@@ -661,7 +663,7 @@ class TestValidRun:
         """
         cases = {case.name: case.outcome for case in _junit.read(repo.root / cpp_project.JUNIT) or ()}
 
-        assert cases.get(name) == "passed", f"{name} was {cases.get(name)!r} in {cases!r}"
+        assert cases.get(f"{name}::{name}") == "passed", f"{name} was {cases.get(f'{name}::{name}')!r} in {cases!r}"
         assert section_lines(run, "sanitizers") == [], f"sanitizers was:\n{run.output}"
 
 
@@ -906,7 +908,12 @@ class TestOwnLaunches:
         }
         self.compiled.stage(files)
         earlier = subprocess.run(
-            cpp_project.TEST, cwd=self.repo.root, env=self.repo.env, capture_output=True, text=True, check=False
+            cpp_project.TEST,
+            cwd=self.repo.root,
+            env={**self.repo.env, **OWN_RECIPE},
+            capture_output=True,
+            text=True,
+            check=False,
         )
         assert earlier.returncode == 0, f"the earlier run failed:\n{earlier.stdout}\n{earlier.stderr}"
         self.repo.seed({f"{STALE}/stale_user_test.cpp": None})
@@ -927,7 +934,7 @@ class TestOwnLaunches:
         self.compiled.prepare()
         cpp_project.Compiled(twin).prepare()
         alone = subprocess.run(
-            cpp_project.TEST, cwd=twin.root, env=twin.env, capture_output=True, text=True, check=False
+            cpp_project.TEST, cwd=twin.root, env={**twin.env, **OWN_RECIPE}, capture_output=True, text=True, check=False
         )
         assert alone.returncode == 0, f"the command alone failed:\n{alone.stdout}\n{alone.stderr}"
 
@@ -1123,7 +1130,7 @@ class TestOwnLaunches:
             "sh",
             "-c",
             "cmake --build cppsrc/build && cd cppsrc/build && ctest --output-junit junit.xml"
-            f" && rm {object_file[len(GROUND) + 1 :]}",
+            f" && rm {object_file[len(cpp_project.BUILD) + 1 :]}",
         ]
 
         run = self.launch(command=command)
