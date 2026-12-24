@@ -49,6 +49,23 @@ class TestLongLines:
 
         assert found == ([2] if long else []), f"long_lines was {found} for a line of {len(line)} characters"
 
+    @pytest.mark.parametrize(
+        "text",
+        [
+            pytest.param(f"{SHORT}\r\n{'x' * 130} z\r\n{SHORT}\r\n", id="crlf-line-ends"),
+            pytest.param(f"{SHORT}\n{'x' * 100}\r{'y' * 30} z\n{SHORT}\n", id="a-lone-cr-is-not-a-line-end"),
+        ],
+    )
+    def test_lines_are_split_on_lf_alone(self, text: str) -> None:
+        """Only LF ends a line, so the long line is the second whether the text uses CRLF or holds a lone CR.
+
+        Args:
+            text: The text under test, its second line over 120 characters ending in an argument.
+        """
+        found = _text.long_lines(text)
+
+        assert found == [2], f"long_lines was {found}, expected [2]"
+
 
 class TestDecode:
     """`decode` over files on disk."""
