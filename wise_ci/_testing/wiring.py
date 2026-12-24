@@ -123,6 +123,18 @@ class ToolchainWiring(Wiring):
         expected = list(self.PARTS if self.PRINTED is None else self.PRINTED)
         assert list(found) == expected, f"sections were {list(found)!r}, expected {expected!r}"
 
+    def test_a_recipe_shfmt_cannot_parse_makes_the_toolchain_part_not_judged_naming_the_recipe(self) -> None:
+        """A tracked recipe holding a stray `fi` leaves the toolchain section one not-judged line naming its first line."""
+        self.repo.write("justfile", "build:\n    echo a\n    fi\n")
+
+        run = self.repo.launch(self.CHECK)
+
+        found = _testing.sections(run.output, self.CHECK)
+        assert run.verdict == "not judged", f"verdict was {run.verdict!r}, expected 'not judged'; output:\n{run.output}"
+        assert found.get("toolchain", "").strip() == "not judged: justfile:2: does not parse", (
+            f"toolchain: {found.get('toolchain')!r}; output:\n{run.output}\n{run.stderr}"
+        )
+
 
 class JunitWiring(Wiring):
     """A report that does not parse makes the part reading it not judged.

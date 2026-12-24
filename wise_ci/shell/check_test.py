@@ -640,6 +640,18 @@ class TestShell:
         assert found == lines, f"toolchain's section was {found}; output:\n{run.output}\n{run.stderr}"
         assert (run.verdict == "passed") == (not lines), f"verdict was {run.verdict!r}; output:\n{run.output}"
 
+    def test_a_recipe_shfmt_cannot_parse_makes_set_line_and_inline_not_judged_and_every_part_still_prints(self) -> None:
+        """A stray `fi` in a recipe leaves `set line` and `inline` one not-judged line each, and prints every part."""
+        self.repo.write(JUSTFILE, "build:\n    echo a\n    fi\n")
+        line = f"not judged: {JUSTFILE}:2: does not parse"
+
+        run = self.repo.launch(CHECK)
+
+        assert run.verdict == "not judged", f"verdict was {run.verdict!r}; output:\n{run.output}\n{run.stderr}"
+        assert list(_testing.sections(run.output, CHECK)) == list(PARTS), f"output:\n{run.output}"
+        assert lines_of(run, "set line") == [line], f"set line's section was {lines_of(run, 'set line')!r}"
+        assert lines_of(run, "inline") == [line], f"inline's section was {lines_of(run, 'inline')!r}"
+
     def test_a_repository_with_a_justfile_and_no_shell_file_runs_inline_alone(self, tmp_path: Path) -> None:
         """`inline` fails the recipe's variable; every other part prints that there is no shell file.
 
