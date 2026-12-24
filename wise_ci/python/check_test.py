@@ -23,6 +23,7 @@ import pytest
 from wise_ci import _testing
 from wise_ci._runner import Verdict
 from wise_ci._testing import python_project
+from wise_ci._testing.gitleaks import MARKER
 from wise_ci._testing.repo import FixtureRepo, Run
 from wise_ci.python import check, fixtures
 
@@ -393,6 +394,15 @@ VALID_VARIANTS = {
             "    if n <= 0:",
             "        raise ValueError(n)",
             "    return n",
+        ),
+    ),
+    "a zizmor ignore and an allow comment with no reason": (
+        "valid_other_records.py",
+        module(
+            '"""A module whose comments record other tools\' suppressions, each with no reason."""',
+            "",
+            "# zizmor: ignore[unpinned-uses]",
+            f"# {MARKER}",
         ),
     ),
     "a documented script": ("bin/documented", SCRIPT),
