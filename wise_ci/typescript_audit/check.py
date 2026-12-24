@@ -300,12 +300,8 @@ def _current(root: Path, lock: str, packages: Mapping[str, str]) -> Part:
         installed = _npm_run(scratch, *_CI)
         listed = _npm_run(scratch, *_LS)
     errors = tuple(installed.stderr.splitlines())
-    if installed.returncode == 1:
-        return Part((f"{lock}: npm ci --dry-run exited 1", *errors), Verdict.FAILED)
     if installed.returncode != 0:
-        return Part(
-            (f"not judged: {lock}: npm ci --dry-run exited {installed.returncode}", *errors), Verdict.NOT_JUDGED
-        )
+        return Part((f"{lock}: npm ci --dry-run exited {installed.returncode}", *errors), Verdict.FAILED)
     tree = json.loads(listed.stdout)
     names = _extraneous(tree)
     lines = tuple(f"{lock}: {name}: in the lock and not declared" for name in names)

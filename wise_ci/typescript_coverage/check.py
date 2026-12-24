@@ -205,14 +205,13 @@ def _judge(
         )
         results = _results(root, _read_json(scratch / "tests.json"))
         measured = report.read(scratch / "coverage" / "coverage-final.json", root)
-    if done.returncode not in {0, 1}:
-        line = f"not judged: {directory}: vitest exited {done.returncode}"
-        return Judged([*done.stderr.splitlines(), line], [], [], [], [Verdict.NOT_JUDGED])
     if results is None:
         line = f"not judged: {directory}: vitest wrote no JSON report"
         return Judged([*done.stderr.splitlines(), line], [], [], [], [Verdict.NOT_JUDGED])
     failing, skipped = results
-    verdicts = [Verdict.FAILED if done.returncode == 1 or failing else Verdict.PASSED]
+    if done.returncode != 0 and not failing:
+        failing = [f"{directory}: vitest exited {done.returncode}"]
+    verdicts = [Verdict.FAILED if failing else Verdict.PASSED]
     verdicts.append(Verdict.FAILED if skipped else Verdict.PASSED)
     if measured is None:
         line = f"not judged: {directory}: vitest wrote no readable coverage report"
