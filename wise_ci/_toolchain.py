@@ -961,7 +961,7 @@ def managers(root: Path, language: Language) -> tuple[Pin, ...]:
         variables in a mise file's `[env]`, an Actions `env:` and a command, and its commands' interpreter flags.
 
     Raises:
-        Unreadable: When a file that holds such a pin does not parse.
+        Unreadable: When a file that holds such a pin does not parse, or a body a command is read from is `Unparsed`.
     """
     step_files = set(_workflows.step_files(root))
     pins: list[Pin] = []
@@ -975,15 +975,19 @@ def managers(root: Path, language: Language) -> tuple[Pin, ...]:
             pins.extend(_dockerfile_environment(root, path))
     if language == "cpp":
         pins.extend(_ini_pins(root))
-    for command in _commands.commands(root):
+    try:
+        commands = _commands.commands(root)
+        justfiles = _commands.justfiles(root) if language == "bash" else ()
+    except _commands.Unparsed as error:
+        raise Unreadable(f"{error.path}:{error.line}", _DOES_NOT_PARSE) from error
+    for command in commands:
         if command.kind != "script":
             pins.extend(_command_pins(language, command))
-    if language == "bash":
-        pins.extend(
-            Pin(justfile.path, "set shell", "")
-            for justfile in _commands.justfiles(root)
-            if justfile.shell and "/" in justfile.shell[0] and PurePosixPath(justfile.shell[0]).name == "bash"
-        )
+    pins.extend(
+        Pin(justfile.path, "set shell", "")
+        for justfile in justfiles
+        if justfile.shell and "/" in justfile.shell[0] and PurePosixPath(justfile.shell[0]).name == "bash"
+    )
     return tuple(sorted(pins))
 
 
