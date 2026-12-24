@@ -40,7 +40,8 @@ def _line(text: str, root: Path, tracked: Collection[str]) -> str | None:
 
     Returns:
         `<location>: AddressSanitizer: <kind>`, the location being the first frame of the report's own stack that is
-        in a tracked file, else its first frame as written; None when the text holds no report.
+        in a tracked file, else its first frame as written, and `AddressSanitizer: <kind>` alone for a report with no
+        frame; None when the text holds no report.
     """
     lines = text.splitlines()
     start = next((at for at, line in enumerate(lines) if _ERROR.search(line)), None)
@@ -57,8 +58,23 @@ def _line(text: str, root: Path, tracked: Collection[str]) -> str | None:
             break
     named = next(((name, number) for path, number in frames if (name := _tracked(path, root, tracked))), None)
     place = named or (frames[0] if frames else None)
-    where = f"{place[0]}:{place[1]}" if place else "no frame"
-    return f"{where}: AddressSanitizer: {kind['kind']}"
+    where = f"{place[0]}:{place[1]}: " if place else ""
+    return f"{where}AddressSanitizer: {kind['kind']}"
+
+
+def _no_report(text: str) -> str:
+    """Read a log that holds no report as a line.
+
+    Args:
+        text: The log's text.
+
+    Returns:
+        `an AddressSanitizer log holds no report: <its last non-blank line, as written>`, or the words alone when the
+        log has no non-blank line.
+    """
+    last = next((line for line in reversed(text.splitlines()) if line.strip()), None)
+    base = "an AddressSanitizer log holds no report"
+    return base if last is None else f"{base}: {last}"
 
 
 def reports(directory: Path, root: Path, tracked: Collection[str]) -> tuple[str, ...]:
@@ -70,12 +86,14 @@ def reports(directory: Path, root: Path, tracked: Collection[str]) -> tuple[str,
         tracked: The repository's tracked files.
 
     Returns:
-        One line for each log, in the order of the files' names; a log holding no report reads `<name>: no report`.
+        One line for each log, in the order of the files' names; a log holding no report reads
+        `an AddressSanitizer log holds no report: <its last non-blank line>`, or without the colon and line when it has
+        none.
     """
     found: list[str] = []
     for path in sorted(directory.glob("asan.*"), key=lambda each: each.name):
         text = path.read_text(encoding="utf-8", errors="replace")
-        found.append(_line(text, root, tracked) or f"{path.name}: no report")
+        found.append(_line(text, root, tracked) or _no_report(text))
     return tuple(found)
 
 

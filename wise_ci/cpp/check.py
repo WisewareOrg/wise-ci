@@ -10,7 +10,6 @@ failed if any part failed.
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -968,7 +967,7 @@ def _tidy_part(tree: Tree, flight: Flight) -> Part:
 
 
 def _fpp_tool(name: str) -> str:
-    """Find an FPP tool on the `PATH`, else beside the running interpreter.
+    """Find an FPP tool beside the running interpreter.
 
     Args:
         name: The tool's name.
@@ -976,7 +975,7 @@ def _fpp_tool(name: str) -> str:
     Returns:
         The tool's path.
     """
-    return shutil.which(name) or str(Path(sys.executable).with_name(name))
+    return str(Path(sys.executable).with_name(name))
 
 
 def _fpp_run(tool: str, files: Sequence[str], root: Path, *options: str) -> tuple[str, list[str]]:
@@ -989,15 +988,12 @@ def _fpp_run(tool: str, files: Sequence[str], root: Path, *options: str) -> tupl
         *options: The options before the files.
 
     Returns:
-        The standard output, and the not-judged lines of a tool that cannot start or exits non-zero.
+        The standard output, and the not-judged lines of a tool that exits non-zero.
     """
     path = _fpp_tool(tool)
-    try:
-        done = subprocess.run(
-            [path, *options, *files], cwd=root, capture_output=True, encoding="utf-8", errors="replace", check=False
-        )
-    except OSError as error:
-        return "", [f"{NOT_JUDGED}{path}: {error.strerror}"]
+    done = subprocess.run(
+        [path, *options, *files], cwd=root, capture_output=True, encoding="utf-8", errors="replace", check=False
+    )
     if done.returncode != 0:
         errors = done.stderr.strip().splitlines()
         return "", [f"{NOT_JUDGED}{tool} exited {done.returncode}", *errors[-1:]]
