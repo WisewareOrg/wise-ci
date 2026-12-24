@@ -352,12 +352,18 @@ class TestRunner:
                 "wise-ci: error: argument CHECK: not allowed with argument --codeql-matrix",
                 id="a check name with --codeql-matrix",
             ),
+            pytest.param(
+                ("--codeql-go-build", "fail_a"),
+                {},
+                "wise-ci: error: argument CHECK: not allowed with argument --codeql-go-build",
+                id="a check name with --codeql-go-build",
+            ),
         ],
     )
     def test_a_refused_invocation_exits_2_before_anything_runs(
         self, argv: tuple[str, ...], tree: dict[str, str], last_line: str
     ) -> None:
-        """An unknown name, a shared package or a check name beside `--codeql-matrix` exits 2 and runs nothing.
+        """An unknown name, a shared package or a check name beside `--codeql-matrix` or `--codeql-go-build` exits 2.
 
         Args:
             argv: The arguments given to the runner.
@@ -454,6 +460,22 @@ class TestRunner:
         include = self.matrix(result)
         assert include == [
             {"language": "python", "build-mode": "none"},
+            {"language": "actions", "build-mode": "none"},
+        ], f"include was {include}"
+        assert [list(leg) for leg in include] == [["language", "build-mode"]] * 2, f"key order was {include}"
+        assert result.status == 0, f"exit status {result.status}, expected 0"
+
+    def test_the_real_go_declaration_reaches_the_matrix_as_a_manual_build(self) -> None:
+        """`go`'s own declaration reaches the matrix through the real package, with `build-mode` `manual`."""
+        self.repo.write("gosrc/go.mod", "module example.com/gosrc\n\ngo 1.26\n")
+        self.repo.write("gosrc/a.go", "// Package gosrc is a seed.\npackage gosrc\n")
+        self.repo.commit()
+
+        result = self.run("--codeql-matrix", package=_runner.PACKAGE)
+
+        include = self.matrix(result)
+        assert include == [
+            {"language": "go", "build-mode": "manual"},
             {"language": "actions", "build-mode": "none"},
         ], f"include was {include}"
         assert [list(leg) for leg in include] == [["language", "build-mode"]] * 2, f"key order was {include}"
