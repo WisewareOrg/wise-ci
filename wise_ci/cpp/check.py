@@ -67,7 +67,7 @@ STEPS = (
             "bash",
             "{pkg}/clang-tidy-flight.sh",
             "{pkg}/clang-tidy.yml",
-            "{toml:cpp.flight}",
+            "{toml?:cpp.flight}",
             "--",
             "{toml:cpp.compile-commands}",
         ),

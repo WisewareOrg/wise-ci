@@ -23,7 +23,8 @@ class Step(NamedTuple):
     In `argv`, `{files}` becomes the matched files, `{file}` the one file of an `each` run, and `{pkg}` the check's
     shipped directory. `{wheel}` is the Node wheel's directory; in an npm check, `{npm}` is the install directory
     holding `node_modules`. `{toml:table.key}` becomes the strings the repository's `wise-ci.toml` states there; a step
-    whose key is absent or empty is not judged.
+    whose key is absent or empty is not judged. `{toml?:table.key}` is the same, except that an absent or empty key
+    becomes no words. A step exiting with `Verdict.NOT_JUDGED` is not judged.
 
     Attributes:
         label: The header printed above the tool's output.
@@ -100,17 +101,19 @@ def _environment(tools: Sequence[str], npm: str | None) -> tuple[dict[str, str],
     return {**os.environ, "PATH": os.pathsep.join([*dirs, os.environ["PATH"]])}, installed
 
 
-def _stated(dotted: str) -> list[str]:
+def _stated(dotted: str, optional: bool = False) -> list[str]:
     """Read the strings `wise-ci.toml` states under a dotted key.
 
     Args:
         dotted: The table and key, such as `cpp.test`.
+        optional: Whether an absent or empty key is no strings rather than an error.
 
     Returns:
         The strings, one for a string value.
 
     Raises:
-        KeyError: The file or the key is absent, or the value is empty or is not a string or a list of strings.
+        KeyError: The file or the key is absent or empty, unless optional, or the value is not a string or a list of
+            strings.
     """
     path = Path("wise-ci.toml")
     value = tomllib.loads(path.read_text()) if path.is_file() else {}
@@ -118,9 +121,13 @@ def _stated(dotted: str) -> list[str]:
         for part in dotted.split("."):
             value = value[part]
     except KeyError:
+        if optional:
+            return []
         raise KeyError(dotted) from None
     strings = [value] if isinstance(value, str) else value
-    if not isinstance(strings, list) or not strings or not all(isinstance(each, str) for each in strings):
+    if not isinstance(strings, list) or not all(isinstance(each, str) for each in strings):
+        raise KeyError(dotted)
+    if not strings and not optional:
         raise KeyError(dotted)
     return strings
 
@@ -144,6 +151,9 @@ def _argv(step: Step, selected: list[str], file: str | None, subs: dict[str, str
             continue
         if word.startswith("{toml:"):
             argv += _stated(word[6:-1])
+            continue
+        if word.startswith("{toml?:"):
+            argv += _stated(word[7:-1], optional=True)
             continue
         word = word.replace("{file}", Path(file or "").name)
         for placeholder, value in subs.items():
@@ -220,7 +230,7 @@ def run(
 
     Returns:
         NOTHING_TO_JUDGE when no tracked file matches, FAILED when any tool exits non-zero, NOT_JUDGED when a file lies
-        under no anchor or a step's program is missing where it runs, else PASSED.
+        under no anchor, a step's program is missing where it runs or a step exits as not judged, else PASSED.
     """
     held = files(globs)
     if not held:
@@ -249,7 +259,9 @@ def run(
                 print(f"{name}: not judged, {step.needs or argv[0]} is not found in {cwd or Path()}")
                 missing = True
             else:
-                failed |= subprocess.run(argv, cwd=cwd, env=env, stderr=subprocess.STDOUT).returncode != 0
+                status = subprocess.run(argv, cwd=cwd, env=env, stderr=subprocess.STDOUT).returncode
+                missing |= status == Verdict.NOT_JUDGED
+                failed |= status not in (0, Verdict.NOT_JUDGED)
     unreached = _unreached(held, anchor) if anchor else []
     for file in unreached:
         print(f"{name}: not judged, no {anchor} at or above {file}")

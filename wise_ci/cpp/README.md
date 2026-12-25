@@ -39,7 +39,7 @@ and INT30-C, beside the default suite.
 |---|---|
 | `[cpp] test` | The measured run: the command, as a list of words, that builds and runs the unit, integration and contract tests. Absent or empty, the check is not judged. |
 | `[cpp] compile-commands` | The compilation databases the tests' build wrote, as a list of paths. Read by cppcheck and clang-tidy. Absent or empty, those steps are not judged. |
-| `[cpp] flight` | The directories of flight code (code built on F´ that is neither test code nor a language binding), as a list. clang-tidy runs over the C and C++ sources under them. Absent or empty, the step is not judged. |
+| `[cpp] flight` | The directories of flight code (code built on F´ that is neither test code nor a language binding), as a list. clang-tidy runs over the C and C++ sources under them. Absent or empty, the repository has no flight code and the step passes, saying so; a stated directory holding no tracked C or C++ source is not judged. |
 
 Not run, since no tool's exit status decides it: the compile-command reads (a unit built on F´, its `-std=`), the GCC
 flight flags, an `-isystem` of a tracked directory in the repository's own flags, the removal of a recorded `-w` or
