@@ -24,7 +24,7 @@ jobs:
   wise-ci:
     name: wise-ci
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
       pull-requests: read # the pull-request title check reads the current title
@@ -147,7 +147,7 @@ jobs:
     needs: [codeql-matrix, codeql-analysis]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     permissions:
       contents: read
       actions: read # upload-sarif reads workflow run metadata
