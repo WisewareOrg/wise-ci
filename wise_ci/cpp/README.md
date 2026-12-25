@@ -43,7 +43,10 @@ No marker comment in the source excludes anything: `no-markers` would turn the p
 with a prefix that never matches. A tracked product file the coverage run does not compile with `--coverage` has no
 counts and is left out of gcovr's report, and nothing fails: gcovr has no option that counts it as unreached (its
 `--include` lists such a file with no lines). A run the repository's test command leaves out, a Monte Carlo or parity
-run, is not measured or sanitized.
+run, is not measured or sanitized. gcov reads the build as the repository optimises it: CMake puts a build type's
+flags (`-O3` for `Release`) after `CXXFLAGS`, and in an optimised build gcov can count an executed line as unreached,
+which fails the line figure (an accessor's `return` after an `FW_ASSERT` on WiseGncDesign, counted only while
+UndefinedBehaviorSanitizer's checks put code on that line).
 
 clang-tidy takes the compiler's resource headers (`<stddef.h>` and the like) from `conda:clang`, pinned to clang-tools'
 version, through `-resource-dir`: the `clang-tools` package carries none, and without them every unit fails to parse.
