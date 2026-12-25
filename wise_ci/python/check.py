@@ -12,10 +12,6 @@ CODEQL = {"language": "python", "build-mode": "none"}
 file_set = partial(_steps.files, GLOBS)
 
 TOOLS = ("aqua:BurntSushi/ripgrep",)
-_AUDIT = (
-    "set -o pipefail; uv export --locked --no-emit-project --no-hashes -q"
-    " | pip-audit -r /dev/stdin -s pypi --no-deps --disable-pip"
-)
 _COVERAGE = "import sys; from wise_ci.python.product_coverage import main; sys.exit(main(sys.argv[1]))"
 # mise keeps the lock of a tool it installs from PyPI under `.mise`; it is no project of the repository.
 LOCK = (":(glob)**/uv.lock", ":(exclude,glob)**/.mise/**")
@@ -30,7 +26,7 @@ STEPS = (
     _steps.LINE_LENGTH,
     _steps.UTF8,
     Step("uv lock", ("uv", "lock", "--check"), LOCK, each=True),
-    Step("pip-audit", ("bash", "-c", _AUDIT), LOCK, each=True),
+    Step("pip-audit", ("bash", "{pkg}/pip-audit.sh", sys.executable), LOCK, each=True),
 )
 
 main = partial(_steps.run, NAME, GLOBS, STEPS, TOOLS, anchor="uv.lock")

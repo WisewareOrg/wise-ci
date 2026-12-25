@@ -23,6 +23,7 @@ TOOLS = (
     "conda:doxygen",
     "conda:cppcheck",
     "conda:clang-tools",
+    "conda:clang",
     "pipx:fprime-fpp",
     "aqua:BurntSushi/ripgrep",
 )
@@ -67,7 +68,7 @@ STEPS = (
             "bash",
             "{pkg}/clang-tidy-flight.sh",
             "{pkg}/clang-tidy.yml",
-            "{toml:cpp.flight}",
+            "{toml?:cpp.flight}",
             "--",
             "{toml:cpp.compile-commands}",
         ),

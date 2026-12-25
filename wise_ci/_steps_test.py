@@ -138,3 +138,30 @@ def test_a_stated_key_becomes_the_commands_words_and_an_absent_one_is_not_judged
         repo.write("wise-ci.toml", f"[t]\nnone = {stated}\n")
         assert _steps.run("x", ("*.txt",), steps[2:]) == Verdict.NOT_JUDGED
         assert "wise-ci.toml states no strings at t.none" in capfd.readouterr().out
+
+
+def test_an_optional_key_absent_or_empty_is_no_words_and_a_malformed_one_is_not_judged(
+    repo: FixtureRepo, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """`{toml?:table.key}` is the list `wise-ci.toml` states, or no words when the key is absent or empty.
+
+    Args:
+        repo: The repository.
+        capfd: The captured output.
+    """
+    steps = (Step("optional", ("echo", "[", "{toml?:t.none}", "]"), ("*.txt",)),)
+
+    assert _steps.run("x", ("*.txt",), steps) == Verdict.PASSED
+    assert "x: optional\n[ ]\n" in capfd.readouterr().out
+
+    repo.write("wise-ci.toml", "[t]\nnone = []\n")
+    assert _steps.run("x", ("*.txt",), steps) == Verdict.PASSED
+    assert "x: optional\n[ ]\n" in capfd.readouterr().out
+
+    repo.write("wise-ci.toml", '[t]\nnone = ["a"]\n')
+    assert _steps.run("x", ("*.txt",), steps) == Verdict.PASSED
+    assert "x: optional\n[ a ]\n" in capfd.readouterr().out
+
+    repo.write("wise-ci.toml", "[t]\nnone = [1]\n")
+    assert _steps.run("x", ("*.txt",), steps) == Verdict.NOT_JUDGED
+    assert "wise-ci.toml states no strings at t.none" in capfd.readouterr().out

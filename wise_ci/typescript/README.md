@@ -1,13 +1,14 @@
 # typescript
 
 Runs the org TypeScript standard over every tracked `*.ts`, `*.mts`, `*.cts` and `*.svelte` file: `eslint
---max-warnings 0` with [`eslint.config.mjs`](eslint.config.mjs), `prettier --check` with
+--max-warnings 0` with [`eslint.config.mjs`](eslint.config.mjs) (the TypeScript parser reads `*.svelte`, `*.svelte.ts` and `*.svelte.js` files, as eslint-plugin-svelte's user guide gives), `prettier --check` with
 [`prettier.json`](prettier.json), `tsc` and `svelte-check --fail-on-warnings` per tracked `tsconfig.json` through [`project.sh`](project.sh), each reading a
 temporary configuration that extends the repository's and then [`strict.json`](strict.json), the standard's compiler options, so the options reach a Svelte
 component's script too; a second `tsc` run adds `declaration` and `isolatedDeclarations` and leaves out the `*.config.ts`,
 `*.config.mts` and `*.config.cts` files, the three globs added to the `exclude` that `tsc --showConfig` gives for the
 repository's own,
-`knip` with [`knip.json`](knip.json), `vitest run` with Istanbul
+`knip` with [`knip.json`](knip.json) (its `ignoreExportsUsedInFile` for `interface` and `type` passes an exported type used in its own file, as TS-1 requires a type an exported declaration names to be exported; it passes any such use, not only one in a signature; an unused type and any function, class or variable no module imports still fail),
+`vitest run` with Istanbul
 coverage at 100% of lines and branches per directory tracking a `vitest.config.*` or `vite.config.*` (a directory where
 `vitest` is not installed is not judged), and `npm audit` per tracked `package-lock.json`, then a line-length search and a UTF-8 decode over the tracked files (below).
 Each tool's exit status is the

@@ -41,6 +41,9 @@ cache off and its shims off the `PATH`. Renovate moves the pins in `mise.toml` t
 manager, and the mise version in each workflow's step through the pattern in
 [`../renovate.json`](../renovate.json), which reads a step whose `with:` block opens with `version:`.
 
+Every workflow declares `defaults: run: shell: bash` once, so each `run:` step runs under bash with `-e` and
+`pipefail` (shell.md SH-12); no shared check reads the declaration, and a workflow added here carries it too.
+
 ## First-party source scanning
 
 The `codeql` job of [`../.github/workflows/wise-ci.yml`](../.github/workflows/wise-ci.yml) runs

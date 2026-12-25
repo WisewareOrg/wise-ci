@@ -14,8 +14,8 @@ repository tracking no such file has nothing to judge.
 | no pragma | `git grep` for `#pragma` and `_Pragma`, failing on a match and on a `git grep` error | CXX-10 |
 | measured run, sanitizers, gcovr | [`measured-run.sh`](measured-run.sh): the `[cpp] test` command, then `gcovr --config gcovr.cfg` | CXX-4, CXX-8, LANG-5, CXX-1, CXX-6 |
 | doxygen | [`doxygen.sh`](doxygen.sh): `doxygen` over the tracked headers, under [`Doxyfile`](Doxyfile) | CXX-5, the pass |
-| cppcheck | [`cppcheck.sh`](cppcheck.sh): `cppcheck --project=<database> --enable=warning,unusedFunction` with a template giving severity, CWE and id; a result of severity `error` or `warning` whose CWE the standard lists, or any `unusedFunction` result, fails | CXX-1, CXX-6, LANG-5 |
-| clang-tidy over flight code | [`clang-tidy-flight.sh`](clang-tidy-flight.sh): `clang-tidy -p <database> --config-file=clang-tidy.yml --experimental-custom-checks --warnings-as-errors=*` | CXX-1 |
+| cppcheck | [`cppcheck.sh`](cppcheck.sh): `cppcheck --project=<database> --enable=warning,unusedFunction` with a template giving severity, CWE and id; a result of severity `error` or `warning` whose CWE the standard lists, or an `unusedFunction` result located in a tracked file, fails | CXX-1, CXX-6, LANG-5 |
+| clang-tidy over flight code | [`clang-tidy-flight.sh`](clang-tidy-flight.sh): `clang-tidy -p <database> --config-file=clang-tidy.yml --experimental-custom-checks --header-filter=<the tracked headers> -resource-dir=<the conda clang's> --warnings-as-errors=*` | CXX-1 |
 | fpp-locate-defs | `fpp-locate-defs` over the tracked `.fpp` files | CXX-1, the files parse |
 
 The measured run builds with `-g --coverage -fsanitize=address,undefined -fno-sanitize-recover=all`, the GCC warning set
@@ -29,6 +29,15 @@ branches and nothing else, and test code by gcovr's `--exclude` (`mock`, `mocks`
 and is not in its report: gcovr has no option that counts it as unreached.
 A run the repository's test command leaves out, a Monte Carlo or parity run, is not measured or sanitized.
 
+clang-tidy takes the compiler's resource headers (`<stddef.h>` and the like) from `conda:clang`, pinned to clang-tools'
+version, through `-resource-dir`: the `clang-tools` package carries none, and without them every unit fails to parse.
+A clang-tidy finding in a header is reported only where the header is tracked, by `--header-filter` built from
+`git ls-files`; a header the repository does not track (a framework a build clones, an autocoder's output) is not
+judged, and a finding in a unit under a flight directory is always reported.
+The filter matches a header's path as the compiler spells it, so a tracked header reached through an un-normalised path
+or a symlink is not matched; and it lists the suffixes `.h`, `.hh`, `.H`, `.hp`, `.hxx`, `.hpp`, `.HPP`, `.h++` and
+`.tcc`, so a tracked header with another suffix is not judged.
+
 CodeQL runs the published packs the standard names, the selection in [`codeql-config.yml`](codeql-config.yml): the JSF
 queries for AV 3, 162, 180 and 202, `JPL_C` with F´'s refinements, and the CERT C queries for INT33-C, FLP32-C, INT32-C
 and INT30-C, beside the default suite.
@@ -39,15 +48,20 @@ and INT30-C, beside the default suite.
 |---|---|
 | `[cpp] test` | The measured run: the command, as a list of words, that builds and runs the unit, integration and contract tests. Absent or empty, the check is not judged. |
 | `[cpp] compile-commands` | The compilation databases the tests' build wrote, as a list of paths. Read by cppcheck and clang-tidy. Absent or empty, those steps are not judged. |
-| `[cpp] flight` | The directories of flight code (code built on F´ that is neither test code nor a language binding), as a list. clang-tidy runs over the C and C++ sources under them. Absent or empty, the step is not judged. |
+| `[cpp] flight` | The directories of flight code (code built on F´ that is neither test code nor a language binding), as a list. clang-tidy runs over the C and C++ sources under them. Absent or empty, the repository has no flight code and the step passes, saying so; a stated directory holding no tracked C or C++ source fails the step, naming it. |
 
 Not run, since no tool's exit status decides it: the compile-command reads (a unit built on F´, its `-std=`), the GCC
 flight flags, an `-isystem` of a tracked directory in the repository's own flags, the removal of a recorded `-w` or
 `-Wno-` and the judging of the warnings that remain (CXX-4), a header no unit includes compiled alone, the
-undocumented-declaration read of Doxygen's XML (`EXTRACT_ALL` switches Doxygen's own warning off), a cppcheck result's
-location in a tracked file, the Pascal-case and directory read of `fpp-locate-defs`' output, the `NOLINT` record forms,
-the sanitizer-flag read of each object, the `[tests] product-code` exception to the naming rule, and wise-ci's own
-CodeQL queries. Cyclomatic complexity (CXX-7) is held by the JSF query that CodeQL runs.
+undocumented-declaration read of Doxygen's XML (`EXTRACT_ALL` switches Doxygen's own warning off), the location in a
+tracked file of a cppcheck result other than `unusedFunction`, the Pascal-case and directory read of `fpp-locate-defs`'
+output, the `NOLINT` record forms, the sanitizer-flag read of each object, the `[tests] product-code` exception to the
+naming rule, and wise-ci's own CodeQL queries. Cyclomatic complexity (CXX-7) is held by the JSF query that CodeQL runs.
+
+The measured build's `-Werror` reaches the sources the repository's build compiles that it does not track (a cloned
+framework, an autocoder's output), where CXX-4 judges a warning located in a tracked file; a repository turns
+`-Werror` off for those sources in its own build files. osv-scanner runs before the `[cpp] test` command clones a
+framework, so a clone the test command makes is not scanned (CXX-6, recorded above as not run).
 
 ```sh
 uv run --locked wise-ci cpp

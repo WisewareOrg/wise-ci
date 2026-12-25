@@ -45,7 +45,8 @@ fails the CI step that calls it the same way it would fail a developer running i
 `just test-plain`, every test in the tree with no coverage and nothing excluded. The entry's `python` check runs
 the suite again under coverage with the settings the package ships (`wise_ci/python/coverage.toml`), measured by line
 and branch over every tracked `.py` file whose path does not name test code or is listed under
-`[tests] product-code` in `wise-ci.toml`, and failing under 100%. `just test` is
+`[tests] product-code` in `wise-ci.toml` and not under `[tests] test-code`, and failing under 100%. `[tests] system` locations run
+apart from that measure and still fail the check when a test in them fails. `just test` is
 a local convenience that reads the `[tool.coverage]` tables of `pyproject.toml` instead.
 
 `just test` measures the `wise_ci` package: `source = ["wise_ci"]`, `include_namespace_packages`
