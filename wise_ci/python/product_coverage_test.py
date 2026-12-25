@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from wise_ci.python import product_coverage
-from wise_ci.python.product_coverage import is_test_code, stated_product_code, stated_system_tests
+from wise_ci.python.product_coverage import is_test_code, stated_product_code, stated_system_tests, stated_test_code
 
 # standards/README.md LANG-17 table row: the worked examples of a path that names test code.
 LANG_17_EXAMPLES = ("labgrid_mock.py", "_testing/repo.py", "fixtures.py", "tests/helpers.py")
@@ -209,3 +209,53 @@ def test_a_failing_unmeasured_system_run_fails_the_check(system_repo: Path, monk
     monkeypatch.setattr(subprocess, "run", MockRun(unmeasured_status=1))
 
     assert product_coverage.main("coverage.toml") == 1
+
+
+@pytest.mark.parametrize("path", ["gates/check_x.py", "gates"])
+def test_a_path_the_repository_states_as_test_code_is_test_code(path: str) -> None:
+    """A path under, or equal to, an entry of `[tests] test-code` is test code though no word of it says so.
+
+    Args:
+        path: The tracked path.
+    """
+    assert is_test_code(path, NONE_STATED, ("gates",)), (
+        f"{path} is product code, but the repository states it test code"
+    )
+
+
+def test_a_path_stated_as_product_code_stays_product_code_over_a_test_code_entry() -> None:
+    """The product-code statement is read first, as the standard's rule says a stated file is product code."""
+    assert not is_test_code("wisebench/fixtures/board.py", STATED, ("wisebench",))
+
+
+def test_a_listed_test_code_entry_that_matches_a_tracked_file_is_returned() -> None:
+    """The entries of a well-formed `[tests] test-code` list that each match a tracked path are returned."""
+    assert stated_test_code({"tests": {"test-code": ["app.py"]}}, TRACKED, NONE_STATED) == ("app.py",)
+
+
+def test_no_test_code_list_states_nothing() -> None:
+    """A `wise-ci.toml` with no `[tests] test-code` states no test code."""
+    assert stated_test_code({}, TRACKED, NONE_STATED) == ()
+
+
+@pytest.mark.parametrize("value", ["app.py", [1]])
+def test_a_test_code_value_that_is_not_a_list_of_strings_is_refused(value: object) -> None:
+    """A `[tests] test-code` value that is not a list of strings is refused.
+
+    Args:
+        value: The configured value.
+    """
+    with pytest.raises(ValueError, match="not a list of strings"):
+        stated_test_code({"tests": {"test-code": value}}, TRACKED, NONE_STATED)
+
+
+def test_a_test_code_entry_that_matches_no_tracked_file_is_refused_by_name() -> None:
+    """An entry matching no tracked path is a stale record and is refused naming it."""
+    with pytest.raises(ValueError, match="gone/gates"):
+        stated_test_code({"tests": {"test-code": ["gone/gates"]}}, TRACKED, NONE_STATED)
+
+
+def test_a_path_stated_as_both_test_code_and_product_code_is_refused_naming_it() -> None:
+    """A tracked path under an entry of each list is refused."""
+    with pytest.raises(ValueError, match="app.py is stated under both"):
+        stated_test_code({"tests": {"test-code": ["app.py"]}}, TRACKED, ("app.py",))
