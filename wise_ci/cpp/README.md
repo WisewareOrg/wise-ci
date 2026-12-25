@@ -29,9 +29,14 @@ argument) as branches on lines whose source has none ([GCC bug
 adds none. A build that reuses the sanitized objects in the coverage run leaves gcovr no counts, and gcovr fails. A
 sanitizer report, a warning or a failing test in either run fails the step.
 `gcovr` then fails under 100 on lines and on branches over the tracked files, leaving out throw-only and unreachable
-branches and nothing else, and test code by gcovr's `--exclude` (`mock`, `mocks`, `test`, `tests`, `testing`, `fixture`,
-`fixtures` as a word of the path). A tracked product file the test command never builds has no counts for gcovr to read
-and is not in its report: gcovr has no option that counts it as unreached.
+branches, the branches of a line that invokes F´'s assertion macro or pybind11's module macro (`FW_ASSERT(` or
+`PYBIND11_MODULE(` opening the line, gcovr's `exclude-branches-by-pattern`), and nothing else, and test code by gcovr's
+`--exclude` (`mock`, `mocks`, `test`, `tests`, `testing`, `fixture`, `fixtures` as a word of the path). The pattern is
+gcovr's per line, so every branch on such a line is left out, a `&&` in the asserted condition included; the line's own
+line coverage still counts. No marker comment in the source excludes anything: gcovr reads markers with a prefix that
+never matches, `exclude-pattern-prefix = (?!)`, since `no-markers` would turn the patterns off too. A tracked product
+file the test command never builds has no counts for gcovr to read and is not in its report: gcovr has no option that
+counts it as unreached.
 A run the repository's test command leaves out, a Monte Carlo or parity run, is not measured or sanitized.
 
 clang-tidy takes the compiler's resource headers (`<stddef.h>` and the like) from `conda:clang`, pinned to clang-tools'
