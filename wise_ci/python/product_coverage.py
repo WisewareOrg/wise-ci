@@ -130,8 +130,8 @@ def main(rcfile: str) -> int:
         0 when the tests pass and the report meets its threshold, else 1.
 
     Raises:
-        ValueError: `wise-ci.toml` states product code, test code or system tests that are malformed or match no tracked `.py`
-            file.
+        ValueError: `wise-ci.toml` states product code, test code or system tests that are malformed, match no
+            tracked `.py` file, or put one file in both the product-code and test-code lists.
     """
     listing = subprocess.run(["git", "ls-files", "-z", "--", "*.py"], capture_output=True, text=True, check=True)
     tracked = [name for name in listing.stdout.split("\0") if name]
