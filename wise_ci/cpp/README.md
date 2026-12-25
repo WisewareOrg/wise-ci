@@ -34,6 +34,9 @@ version, through `-resource-dir`: the `clang-tools` package carries none, and wi
 A clang-tidy finding in a header is reported only where the header is tracked, by `--header-filter` built from
 `git ls-files`; a header the repository does not track (a framework a build clones, an autocoder's output) is not
 judged, and a finding in a unit under a flight directory is always reported.
+The filter matches a header's path as the compiler spells it, so a tracked header reached through an un-normalised path
+or a symlink is not matched; and it lists the suffixes `.h`, `.hh`, `.H`, `.hp`, `.hxx`, `.hpp`, `.HPP`, `.h++` and
+`.tcc`, so a tracked header with another suffix is not judged.
 
 CodeQL runs the published packs the standard names, the selection in [`codeql-config.yml`](codeql-config.yml): the JSF
 queries for AV 3, 162, 180 and 202, `JPL_C` with F´'s refinements, and the CERT C queries for INT33-C, FLP32-C, INT32-C
