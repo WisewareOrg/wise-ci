@@ -7,10 +7,13 @@ import os
 import signal
 import subprocess
 import sys
+import tomllib
 from collections.abc import Callable, Collection, Mapping, Sequence
 from enum import IntEnum
 from pathlib import Path
 from typing import NamedTuple
+
+from wise_ci import _toml
 
 PACKAGE = "wise_ci"
 _PROG = "wise-ci"
@@ -41,6 +44,8 @@ class Check(NamedTuple):
         github_api: Whether the check declares `GITHUB_API`.
         codeql: The check's `CODEQL` mapping, or None when undeclared.
         file_set: The check's `file_set`, or None when `CODEQL` is undeclared.
+        codeql_build: The `wise-ci.toml` key the check's `CODEQL_BUILD` names, the command its CodeQL leg is built
+            with by its `codeql_build`, or None when undeclared.
     """
 
     name: str
@@ -48,6 +53,7 @@ class Check(NamedTuple):
     github_api: bool
     codeql: Mapping[str, str] | None
     file_set: Callable[[], Collection[object]] | None
+    codeql_build: str | None = None
 
 
 class Reported(NamedTuple):
@@ -117,7 +123,10 @@ def _inspect(package: str, entry: Path) -> Check | Reported:
     file_set = getattr(module, "file_set", None)
     if codeql is not None and not callable(file_set):
         return Reported(name, "CODEQL without a callable file_set")
-    return Check(name, entry, github_api, codeql, file_set if codeql is not None else None)
+    codeql_build = getattr(module, "CODEQL_BUILD", None)
+    if codeql_build is not None and (codeql is None or not callable(getattr(module, "codeql_build", None))):
+        return Reported(name, "CODEQL_BUILD without CODEQL and a callable codeql_build")
+    return Check(name, entry, github_api, codeql, file_set if codeql is not None else None, codeql_build)
 
 
 def discover(package: str) -> Discovery:
@@ -249,29 +258,33 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _stated_build_command(codeql: Mapping[str, str]) -> list[str]:
-    """Read the command a CodeQL leg is built with: the strings `wise-ci.toml` states at the leg's `build` key.
+def _is_built(check: Check, root: Path) -> bool:
+    """Say whether the repository states the command a check's CodeQL leg is built with.
 
     Args:
-        codeql: A check's `CODEQL` mapping.
+        check: The check.
+        root: The repository's root.
 
     Returns:
-        The command, empty when the leg names no key or the repository states nothing there.
+        True when the check names a key and `wise-ci.toml` states strings there, or cannot be read: the build then
+        fails, in that leg alone, saying why.
     """
-    # Imported here: `_steps` imports this module.
-    from wise_ci._steps import _stated
+    if check.codeql_build is None:
+        return False
+    try:
+        return bool(_toml.stated(check.codeql_build, optional=True, root=root))
+    except (KeyError, OSError, tomllib.TOMLDecodeError):
+        return True
 
-    return _stated(codeql["build"], optional=True) if "build" in codeql else []
 
-
-def _codeql_matrix(checks: Sequence[Check]) -> str:
+def _codeql_matrix(checks: Sequence[Check], root: Path) -> str:
     """Build the CodeQL matrix line: each declared language with files, then `actions`.
 
-    A leg whose build command the repository states is marked `manual`: the workflow builds it by `--codeql-build`. It
-    keeps its declared build mode, which a workflow copy that reads no `manual` key goes on using.
+    A leg whose build command the repository states is marked `manual` (README.md § Writing a check).
 
     Args:
         checks: The valid checks, in discovery order.
+        root: The repository's root.
 
     Returns:
         The line `matrix=<JSON>`.
@@ -280,8 +293,8 @@ def _codeql_matrix(checks: Sequence[Check]) -> str:
     for check in checks:
         if check.codeql is None or check.file_set is None or not check.file_set():
             continue
-        leg: dict[str, object] = {key: value for key, value in check.codeql.items() if key != "build"}
-        if _stated_build_command(check.codeql):
+        leg: dict[str, object] = dict(check.codeql)
+        if _is_built(check, root):
             leg["manual"] = True
         include.append(leg)
     include.append({"language": "actions", "build-mode": "none"})
@@ -312,20 +325,20 @@ def main(argv: Sequence[str] | None = None, *, package: str = PACKAGE) -> int:
         print(f"{_PROG}: no check found under {package}", file=sys.stderr)
         return 1
 
+    root = _repository_root()
     if args.codeql_matrix:
-        print(_codeql_matrix(discovery.checks))
+        print(_codeql_matrix(discovery.checks, root))
         return 0
     if args.codeql_build is not None:
-        legs = (check.codeql for check in discovery.checks if check.codeql is not None)
-        command = next((_stated_build_command(leg) for leg in legs if leg["language"] == args.codeql_build), [])
-        if not command:
+        built = [c for c in discovery.checks if c.codeql and c.codeql["language"] == args.codeql_build]
+        if not built or not _is_built(built[0], root):
             parser.error(f"no build command stated for {args.codeql_build}")
-        return subprocess.run(command, check=False).returncode
+        argv = [*child_argv(package, built[0].name), "--codeql-build"]
+        return subprocess.run(argv, cwd=root, env=_child_env(built[0].github_api), check=False).returncode
 
     ci = _is_ci()
     summary_env = os.environ.get("GITHUB_STEP_SUMMARY")
     summary = Path(summary_env) if ci and summary_env else None
-    root = _repository_root()
     rows: list[tuple[str, str]] = []
     for name in sorted(names or [*checks, *reported]):
         print(f"::group::{_PROG}: {name}" if ci else f"{_PROG}: {name}", flush=True)
@@ -349,4 +362,5 @@ def main(argv: Sequence[str] | None = None, *, package: str = PACKAGE) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(importlib.import_module(f"{sys.argv[1]}.check").main())
+    _check = importlib.import_module(f"{sys.argv[1]}.check")
+    sys.exit(_check.codeql_build() if sys.argv[2:] == ["--codeql-build"] else _check.main())

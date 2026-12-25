@@ -9,14 +9,13 @@ from wise_ci._steps import Step
 NAME = __name__.split(".")[1]
 SUFFIXES = ("c", "cc", "cp", "cxx", "cpp", "CPP", "c++", "C", "h", "hh", "H", "hp", "hxx", "hpp", "HPP", "h++", "tcc")
 GLOBS = tuple(f"*.{suffix}" for suffix in SUFFIXES)
-# The measured run, which also builds the C and C++ CodeQL leg.
 TEST = "cpp.test"
 CODEQL = {
     "language": "c-cpp",
     "build-mode": "none",
     "config": (Path(__file__).parent / "codeql-config.yml").read_text(),
-    "build": TEST,
 }
+CODEQL_BUILD = TEST
 file_set = partial(_steps.files, GLOBS)
 HEADERS = tuple(f"*.{suffix}" for suffix in ("h", "hh", "H", "hp", "hxx", "hpp", "HPP", "h++", "tcc"))
 TOOLS = (
@@ -80,3 +79,4 @@ STEPS = (
 )
 
 main = partial(_steps.run, NAME, GLOBS, STEPS, TOOLS)
+codeql_build = partial(_steps.build, CODEQL_BUILD, TOOLS)

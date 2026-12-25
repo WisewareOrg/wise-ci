@@ -65,9 +65,12 @@ to the ruleset. Each required context is a top-level job named for the context, 
 reusable-workflow call reports as `<caller> / <called>`. The `branch`, `pr_title` and `repo_floor`
 checks block through the `wise-ci` job like the rest and have no job of their own.
 
-The `codeql` leg fails only on an execution error: it is not where a CodeQL finding fails a merge. A
-finding gates through the ruleset's own `code_scanning` rule instead, configured for CodeQL at every
-alert severity. That rule is ruleset configuration rather than a tracked file, so no check here can
+A `codeql-analysis` leg fails when it produces no analysis: on an execution error, and, for a leg built
+`manual`, when the command the repository states for it exits non-zero, a failing test included, since
+CodeQL analyses only a complete build ([`../README.md`](../README.md) § Writing a check). A failed leg
+uploads nothing for its language on that commit. The leg is not where a CodeQL finding or a test fails a
+merge: a finding gates through the ruleset's own `code_scanning` rule, configured for CodeQL at every
+alert severity, and a test through the `wise-ci` job. That rule is ruleset configuration rather than a tracked file, so no check here can
 assert it.
 
 Each gate runs the tree's own copy of the code, not a pinned release, so a pull request that weakens a
