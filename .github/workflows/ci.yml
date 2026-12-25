@@ -11,6 +11,11 @@ on:
 
 permissions: {}
 
+# Every `run:` step runs under bash, with `-e` and `pipefail` (shell.md SH-12).
+defaults:
+  run:
+    shell: bash
+
 # A superseded pull-request head cancels its own run. A push or schedule run gets a group of its
 # own, keyed on the sha: in a shared group a newly queued run would replace the pending one even
 # with cancel-in-progress false, and a replaced push run is a push the entry never ran on.
