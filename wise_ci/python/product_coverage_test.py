@@ -31,7 +31,7 @@ def test_a_path_the_standard_names_as_test_code_is_test_code(path: str) -> None:
     Args:
         path: The tracked path.
     """
-    assert is_test_code(path, NONE_STATED), f"{path} is product code, but the standard names it test code"
+    assert is_test_code(path, NONE_STATED, ()), f"{path} is product code, but the standard names it test code"
 
 
 @pytest.mark.parametrize("path", PRODUCT_PATHS)
@@ -41,7 +41,7 @@ def test_a_path_that_only_resembles_test_code_is_product_code(path: str) -> None
     Args:
         path: The tracked path.
     """
-    assert not is_test_code(path, NONE_STATED), f"{path} is test code, but the standard names no test word in it"
+    assert not is_test_code(path, NONE_STATED, ()), f"{path} is test code, but the standard names no test word in it"
 
 
 @pytest.mark.parametrize("path", ["wisebench/fixtures/board.py", "wisebench/fixtures"])
@@ -51,7 +51,7 @@ def test_a_path_the_repository_states_as_product_code_is_product_code(path: str)
     Args:
         path: The tracked path.
     """
-    assert not is_test_code(path, STATED), f"{path} is test code, but the repository states it product code"
+    assert not is_test_code(path, STATED, ()), f"{path} is test code, but the repository states it product code"
 
 
 @pytest.mark.parametrize("path", ["other/fixtures/board.py", "wisebench/fixtures_extra/board.py"])
@@ -61,7 +61,7 @@ def test_a_path_the_repository_does_not_state_is_still_test_code(path: str) -> N
     Args:
         path: The tracked path.
     """
-    assert is_test_code(path, STATED), f"{path} is product code, but the repository does not state it"
+    assert is_test_code(path, STATED, ()), f"{path} is product code, but the repository does not state it"
 
 
 TRACKED = ["wisebench/fixtures/board.py", "app.py"]

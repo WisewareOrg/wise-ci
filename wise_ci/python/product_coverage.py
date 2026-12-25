@@ -25,7 +25,7 @@ def _is_under(path: str, entry: str) -> bool:
     return path == entry or path.startswith(f"{entry.rstrip('/')}/")
 
 
-def is_test_code(path: str, product_code: tuple[str, ...], test_code: tuple[str, ...] = ()) -> bool:
+def is_test_code(path: str, product_code: tuple[str, ...], test_code: tuple[str, ...]) -> bool:
     """Say whether the standard's naming makes a tracked path test code.
 
     Args:
@@ -35,9 +35,8 @@ def is_test_code(path: str, product_code: tuple[str, ...], test_code: tuple[str,
 
     Returns:
         False for a path equal to, or under, one of `product_code`, and True for one under `test_code`. Otherwise
-        True for a `conftest.py`, or a path
-        with a test word in it, the words split at `/`, `.`, `_` and `-` and before an upper-case letter that
-        follows a lower-case one.
+        True for a `conftest.py`, or a path with a test word in it, the words split at `/`, `.`, `_` and `-` and
+        before an upper-case letter that follows a lower-case one.
     """
     if any(_is_under(path, stated) for stated in product_code):
         return False
