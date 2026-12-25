@@ -15,7 +15,7 @@ repository tracking no such file has nothing to judge.
 | measured run, sanitizers, gcovr | [`measured-run.sh`](measured-run.sh): the `[cpp] test` command, then `gcovr --config gcovr.cfg` | CXX-4, CXX-8, LANG-5, CXX-1, CXX-6 |
 | doxygen | [`doxygen.sh`](doxygen.sh): `doxygen` over the tracked headers, under [`Doxyfile`](Doxyfile) | CXX-5, the pass |
 | cppcheck | [`cppcheck.sh`](cppcheck.sh): `cppcheck --project=<database> --enable=warning,unusedFunction` with a template giving severity, CWE and id; a result of severity `error` or `warning` whose CWE the standard lists, or any `unusedFunction` result, fails | CXX-1, CXX-6, LANG-5 |
-| clang-tidy over flight code | [`clang-tidy-flight.sh`](clang-tidy-flight.sh): `clang-tidy -p <database> --config-file=clang-tidy.yml --experimental-custom-checks --warnings-as-errors=*` | CXX-1 |
+| clang-tidy over flight code | [`clang-tidy-flight.sh`](clang-tidy-flight.sh): `clang-tidy -p <database> --config-file=clang-tidy.yml --experimental-custom-checks -resource-dir=<the conda clang's> --warnings-as-errors=*` | CXX-1 |
 | fpp-locate-defs | `fpp-locate-defs` over the tracked `.fpp` files | CXX-1, the files parse |
 
 The measured run builds with `-g --coverage -fsanitize=address,undefined -fno-sanitize-recover=all`, the GCC warning set
@@ -28,6 +28,9 @@ branches and nothing else, and test code by gcovr's `--exclude` (`mock`, `mocks`
 `fixtures` as a word of the path). A tracked product file the test command never builds has no counts for gcovr to read
 and is not in its report: gcovr has no option that counts it as unreached.
 A run the repository's test command leaves out, a Monte Carlo or parity run, is not measured or sanitized.
+
+clang-tidy takes the compiler's resource headers (`<stddef.h>` and the like) from `conda:clang`, pinned to clang-tools'
+version, through `-resource-dir`: the `clang-tools` package carries none, and without them every unit fails to parse.
 
 CodeQL runs the published packs the standard names, the selection in [`codeql-config.yml`](codeql-config.yml): the JSF
 queries for AV 3, 162, 180 and 202, `JPL_C` with F´'s refinements, and the CERT C queries for INT33-C, FLP32-C, INT32-C

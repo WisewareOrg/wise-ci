@@ -17,5 +17,6 @@ lockfile = true
 "conda:doxygen" = "1.18.0"
 "conda:cppcheck" = "2.23.0"
 "conda:clang-tools" = "23.1.7"
+"conda:clang" = "23.1.7"
 "pipx:fprime-fpp" = "3.4.0"
 "aqua:BurntSushi/ripgrep" = "16.0.0"
