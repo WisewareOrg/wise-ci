@@ -24,7 +24,7 @@ class Step(NamedTuple):
     shipped directory. `{wheel}` is the Node wheel's directory; in an npm check, `{npm}` is the install directory
     holding `node_modules`. `{toml:table.key}` becomes the strings the repository's `wise-ci.toml` states there; a step
     whose key is absent or empty is not judged. `{toml?:table.key}` is the same, except that an absent or empty key
-    becomes no words. A step exiting with `Verdict.NOT_JUDGED` is not judged.
+    becomes no words.
 
     Attributes:
         label: The header printed above the tool's output.
@@ -230,7 +230,7 @@ def run(
 
     Returns:
         NOTHING_TO_JUDGE when no tracked file matches, FAILED when any tool exits non-zero, NOT_JUDGED when a file lies
-        under no anchor, a step's program is missing where it runs or a step exits as not judged, else PASSED.
+        under no anchor or a step's program is missing where it runs, else PASSED.
     """
     held = files(globs)
     if not held:
@@ -259,9 +259,7 @@ def run(
                 print(f"{name}: not judged, {step.needs or argv[0]} is not found in {cwd or Path()}")
                 missing = True
             else:
-                status = subprocess.run(argv, cwd=cwd, env=env, stderr=subprocess.STDOUT).returncode
-                missing |= status == Verdict.NOT_JUDGED
-                failed |= status not in (0, Verdict.NOT_JUDGED)
+                failed |= subprocess.run(argv, cwd=cwd, env=env, stderr=subprocess.STDOUT).returncode != 0
     unreached = _unreached(held, anchor) if anchor else []
     for file in unreached:
         print(f"{name}: not judged, no {anchor} at or above {file}")

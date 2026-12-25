@@ -10,7 +10,7 @@ on:
 
 permissions: {}
 
-# Every `run:` step runs under bash, with `-e` and `pipefail` (shell.md SH-12).
+# docs/CI.md, Tools: the shell default.
 defaults:
   run:
     shell: bash

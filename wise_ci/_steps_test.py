@@ -165,16 +165,3 @@ def test_an_optional_key_absent_or_empty_is_no_words_and_a_malformed_one_is_not_
     repo.write("wise-ci.toml", "[t]\nnone = [1]\n")
     assert _steps.run("x", ("*.txt",), steps) == Verdict.NOT_JUDGED
     assert "wise-ci.toml states no strings at t.none" in capfd.readouterr().out
-
-
-def test_a_step_exiting_as_not_judged_is_not_judged_and_any_other_status_fails(repo: FixtureRepo) -> None:
-    """A step's exit status of `Verdict.NOT_JUDGED` is not judged; another non-zero status fails, whatever else ran.
-
-    Args:
-        repo: The repository.
-    """
-    not_judged = Step("not judged", ("bash", "-c", f"exit {Verdict.NOT_JUDGED}"))
-    failing = Step("fails", ("false",))
-
-    assert _steps.run("x", ("*.txt",), (not_judged,)) == Verdict.NOT_JUDGED
-    assert _steps.run("x", ("*.txt",), (not_judged, failing)) == Verdict.FAILED

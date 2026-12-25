@@ -23,8 +23,7 @@ The entry runs the org language standards as the off-the-shelf tools each standa
 (`python`, `go`, `shell`, `typescript`, `cpp`), plus `workflow_audit` (zizmor, actionlint) and `secret_scan`
 (gitleaks over every commit, so the job's checkout holds the full history). A check selects the tracked files of its
 language and has nothing to judge when there are none; each tool's exit status is the verdict, with the one
-configuration beside the check. [`../wise_ci/_steps.py`](../wise_ci/_steps.py) is the code they share. The `python` check passes each advisory the repository records in `wise-ci.toml` to `pip-audit`; the other audit
-tools read no record. Each check's
+configuration beside the check. [`../wise_ci/_steps.py`](../wise_ci/_steps.py) is the code they share. Each check's
 README says what its tools do not decide. A tracked `.go` file under no `go.mod`, or `.py` file under no `uv.lock`, is
 reached by no
 anchored step, so its check reports not judged. The `python` check runs the repository's own tests under coverage, so
@@ -42,8 +41,8 @@ cache off and its shims off the `PATH`. Renovate moves the pins in `mise.toml` t
 manager, and the mise version in each workflow's step through the pattern in
 [`../renovate.json`](../renovate.json), which reads a step whose `with:` block opens with `version:`.
 
-Every workflow declares `defaults: run: shell: bash` once, so each `run:` step runs under bash with `-e` and `pipefail`
-(shell.md SH-12); no shared check reads the declaration, and a workflow added here carries it too.
+Every workflow declares `defaults: run: shell: bash` once, so each `run:` step runs under bash with `-e` and
+`pipefail` (shell.md SH-12); no shared check reads the declaration, and a workflow added here carries it too.
 
 ## First-party source scanning
 

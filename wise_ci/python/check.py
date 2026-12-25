@@ -12,14 +12,6 @@ CODEQL = {"language": "python", "build-mode": "none"}
 file_set = partial(_steps.files, GLOBS)
 
 TOOLS = ("aqua:BurntSushi/ripgrep",)
-# `$1` is this interpreter. Each advisory the repository records in `wise-ci.toml` becomes one `--ignore-vuln`; a record
-# missing a field ends the step. Word splitting is the point, so globbing is off.
-_AUDIT = (
-    'set -fo pipefail; recorded=$("$1" -c "import sys; from wise_ci.python.advisories import main; sys.exit(main())")'
-    ' || exit 1; ignore=(); for advisory in $recorded; do ignore+=(--ignore-vuln "$advisory"); done;'
-    " uv export --locked --no-emit-project --no-hashes -q"
-    ' | pip-audit -r /dev/stdin -s pypi --no-deps --disable-pip "${ignore[@]}"'
-)
 _COVERAGE = "import sys; from wise_ci.python.product_coverage import main; sys.exit(main(sys.argv[1]))"
 # mise keeps the lock of a tool it installs from PyPI under `.mise`; it is no project of the repository.
 LOCK = (":(glob)**/uv.lock", ":(exclude,glob)**/.mise/**")
@@ -34,7 +26,7 @@ STEPS = (
     _steps.LINE_LENGTH,
     _steps.UTF8,
     Step("uv lock", ("uv", "lock", "--check"), LOCK, each=True),
-    Step("pip-audit", ("bash", "-c", _AUDIT, "_", sys.executable), LOCK, each=True),
+    Step("pip-audit", ("bash", "{pkg}/pip-audit.sh", sys.executable), LOCK, each=True),
 )
 
 main = partial(_steps.run, NAME, GLOBS, STEPS, TOOLS, anchor="uv.lock")

@@ -2,7 +2,7 @@
 # Runs clang-tidy over the tracked C and C++ sources under each flight directory, once per compilation database.
 # $1 the clang-tidy configuration, then the flight directories, `--`, and the compilation databases. No flight directory
 # is a repository with no flight code: nothing to judge, a pass. A flight directory holding no tracked C or C++ source
-# is not judged (exit 12, `Verdict.NOT_JUDGED`).
+# fails, naming it.
 set -euo pipefail
 config=$1
 shift
@@ -20,8 +20,8 @@ status=0
 for dir in "${flight[@]}"; do
   sources=$(git ls-files -- "$dir/*.c" "$dir/*.cc" "$dir/*.cpp" "$dir/*.cxx")
   if [[ -z $sources ]]; then
-    echo "cpp: not judged, [cpp] flight states $dir, which holds no tracked C or C++ source"
-    status=12
+    echo "cpp: failed, [cpp] flight states $dir, which holds no tracked C or C++ source"
+    status=1
   fi
 done
 [[ $status -eq 0 ]] || exit "$status"

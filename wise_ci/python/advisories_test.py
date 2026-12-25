@@ -84,3 +84,17 @@ def test_an_advisory_that_is_not_an_array_of_tables_is_refused(capsys: pytest.Ca
         Path("wise-ci.toml").write_text(stated)
         assert advisories.main() == 1
         assert "`advisory` is not an array of tables" in capsys.readouterr().err
+
+
+def test_an_advisory_holding_whitespace_is_refused_naming_it(capsys: pytest.CaptureFixture[str]) -> None:
+    """An `advisory` of two ids in one string is refused, since it would ignore both.
+
+    Args:
+        capsys: The captured output.
+    """
+    Path("wise-ci.toml").write_text('[[advisory]]\nadvisory = "GHSA-aaaa GHSA-bbbb"\npackage = "one"\nreason = "r"\n')
+
+    assert advisories.main() == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "('GHSA-aaaa GHSA-bbbb') names more than one id" in captured.err

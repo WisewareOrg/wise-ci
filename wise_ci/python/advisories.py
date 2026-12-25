@@ -16,7 +16,7 @@ def recorded(config: dict[str, Any]) -> tuple[list[str], list[str]]:
 
     Returns:
         The advisories of the entries that hold every field, and one message for each field an entry lacks, which is a
-        field that is absent, not a string or blank.
+        field that is absent, not a string or blank, and one for an advisory holding whitespace.
     """
     entries = config.get("advisory", [])
     if not isinstance(entries, list) or not all(isinstance(entry, dict) for entry in entries):
@@ -29,7 +29,11 @@ def recorded(config: dict[str, Any]) -> tuple[list[str], list[str]]:
             f"wise-ci.toml: `[[advisory]]` entry {number} ({entry.get('advisory') or 'unnamed'}) has no `{field}`"
             for field in lacking
         ]
-        if not lacking:
+        if not lacking and any(character.isspace() for character in entry["advisory"]):
+            refused.append(
+                f"wise-ci.toml: `[[advisory]]` entry {number} ({entry['advisory']!r}) names more than one id"
+            )
+        elif not lacking:
             advisories.append(entry["advisory"])
     return advisories, refused
 
