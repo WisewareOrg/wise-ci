@@ -1,7 +1,11 @@
 """Specifies which tracked Python paths the coverage check treats as test code, by the organization standard's rule."""
 
+import subprocess
+from pathlib import Path
+
 import pytest
 
+from wise_ci.python import product_coverage
 from wise_ci.python.product_coverage import is_test_code, stated_product_code, stated_system_tests
 
 # standards/README.md LANG-17 table row: the worked examples of a path that names test code.
@@ -130,3 +134,83 @@ def test_a_system_location_that_matches_no_tracked_file_is_refused_by_name(entry
     """
     with pytest.raises(ValueError, match=entry):
         stated_system_tests({"tests": {"system": [entry]}}, TRACKED)
+
+
+class MockRun:
+    """A mock of `subprocess.run` that records each command and gives the unmeasured pytest run a chosen status.
+
+    Attributes:
+        unmeasured_status: The exit status of the run that is not under coverage.
+        commands: Every command run, in order.
+    """
+
+    def __init__(self, unmeasured_status: int) -> None:
+        """Keep the status the unmeasured run gives.
+
+        Args:
+            unmeasured_status: The exit status of the run that is not under coverage.
+        """
+        self.unmeasured_status = unmeasured_status
+        self.commands: list[list[str]] = []
+
+    def __call__(self, command: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+        """Record the command and answer it.
+
+        Args:
+            command: The command.
+
+        Returns:
+            The tracked files for `git ls-files`, else the status the command's kind is given.
+        """
+        self.commands.append(command)
+        if command[0] == "git":
+            return subprocess.CompletedProcess(command, 0, "app.py\0system/release_test.py\0", "")
+        status = self.unmeasured_status if "coverage" not in command else 0
+        return subprocess.CompletedProcess(command, status, "", "")
+
+
+@pytest.fixture
+def system_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A working directory whose `wise-ci.toml` states `system` as the system tests.
+
+    Args:
+        tmp_path: The case's temporary directory.
+        monkeypatch: The case's patcher.
+
+    Returns:
+        The directory.
+    """
+    (tmp_path / "wise-ci.toml").write_text('[tests]\nsystem = ["system"]\n')
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
+def test_a_stated_system_location_is_ignored_by_the_measured_run_and_run_apart(
+    system_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The measured pytest run ignores the stated location; a second run, not under coverage, runs only it.
+
+    Args:
+        system_repo: The working directory.
+        monkeypatch: The case's patcher.
+    """
+    mock_run = MockRun(unmeasured_status=0)
+    monkeypatch.setattr(subprocess, "run", mock_run)
+
+    assert product_coverage.main("coverage.toml") == 0
+    measured = next(command for command in mock_run.commands if "run" in command and "coverage" in command)
+    unmeasured = mock_run.commands[-1]
+    assert "--ignore=system" in measured, f"measured run: {measured}"
+    assert "coverage" not in unmeasured and unmeasured[-1] == "system", f"unmeasured run: {unmeasured}"
+
+
+def test_a_failing_unmeasured_system_run_fails_the_check(system_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The check fails when the run of the stated system tests fails, the measured run passing.
+
+    Args:
+        system_repo: The working directory.
+        monkeypatch: The case's patcher.
+    """
+    monkeypatch.setattr(subprocess, "run", MockRun(unmeasured_status=1))
+
+    assert product_coverage.main("coverage.toml") == 1
