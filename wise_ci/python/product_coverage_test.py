@@ -137,12 +137,7 @@ def test_a_system_location_that_matches_no_tracked_file_is_refused_by_name(entry
 
 
 class MockRun:
-    """A mock of `subprocess.run` that records each command and gives the unmeasured pytest run a chosen status.
-
-    Attributes:
-        unmeasured_status: The exit status of the run that is not under coverage.
-        commands: Every command run, in order.
-    """
+    """A mock of `subprocess.run` that records each command and gives the unmeasured pytest run a chosen status."""
 
     def __init__(self, unmeasured_status: int) -> None:
         """Keep the status the unmeasured run gives.
