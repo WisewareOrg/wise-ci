@@ -7,7 +7,8 @@ temporary configuration that extends the repository's and then [`strict.json`](s
 component's script too; a second `tsc` run adds `declaration` and `isolatedDeclarations` and leaves out the `*.config.ts`,
 `*.config.mts` and `*.config.cts` files, the three globs added to the `exclude` that `tsc --showConfig` gives for the
 repository's own,
-`knip` with [`knip.json`](knip.json), whose `ignoreExportsUsedInFile` for `interface` and `type` lets an exported type that only its own file uses through (TS-1 requires a type named in an exported declaration to be exported); a function, class or variable export no module imports, and a type nothing uses, still fail, and so does an exported type no code in its file uses, while one used in its file for any reason, not only in a signature, passes, `vitest run` with Istanbul
+`knip` with [`knip.json`](knip.json) (its `ignoreExportsUsedInFile` for `interface` and `type` passes an exported type used in its own file, as TS-1 requires a type an exported declaration names to be exported; it passes any such use, not only one in a signature; an unused type and any function, class or variable no module imports still fail),
+`vitest run` with Istanbul
 coverage at 100% of lines and branches per directory tracking a `vitest.config.*` or `vite.config.*` (a directory where
 `vitest` is not installed is not judged), and `npm audit` per tracked `package-lock.json`, then a line-length search and a UTF-8 decode over the tracked files (below).
 Each tool's exit status is the
