@@ -44,8 +44,8 @@ class Check(NamedTuple):
         github_api: Whether the check declares `GITHUB_API`.
         codeql: The check's `CODEQL` mapping, or None when undeclared.
         file_set: The check's `file_set`, or None when `CODEQL` is undeclared.
-        codeql_build: The `wise-ci.toml` key the check's `CODEQL_BUILD` names, the command its CodeQL leg is built
-            with by its `codeql_build`, or None when undeclared.
+        codeql_build_key: The `wise-ci.toml` key the check's `CODEQL_BUILD` names, which holds the command its CodeQL
+            leg is built with, or None when undeclared.
     """
 
     name: str
@@ -53,7 +53,7 @@ class Check(NamedTuple):
     github_api: bool
     codeql: Mapping[str, str] | None
     file_set: Callable[[], Collection[object]] | None
-    codeql_build: str | None = None
+    codeql_build_key: str | None = None
 
 
 class Reported(NamedTuple):
@@ -258,8 +258,8 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _is_built(check: Check, root: Path) -> bool:
-    """Say whether the repository states the command a check's CodeQL leg is built with.
+def _marks_manual(check: Check, root: Path) -> bool:
+    """Say whether a check's CodeQL leg is built `manual`: the repository states its build command.
 
     Args:
         check: The check.
@@ -269,10 +269,10 @@ def _is_built(check: Check, root: Path) -> bool:
         True when the check names a key and `wise-ci.toml` states strings there, or cannot be read: the build then
         fails, in that leg alone, saying why.
     """
-    if check.codeql_build is None:
+    if check.codeql_build_key is None:
         return False
     try:
-        return bool(_toml.stated(check.codeql_build, optional=True, root=root))
+        return bool(_toml.stated(check.codeql_build_key, optional=True, root=root))
     except (KeyError, OSError, tomllib.TOMLDecodeError):
         return True
 
@@ -294,7 +294,7 @@ def _codeql_matrix(checks: Sequence[Check], root: Path) -> str:
         if check.codeql is None or check.file_set is None or not check.file_set():
             continue
         leg: dict[str, object] = dict(check.codeql)
-        if _is_built(check, root):
+        if _marks_manual(check, root):
             leg["manual"] = True
         include.append(leg)
     include.append({"language": "actions", "build-mode": "none"})
@@ -331,7 +331,7 @@ def main(argv: Sequence[str] | None = None, *, package: str = PACKAGE) -> int:
         return 0
     if args.codeql_build is not None:
         built = [c for c in discovery.checks if c.codeql and c.codeql["language"] == args.codeql_build]
-        if not built or not _is_built(built[0], root):
+        if not built or not _marks_manual(built[0], root):
             parser.error(f"no build command stated for {args.codeql_build}")
         argv = [*child_argv(package, built[0].name), "--codeql-build"]
         return subprocess.run(argv, cwd=root, env=_child_env(built[0].github_api), check=False).returncode

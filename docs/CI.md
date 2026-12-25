@@ -21,19 +21,11 @@ for the reason [`TESTING.md`](TESTING.md) gives; the `python` check's own pytest
 
 Each job's `timeout-minutes` in [`../.github/workflows/wise-ci.yml`](../.github/workflows/wise-ci.yml) is the slowest
 duration measured for that job on any enrolled repository, times 1.5, rounded up to a whole 5 minutes. The factor is
-the spread measured between two runs of one tree on GitHub's hosted runner: WiseGncDesign's `wise-ci` job took 692 s
-in run 51762569106 and 1030 s in run 51771822478, the same tree. The slowest durations, all on WiseGncDesign, which
-builds and tests on F´ in both measured runs:
+the spread measured between two runs of one tree on GitHub's hosted runner. The `wise-ci` job is the slowest, on a
+repository that builds and tests on F´ in both measured runs.
 
-| Job | Slowest measured | Limit |
-|---|---|---|
-| `wise-ci` | 17 min 10 s (run 51771822478) | 30 min |
-| `codeql-matrix` | 34 s (run 51769633705) | 5 min |
-| `codeql-analysis`, the C and C++ leg | 11 min 38 s (run 51771822478) | 20 min |
-| `codeql`, the upload | 18 s (run 51757253946) | 5 min |
-
-A job that passes its limit is cancelled and fails; a repository whose jobs run longer raises the figures here and in
-the workflow, which every enrolled repository copies whole.
+A job that passes its limit is cancelled and fails; a repository whose jobs run longer raises the limit in the
+workflow, which every enrolled repository copies whole.
 
 ## Language checks
 
