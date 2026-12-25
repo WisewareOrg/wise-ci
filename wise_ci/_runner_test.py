@@ -358,7 +358,7 @@ class TestRunner:
         )
         assert "wise-ci: verdicts" not in result.output, "a verdict table was printed for no check"
 
-    def matrix(self, result: RunResult) -> list[dict[str, str]]:
+    def matrix(self, result: RunResult) -> list[dict[str, str | bool]]:
         """Read the `include` list from the one `matrix=<JSON>` line a run printed.
 
         Args:
@@ -400,19 +400,38 @@ class TestRunner:
         assert [list(leg) for leg in include] == [["language", "build-mode"]] * 3, f"key order was {include}"
         assert result.status == 0, f"exit status {result.status}, expected 0"
 
-    def test_the_real_python_declaration_reaches_the_matrix(self) -> None:
-        """`python`'s own declaration reaches the matrix through the real package."""
-        self.repo.write("module.py", "")
+    @pytest.mark.parametrize(
+        ("files", "leg"),
+        [
+            pytest.param({"module.py": ""}, {"language": "python", "build-mode": "none"}, id="python"),
+            pytest.param(
+                {"module.cpp": "", "wise-ci.toml": '[cpp]\ntest = ["make", "test"]\n'},
+                {
+                    "language": "c-cpp",
+                    "build-mode": "none",
+                    "config": (Path(_runner.__file__).parent / "cpp" / "codeql-config.yml").read_text(),
+                    "manual": True,
+                },
+                id="cpp, its test command stated",
+            ),
+        ],
+    )
+    def test_a_real_declaration_reaches_the_matrix(self, files: dict[str, str], leg: dict[str, str | bool]) -> None:
+        """A check's own declaration reaches the matrix through the real package, keys in order.
+
+        Args:
+            files: The files the repository tracks.
+            leg: The language's expected leg.
+        """
+        for name, text in files.items():
+            self.repo.write(name, text)
         self.repo.commit()
 
         result = self.run("--codeql-matrix", package=_runner.PACKAGE)
 
         include = self.matrix(result)
-        assert include == [
-            {"language": "python", "build-mode": "none"},
-            {"language": "actions", "build-mode": "none"},
-        ], f"include was {include}"
-        assert [list(leg) for leg in include] == [["language", "build-mode"]] * 2, f"key order was {include}"
+        assert include == [leg, {"language": "actions", "build-mode": "none"}], f"include was {include}"
+        assert [list(each) for each in include] == [list(leg), ["language", "build-mode"]], f"key order was {include}"
         assert result.status == 0, f"exit status {result.status}, expected 0"
 
     def test_a_leg_whose_build_command_is_stated_is_marked_manual(self) -> None:
