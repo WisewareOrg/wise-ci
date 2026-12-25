@@ -1,7 +1,6 @@
 packs:
   - codeql/cpp-queries:jsf/3.02 Code Size and Complexity/AV Rule 3.ql
   - codeql/cpp-queries:jsf/4.21 Operators/AV Rule 162.ql
-  - codeql/cpp-queries:jsf/4.23 Type Conversions/AV Rule 180.ql
   - codeql/cpp-queries:jsf/4.25 Expressions/AV Rule 202.ql
   - codeql/cert-c-coding-standards@2.63.0:rules/INT33-C/DivOrRemByZero.ql
   - codeql/cert-c-coding-standards@2.63.0:rules/FLP32-C/UncheckedRangeDomainPoleErrors.ql

@@ -18,7 +18,8 @@ while [[ $1 != -- ]]; do
 done
 shift
 sanitize=-fsanitize=address,undefined
-warnings="-Wall -Wextra -Wpedantic -Wconversion -Wfloat-equal -Wduplicated-cond -Wduplicated-branches -Wlogical-op -Wvla"
+warnings="-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Warith-conversion -Wfloat-equal -Wduplicated-cond"
+warnings+=" -Wduplicated-branches -Wlogical-op -Wvla"
 # The sanitizer run builds in a worktree of the tracked files as they stand, the coverage run in this tree after its
 # counts are deleted, so neither run reuses the other's build (README.md says why there are two).
 copy=$(mktemp -d)

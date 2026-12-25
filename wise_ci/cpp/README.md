@@ -22,8 +22,12 @@ The measured run runs the `[cpp] test` command twice, since in one build gcov co
 UndefinedBehaviorSanitizer's checks (a shift's exponent, a `memcpy` argument) as branches on lines whose source has none
 ([GCC bug 90865](https://gcc.gnu.org/bugzilla/show_bug.cgi?id=90865), "ubsan causes coverage branch errors"), and
 neither GCC 16.2.0 nor gcovr 8.9 has an option that leaves them out. Each run hands the build the GCC warning set
-`-Wall -Wextra -Wpedantic -Wconversion -Wfloat-equal -Wduplicated-cond -Wduplicated-branches -Wlogical-op -Wvla` and
-`-Werror` as `CFLAGS` and `CXXFLAGS`, with the run's sanitizer or coverage flag as `LDFLAGS`. The sanitizer run,
+`-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Warith-conversion -Wfloat-equal -Wduplicated-cond`
+`-Wduplicated-branches -Wlogical-op -Wvla` and `-Werror` as `CFLAGS` and `CXXFLAGS`, with the run's sanitizer or
+coverage flag as `LDFLAGS`. `-Wconversion`, `-Wsign-conversion` and `-Warith-conversion` hold JSF AV 180 (C's
+`-Wconversion` already enables `-Wsign-conversion`); the CodeQL leg does not run the JSF AV 180 query. They do not
+report a conversion to `bool`, `++` or `--` on a type narrower than `int`, a conversion a system header's template
+makes of a value the code passes it, or, in C, an integer converted to an enumerated type. The sanitizer run,
 `-g -fsanitize=address,undefined -fno-sanitize-recover=all`, with the runtimes preloaded and
 `ASAN_OPTIONS=detect_leaks=0:new_delete_type_mismatch=0`, builds in a git worktree of the tracked files as they stand,
 the working tree's edits applied, made afresh and removed after; what the command fetches into the tree (a framework it
@@ -58,7 +62,7 @@ or a symlink is not matched; and it lists the suffixes `.h`, `.hh`, `.H`, `.hp`,
 `.tcc`, so a tracked header with another suffix is not judged.
 
 CodeQL runs the published packs the standard names, the selection in [`codeql-config.yml`](codeql-config.yml): the JSF
-queries for AV 3, 162, 180 and 202, `JPL_C` with F´'s refinements, and the CERT C queries for INT33-C, FLP32-C, INT32-C
+queries for AV 3, 162 and 202, `JPL_C` with F´'s refinements, and the CERT C queries for INT33-C, FLP32-C, INT32-C
 and INT30-C, beside the default suite. A leg built `manual` by `[cpp] test` runs the command plain (no sanitizer or
 coverage flags) under CodeQL's tracer, so the analysis reads every unit the command compiles with the include paths its
 build gives, a header the command fetches (a framework it clones, a package's headers) included; a tracked C or C++ file
