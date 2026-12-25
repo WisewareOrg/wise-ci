@@ -46,15 +46,14 @@ Every workflow declares `defaults: run: shell: bash` once, so each `run:` step r
 
 ## First-party source scanning
 
-The `codeql` job of [`../.github/workflows/wise-ci.yml`](../.github/workflows/wise-ci.yml) runs
-CodeQL's default code-scanning suite, one leg per language the `codeql-matrix` job prints from
+The `codeql-analysis` job of [`../.github/workflows/wise-ci.yml`](../.github/workflows/wise-ci.yml)
+runs CodeQL's default code-scanning suite, one leg per language the `codeql-matrix` job prints from
 `uv run --locked wise-ci --codeql-matrix`: the languages whose checks find files in the tree, and
-`actions`. A leg reads the project's own source as checked out, except a leg whose check names a build
-command the repository states: it is built `manual`, by that command, and reads every unit the command
-compiles, a framework the command clones into the workspace included, and no unit it does not
-([`../README.md`](../README.md) § Writing a check). The workflow runs on every pull request, every
-merge group, every push to `main`, and weekly (so a dormant branch is still covered). A change that adds a language
-adds a check that declares it, never an edit to the matrix.
+`actions`. What a leg reads is in [`../README.md`](../README.md) § Writing a check. The `codeql` job
+uploads each leg's results ([`../SECURITY.md`](../SECURITY.md), "A repository's build runs in the
+CodeQL analysis"). The workflow runs on every pull request, every merge group, every push to `main`,
+and weekly (so a dormant branch is still covered). A change that adds a language adds a check that
+declares it, never an edit to the matrix.
 
 No `queries:` input: the action's own default is the code-scanning suite, so widening to a named
 suite later is a visible diff rather than a silent one.
