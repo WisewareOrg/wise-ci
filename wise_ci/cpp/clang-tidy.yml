@@ -1,6 +1,5 @@
 Checks: '-*,modernize-use-nullptr,cppcoreguidelines-macro-usage,fuchsia-multiple-inheritance,google-explicit-constructor,cppcoreguidelines-init-variables,cppcoreguidelines-virtual-class-destructor,cppcoreguidelines-pro-type-reinterpret-cast,cppcoreguidelines-pro-type-const-cast,readability-identifier-naming,readability-static-accessed-through-instance,custom-*'
 WarningsAsErrors: ''
-HeaderFilterRegex: '.*'
 CustomChecks:
   - Name: bare-float
     Query: |
