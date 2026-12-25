@@ -12,32 +12,38 @@ repository tracking no such file has nothing to judge.
 | line length | the shared step in [`../_steps.py`](../_steps.py) over the tracked files | LANG-7 |
 | utf-8 | the shared step in [`../_steps.py`](../_steps.py) over each tracked file | LANG-10 |
 | no pragma | `git grep` for `#pragma` and `_Pragma`, failing on a match and on a `git grep` error | CXX-10 |
-| measured run, sanitizers, gcovr | [`measured-run.sh`](measured-run.sh): the `[cpp] test` command under the sanitizers, again with coverage, then `gcovr --config gcovr.cfg` | CXX-4, CXX-8, LANG-5, CXX-1, CXX-6 |
+| measured run, sanitizers, gcovr | [`measured-run.sh`](measured-run.sh): the `[cpp] test` command under the sanitizers in a worktree, again with coverage in the tree, then `gcovr --config gcovr.cfg` | CXX-4, CXX-8, LANG-5, CXX-1, CXX-6 |
 | doxygen | [`doxygen.sh`](doxygen.sh): `doxygen` over the tracked headers, under [`Doxyfile`](Doxyfile) | CXX-5, the pass |
 | cppcheck | [`cppcheck.sh`](cppcheck.sh): `cppcheck --project=<database> --enable=warning,unusedFunction` with a template giving severity, CWE and id; a result of severity `error` or `warning` whose CWE the standard lists, or an `unusedFunction` result located in a tracked file, fails | CXX-1, CXX-6, LANG-5 |
 | clang-tidy over flight code | [`clang-tidy-flight.sh`](clang-tidy-flight.sh): `clang-tidy -p <database> --config-file=clang-tidy.yml --experimental-custom-checks --header-filter=<the tracked headers> -resource-dir=<the conda clang's> --warnings-as-errors=*` | CXX-1 |
 | fpp-locate-defs | `fpp-locate-defs` over the tracked `.fpp` files | CXX-1, the files parse |
 
-The measured run runs the `[cpp] test` command twice, each time with the GCC warning set `-Wall -Wextra -Wpedantic
--Wconversion -Wfloat-equal -Wduplicated-cond -Wduplicated-branches -Wlogical-op -Wvla` and `-Werror` handed to the build
-as `CFLAGS` and `CXXFLAGS`, with the run's sanitizer or coverage flag as `LDFLAGS`, so a build that reads them from the
-environment (CMake does) compiles every unit it builds that way. First under the sanitizers, `-g
--fsanitize=address,undefined -fno-sanitize-recover=all`, with their runtimes preloaded and
-`ASAN_OPTIONS=detect_leaks=0:new_delete_type_mismatch=0`; then for coverage, `-g --coverage`, which gcovr reads. In one
-build, gcov counts some of UndefinedBehaviorSanitizer's checks (a shift's exponent, a `memcpy` argument) as branches on
-lines whose source has none ([GCC bug 90865](https://gcc.gnu.org/bugzilla/show_bug.cgi?id=90865), "ubsan causes coverage
-branch errors"); AddressSanitizer adds none. A build that reuses every sanitized object in the coverage run leaves gcovr
-no counts, and gcovr fails; one that reuses some of them leaves those units out of gcovr's report. A sanitizer report, a
-warning or a failing test in either run fails the step. `gcovr` then fails under 100 on lines and on branches over the
-tracked files, leaving out throw-only and unreachable branches and the branches of a line that opens with an invocation
-of an assertion macro or pybind11's module macro (`FW_ASSERT(`, the C library's `assert(` or `PYBIND11_MODULE(`, gcovr's
+The measured run runs the `[cpp] test` command twice, since in one build gcov counts some of
+UndefinedBehaviorSanitizer's checks (a shift's exponent, a `memcpy` argument) as branches on lines whose source has none
+([GCC bug 90865](https://gcc.gnu.org/bugzilla/show_bug.cgi?id=90865), "ubsan causes coverage branch errors"), and
+neither GCC 16.2.0 nor gcovr 8.9 has an option that leaves them out. Each run hands the build the GCC warning set
+`-Wall -Wextra -Wpedantic -Wconversion -Wfloat-equal -Wduplicated-cond -Wduplicated-branches -Wlogical-op -Wvla` and
+`-Werror` as `CFLAGS` and `CXXFLAGS`, with the run's sanitizer or coverage flag as `LDFLAGS`. The sanitizer run,
+`-g -fsanitize=address,undefined -fno-sanitize-recover=all`, with the runtimes preloaded and
+`ASAN_OPTIONS=detect_leaks=0:new_delete_type_mismatch=0`, builds in a git worktree of the tracked files as they stand,
+the working tree's edits applied, made afresh and removed after; what the command fetches into the tree (a framework it
+clones, an environment it syncs) it fetches again there. The coverage run, `-g --coverage`, builds in the repository's
+tree after its `.gcda` files are deleted, and gcovr reads it. The worktree holds none of the tree's build state, so the
+sanitizer build configures afresh and the coverage build cannot reuse a sanitized object. CMake reads the flags only
+when a build tree is first configured: a build tree an earlier configure left in the repository's tree keeps that
+configure's flags, the coverage run then writes no counts, and the step fails saying so; a fresh checkout, as in CI, has
+none. An object the build takes from a cache outside the tree, keyed on neither the tree's path nor the flags, is reused
+and not seen. A sanitizer report, a warning or a failing test in either run fails the step. `gcovr` then fails under 100
+on lines and on branches over the tracked files, leaving out throw-only and unreachable branches and the branches of a
+line that opens with `FW_ASSERT(`, the C library's `assert(` or `PYBIND11_MODULE(` (gcovr's
 `exclude-branches-by-pattern`), and no other branch; it leaves out test code by gcovr's `--exclude` (`mock`, `mocks`,
 `test`, `tests`, `testing`, `fixture`, `fixtures` as a word of the path). The pattern is gcovr's per line, so every
 branch on such a line is left out, a `&&` in the asserted condition included; the line's own line coverage still counts.
-No marker comment in the source excludes anything: gcovr reads markers with a prefix that never matches,
-`exclude-pattern-prefix = (?!)`, since `no-markers` would turn the patterns off too. A tracked product file the test
-command never builds has no counts for gcovr to read and is not in its report: gcovr has no option that counts it as
-unreached. A run the repository's test command leaves out, a Monte Carlo or parity run, is not measured or sanitized.
+No marker comment in the source excludes anything: `no-markers` would turn the patterns off too, so gcovr reads markers
+with a prefix that never matches. A tracked product file the coverage run does not compile with `--coverage` has no
+counts and is left out of gcovr's report, and nothing fails: gcovr has no option that counts it as unreached (its
+`--include` lists such a file with no lines). A run the repository's test command leaves out, a Monte Carlo or parity
+run, is not measured or sanitized.
 
 clang-tidy takes the compiler's resource headers (`<stddef.h>` and the like) from `conda:clang`, pinned to clang-tools'
 version, through `-resource-dir`: the `clang-tools` package carries none, and without them every unit fails to parse.
@@ -50,17 +56,17 @@ or a symlink is not matched; and it lists the suffixes `.h`, `.hh`, `.H`, `.hp`,
 
 CodeQL runs the published packs the standard names, the selection in [`codeql-config.yml`](codeql-config.yml): the JSF
 queries for AV 3, 162, 180 and 202, `JPL_C` with F´'s refinements, and the CERT C queries for INT33-C, FLP32-C, INT32-C
-and INT30-C, beside the default suite. A repository that states `[cpp] test` has its C and C++ leg built `manual` by
-that command, run plain (no sanitizer or coverage flags) under CodeQL's tracer, so the analysis reads every unit the
-command compiles with the include paths its build gives, a header the command fetches (a framework it clones, a
-package's headers) included; a unit it does not compile is not analysed. A repository that states none keeps build mode
-`none` over the tree as checked out.
+and INT30-C, beside the default suite. A leg built `manual` by `[cpp] test` runs the command plain (no sanitizer or
+coverage flags) under CodeQL's tracer, so the analysis reads every unit the command compiles with the include paths its
+build gives, a header the command fetches (a framework it clones, a package's headers) included; a tracked C or C++ file
+it does not compile, or whose extraction fails, is not analysed, and nothing fails: CodeQL reports the files it
+extracted only as a diagnostic, which raises no alert.
 
 ## `wise-ci.toml`
 
 | Key | Meaning |
 |---|---|
-| `[cpp] test` | The measured run: the command, as a list of words, that builds and runs the unit, integration and contract tests. It also builds the C and C++ CodeQL leg. Absent or empty, the check is not judged, and the leg runs in build mode `none`. |
+| `[cpp] test` | The measured run: the command, as a list of words, that builds and runs the unit, integration and contract tests. It runs twice, once in a fresh worktree of the tracked files, so it builds from the tracked files alone, as on a fresh checkout. It also builds the C and C++ CodeQL leg, built `manual`, and a failure of it fails that leg. Absent or empty, the check is not judged, and the leg runs in build mode `none` over the tree as checked out. |
 | `[cpp] compile-commands` | The compilation databases the tests' build wrote, as a list of paths. Read by cppcheck and clang-tidy. Absent or empty, those steps are not judged. |
 | `[cpp] flight` | The directories of flight code (code built on F´ that is neither test code nor a language binding), as a list. clang-tidy runs over the C and C++ sources under them. Absent or empty, the repository has no flight code and the step passes, saying so; a stated directory holding no tracked C or C++ source fails the step, naming it. |
 
