@@ -20,24 +20,24 @@ repository tracking no such file has nothing to judge.
 
 The measured run runs the `[cpp] test` command twice, each time with the GCC warning set `-Wall -Wextra -Wpedantic
 -Wconversion -Wfloat-equal -Wduplicated-cond -Wduplicated-branches -Wlogical-op -Wvla` and `-Werror` handed to the build
-as `CFLAGS`, `CXXFLAGS` and `LDFLAGS`, so a build that reads them from the environment (CMake does) compiles every unit
-it builds that way. First under the sanitizers, `-g -fsanitize=address,undefined -fno-sanitize-recover=all`, with their
-runtimes preloaded and `ASAN_OPTIONS=detect_leaks=0:new_delete_type_mismatch=0`; then for coverage, `-g --coverage`,
-which gcovr reads. In one build, gcov counts some of UndefinedBehaviorSanitizer's checks (a shift's exponent, a `memcpy`
-argument) as branches on lines whose source has none ([GCC bug
-90865](https://gcc.gnu.org/bugzilla/show_bug.cgi?id=90865), "ubsan causes coverage branch errors"); AddressSanitizer
-adds none. A build that reuses the sanitized objects in the coverage run leaves gcovr no counts, and gcovr fails. A
-sanitizer report, a warning or a failing test in either run fails the step.
-`gcovr` then fails under 100 on lines and on branches over the tracked files, leaving out throw-only and unreachable
-branches, the branches of a line that invokes an assertion macro or pybind11's module macro (`FW_ASSERT(`, the C
-library's `assert(` or `PYBIND11_MODULE(` opening the line, gcovr's `exclude-branches-by-pattern`), and nothing else,
-and test code by gcovr's `--exclude` (`mock`, `mocks`, `test`, `tests`, `testing`, `fixture`, `fixtures` as a word of
-the path). The pattern is gcovr's per line, so every branch on such a line is left out, a `&&` in the asserted condition
-included; the line's own line coverage still counts. No marker comment in the source excludes anything: gcovr reads
-markers with a prefix that never matches, `exclude-pattern-prefix = (?!)`, since `no-markers` would turn the patterns
-off too. A tracked product file the test command never builds has no counts for gcovr to read and is not in its report:
-gcovr has no option that counts it as unreached.
-A run the repository's test command leaves out, a Monte Carlo or parity run, is not measured or sanitized.
+as `CFLAGS` and `CXXFLAGS`, with the run's sanitizer or coverage flag as `LDFLAGS`, so a build that reads them from the
+environment (CMake does) compiles every unit it builds that way. First under the sanitizers, `-g
+-fsanitize=address,undefined -fno-sanitize-recover=all`, with their runtimes preloaded and
+`ASAN_OPTIONS=detect_leaks=0:new_delete_type_mismatch=0`; then for coverage, `-g --coverage`, which gcovr reads. In one
+build, gcov counts some of UndefinedBehaviorSanitizer's checks (a shift's exponent, a `memcpy` argument) as branches on
+lines whose source has none ([GCC bug 90865](https://gcc.gnu.org/bugzilla/show_bug.cgi?id=90865), "ubsan causes coverage
+branch errors"); AddressSanitizer adds none. A build that reuses every sanitized object in the coverage run leaves gcovr
+no counts, and gcovr fails; one that reuses some of them leaves those units out of gcovr's report. A sanitizer report, a
+warning or a failing test in either run fails the step. `gcovr` then fails under 100 on lines and on branches over the
+tracked files, leaving out throw-only and unreachable branches and the branches of a line that opens with an invocation
+of an assertion macro or pybind11's module macro (`FW_ASSERT(`, the C library's `assert(` or `PYBIND11_MODULE(`, gcovr's
+`exclude-branches-by-pattern`), and no other branch; it leaves out test code by gcovr's `--exclude` (`mock`, `mocks`,
+`test`, `tests`, `testing`, `fixture`, `fixtures` as a word of the path). The pattern is gcovr's per line, so every
+branch on such a line is left out, a `&&` in the asserted condition included; the line's own line coverage still counts.
+No marker comment in the source excludes anything: gcovr reads markers with a prefix that never matches,
+`exclude-pattern-prefix = (?!)`, since `no-markers` would turn the patterns off too. A tracked product file the test
+command never builds has no counts for gcovr to read and is not in its report: gcovr has no option that counts it as
+unreached. A run the repository's test command leaves out, a Monte Carlo or parity run, is not measured or sanitized.
 
 clang-tidy takes the compiler's resource headers (`<stddef.h>` and the like) from `conda:clang`, pinned to clang-tools'
 version, through `-resource-dir`: the `clang-tools` package carries none, and without them every unit fails to parse.
