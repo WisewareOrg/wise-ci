@@ -60,7 +60,12 @@ and INT30-C, beside the default suite. A leg built `manual` by `[cpp] test` runs
 coverage flags) under CodeQL's tracer, so the analysis reads every unit the command compiles with the include paths its
 build gives, a header the command fetches (a framework it clones, a package's headers) included; a tracked C or C++ file
 it does not compile, or whose extraction fails, is not analysed, and nothing fails: CodeQL reports the files it
-extracted only as a diagnostic, which raises no alert.
+extracted only as a diagnostic, which raises no alert. Only the results located in a tracked file are uploaded
+(`advanced-security/filter-sarif`, one pattern per path `git ls-files` prints), so code the repository does not track
+(a framework it clones, an autocoder's output, `.venv`) raises no alert. The filter matches a result's SARIF URI as a
+glob against each path, so an alert in a tracked file whose path holds a space, a non-ASCII character, `*`, `?`, `\`
+or `:` is not uploaded, and nothing says so; a tracked set whose patterns pass 128 KiB, Linux's limit on one argument,
+fails the leg.
 
 ## `wise-ci.toml`
 

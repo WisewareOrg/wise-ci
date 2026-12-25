@@ -112,6 +112,27 @@ jobs:
           upload-database: false
           output: ${{ runner.temp }}/sarif
 
+      # A built leg reads code the repository does not track; the standard judges an alert located in a tracked file.
+      # The filter writes the paths into its shell script, so it runs here and never in the job that uploads.
+      - name: List the tracked files
+        id: tracked
+        if: matrix.manual
+        run: |
+          mv "$RUNNER_TEMP"/sarif/*.sarif "$RUNNER_TEMP/sarif/leg.sarif"
+          {
+            echo 'patterns<<EOF'
+            echo '-**'
+            git -c core.quotePath=false ls-files | sed 's/^/+/'
+            echo EOF
+          } >> "$GITHUB_OUTPUT"
+
+      - if: matrix.manual
+        uses: advanced-security/filter-sarif@2da736ff05ef065cb2894ac6892e47b5eac2c3c0 # v1.1
+        with:
+          patterns: ${{ steps.tracked.outputs.patterns }}
+          input: ${{ runner.temp }}/sarif/leg.sarif
+          output: ${{ runner.temp }}/sarif/leg.sarif
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: codeql-${{ matrix.language }}
