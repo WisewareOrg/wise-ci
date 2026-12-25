@@ -86,8 +86,8 @@ jobs:
         with:
           persist-credentials: false
 
-      # A leg marked `manual` is built by the command the repository states for it, so the analysis reads what that
-      # build compiles, the headers it fetches included.
+      # A leg marked `manual` is built below by the command the repository states for it, which needs the repository's
+      # tools.
       - if: matrix.manual
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:

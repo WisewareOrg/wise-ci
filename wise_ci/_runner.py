@@ -249,7 +249,7 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _build_command(codeql: Mapping[str, str]) -> list[str]:
+def _stated_build_command(codeql: Mapping[str, str]) -> list[str]:
     """Read the command a CodeQL leg is built with: the strings `wise-ci.toml` states at the leg's `build` key.
 
     Args:
@@ -281,7 +281,7 @@ def _codeql_matrix(checks: Sequence[Check]) -> str:
         if check.codeql is None or check.file_set is None or not check.file_set():
             continue
         leg: dict[str, object] = {key: value for key, value in check.codeql.items() if key != "build"}
-        if _build_command(check.codeql):
+        if _stated_build_command(check.codeql):
             leg["manual"] = True
         include.append(leg)
     include.append({"language": "actions", "build-mode": "none"})
@@ -317,7 +317,7 @@ def main(argv: Sequence[str] | None = None, *, package: str = PACKAGE) -> int:
         return 0
     if args.codeql_build is not None:
         legs = (check.codeql for check in discovery.checks if check.codeql is not None)
-        command = next((_build_command(leg) for leg in legs if leg["language"] == args.codeql_build), [])
+        command = next((_stated_build_command(leg) for leg in legs if leg["language"] == args.codeql_build), [])
         if not command:
             parser.error(f"no build command stated for {args.codeql_build}")
         return subprocess.run(command, check=False).returncode

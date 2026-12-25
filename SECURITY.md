@@ -48,8 +48,11 @@ to the repository or its secrets, and the workflows themselves are audited
 **A job fetches a tool at run time.** Each job's `jdx/mise-action` step installs the tools the
 repository's mise file pins, from their publishers' release downloads, at the job's start. What covers it:
 the action is pinned to a commit, the mise version and every tool version are exact and Renovate-managed,
-and the job holds read permissions only ([`docs/CI.md`](docs/CI.md), Tools). What is not covered:
-`mise.toml` carries no lockfile, so a release asset is not checked against a recorded checksum.
+and the job holds read permissions only ([`docs/CI.md`](docs/CI.md), Tools), except the `codeql` job of a leg
+marked `manual`. What is not covered: `mise.toml` carries no lockfile, so a release asset is not checked against a
+recorded checksum; and a `manual` leg runs the repository's stated build command, with everything that command fetches
+and runs, in the `codeql` job, which holds `security-events: write` so that `analyze` can upload, a grant that can also
+change the state of a code-scanning alert.
 
 **A caller's job fetches a package at run time.** The consumer's job runs `uv run --locked wise-ci`,
 which installs the distribution's dependencies from PyPI. What covers it: every package is pinned to
