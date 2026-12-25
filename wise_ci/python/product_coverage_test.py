@@ -2,7 +2,7 @@
 
 import pytest
 
-from wise_ci.python.product_coverage import is_test_code, stated_product_code
+from wise_ci.python.product_coverage import is_test_code, stated_product_code, stated_system_tests
 
 # standards/README.md LANG-17 table row: the worked examples of a path that names test code.
 LANG_17_EXAMPLES = ("labgrid_mock.py", "_testing/repo.py", "fixtures.py", "tests/helpers.py")
@@ -93,3 +93,40 @@ def test_an_entry_that_matches_no_tracked_file_is_refused_by_name(entry: str) ->
     """
     with pytest.raises(ValueError, match=entry):
         stated_product_code({"tests": {"product-code": [entry]}}, TRACKED)
+
+
+def test_a_listed_system_location_that_matches_a_tracked_file_is_returned() -> None:
+    """The entries of a well-formed `[tests] system` list that each match a tracked path are returned."""
+    assert stated_system_tests({"tests": {"system": ["wisebench"]}}, TRACKED) == ("wisebench",)
+
+
+@pytest.mark.parametrize("config", [{}, {"tests": {"system": []}}])
+def test_no_system_list_or_an_empty_one_states_no_system_tests(config: dict[str, object]) -> None:
+    """An absent `[tests] system` and `system = []` both state no system tests.
+
+    Args:
+        config: The parsed `wise-ci.toml`.
+    """
+    assert stated_system_tests(config, TRACKED) == ()
+
+
+@pytest.mark.parametrize("value", ["wisebench", [1], {"a": "b"}])
+def test_a_system_value_that_is_not_a_list_of_strings_is_refused(value: object) -> None:
+    """A `[tests] system` value that is not a list of strings is refused.
+
+    Args:
+        value: The configured value.
+    """
+    with pytest.raises(ValueError, match="not a list of strings"):
+        stated_system_tests({"tests": {"system": value}}, TRACKED)
+
+
+@pytest.mark.parametrize("entry", ["wisebench/fixture", "gone/system"])
+def test_a_system_location_that_matches_no_tracked_file_is_refused_by_name(entry: str) -> None:
+    """A location matching no tracked path, a partial segment included, is refused naming it.
+
+    Args:
+        entry: The configured entry.
+    """
+    with pytest.raises(ValueError, match=entry):
+        stated_system_tests({"tests": {"system": [entry]}}, TRACKED)

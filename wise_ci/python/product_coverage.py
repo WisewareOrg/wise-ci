@@ -8,6 +8,7 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
+_PYTEST = ("-o", "python_files=*_test.py")
 _TEST_WORDS = frozenset({"mock", "mocks", "test", "tests", "testing", "fixture", "fixtures"})
 
 
@@ -64,8 +65,32 @@ def stated_product_code(config: dict[str, Any], tracked: list[str]) -> tuple[str
     return tuple(entries)
 
 
+def stated_system_tests(config: dict[str, Any], tracked: list[str]) -> tuple[str, ...]:
+    """Read the locations a repository states as holding its system tests, each a file or a directory.
+
+    Args:
+        config: The parsed `wise-ci.toml`.
+        tracked: The tracked `.py` paths.
+
+    Returns:
+        The `[tests] system` entries; an absent key and `[]` state none.
+
+    Raises:
+        ValueError: The value is not a list of strings, or an entry matches no tracked path.
+    """
+    entries = config.get("tests", {}).get("system", [])
+    if not isinstance(entries, list) or not all(isinstance(entry, str) for entry in entries):
+        raise ValueError("[tests] system in wise-ci.toml is not a list of strings")
+    for entry in entries:
+        if not any(_is_under(name, entry) for name in tracked):
+            raise ValueError(f"[tests] system entry {entry!r} in wise-ci.toml matches no tracked .py file")
+    return tuple(entries)
+
+
 def main(rcfile: str) -> int:
     """Run the tests under coverage and report the product code, which is every tracked `.py` file not test code.
+
+    The system tests the repository states run apart, unmeasured, after the measured run.
 
     Args:
         rcfile: The shipped coverage settings.
@@ -74,18 +99,22 @@ def main(rcfile: str) -> int:
         0 when the tests pass and the report meets its threshold, else 1.
 
     Raises:
-        ValueError: `wise-ci.toml` states product code that is malformed or matches no tracked `.py` file.
+        ValueError: `wise-ci.toml` states product code or system tests that are malformed or match no tracked `.py`
+            file.
     """
     listing = subprocess.run(["git", "ls-files", "-z", "--", "*.py"], capture_output=True, text=True, check=True)
     tracked = [name for name in listing.stdout.split("\0") if name]
     config = Path("wise-ci.toml")
-    stated = stated_product_code(tomllib.loads(config.read_text()) if config.is_file() else {}, tracked)
+    parsed = tomllib.loads(config.read_text()) if config.is_file() else {}
+    stated = stated_product_code(parsed, tracked)
+    system = stated_system_tests(parsed, tracked)
+    ignored = [f"--ignore={path}" for path in system]
     product = [name for name in tracked if not is_test_code(name, stated)]
     coverage = ["uv", "run", "--locked", "coverage"]
     with tempfile.TemporaryDirectory() as data:
         env = {**os.environ, "COVERAGE_FILE": f"{data}/data"}
         commands = (
-            [*coverage, "run", f"--rcfile={rcfile}", "--source=.", "-m", "pytest", "-o", "python_files=*_test.py"],
+            [*coverage, "run", f"--rcfile={rcfile}", "--source=.", "-m", "pytest", *_PYTEST, *ignored],
             [*coverage, "combine", f"--rcfile={rcfile}"],
             [
                 *coverage,
@@ -97,4 +126,6 @@ def main(rcfile: str) -> int:
             ],
         )
         codes = [subprocess.run(command, env=env).returncode for command in commands]
+    unmeasured = [["uv", "run", "--locked", "python", "-m", "pytest", *_PYTEST, *system]] if system else []
+    codes += [subprocess.run(command).returncode for command in unmeasured]
     return int(any(codes))
