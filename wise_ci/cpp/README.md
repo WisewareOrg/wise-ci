@@ -12,17 +12,22 @@ repository tracking no such file has nothing to judge.
 | line length | the shared step in [`../_steps.py`](../_steps.py) over the tracked files | LANG-7 |
 | utf-8 | the shared step in [`../_steps.py`](../_steps.py) over each tracked file | LANG-10 |
 | no pragma | `git grep` for `#pragma` and `_Pragma`, failing on a match and on a `git grep` error | CXX-10 |
-| measured run, sanitizers, gcovr | [`measured-run.sh`](measured-run.sh): the `[cpp] test` command, then `gcovr --config gcovr.cfg` | CXX-4, CXX-8, LANG-5, CXX-1, CXX-6 |
+| measured run, sanitizers, gcovr | [`measured-run.sh`](measured-run.sh): the `[cpp] test` command under the sanitizers, again with coverage, then `gcovr --config gcovr.cfg` | CXX-4, CXX-8, LANG-5, CXX-1, CXX-6 |
 | doxygen | [`doxygen.sh`](doxygen.sh): `doxygen` over the tracked headers, under [`Doxyfile`](Doxyfile) | CXX-5, the pass |
 | cppcheck | [`cppcheck.sh`](cppcheck.sh): `cppcheck --project=<database> --enable=warning,unusedFunction` with a template giving severity, CWE and id; a result of severity `error` or `warning` whose CWE the standard lists, or an `unusedFunction` result located in a tracked file, fails | CXX-1, CXX-6, LANG-5 |
 | clang-tidy over flight code | [`clang-tidy-flight.sh`](clang-tidy-flight.sh): `clang-tidy -p <database> --config-file=clang-tidy.yml --experimental-custom-checks --header-filter=<the tracked headers> -resource-dir=<the conda clang's> --warnings-as-errors=*` | CXX-1 |
 | fpp-locate-defs | `fpp-locate-defs` over the tracked `.fpp` files | CXX-1, the files parse |
 
-The measured run builds with `-g --coverage -fsanitize=address,undefined -fno-sanitize-recover=all`, the GCC warning set
-`-Wall -Wextra -Wpedantic -Wconversion -Wfloat-equal -Wduplicated-cond -Wduplicated-branches -Wlogical-op -Wvla` and
-`-Werror`, all handed to the build as `CFLAGS`, `CXXFLAGS` and `LDFLAGS`, so a build that reads them from the environment
-(CMake does) compiles every unit it builds that way. The command runs with the sanitizer runtimes preloaded and
-`ASAN_OPTIONS=detect_leaks=0:new_delete_type_mismatch=0`. A sanitizer report, a warning or a failing test fails the step.
+The measured run runs the `[cpp] test` command twice, each time with the GCC warning set `-Wall -Wextra -Wpedantic
+-Wconversion -Wfloat-equal -Wduplicated-cond -Wduplicated-branches -Wlogical-op -Wvla` and `-Werror` handed to the build
+as `CFLAGS`, `CXXFLAGS` and `LDFLAGS`, so a build that reads them from the environment (CMake does) compiles every unit
+it builds that way. First under the sanitizers, `-g -fsanitize=address,undefined -fno-sanitize-recover=all`, with their
+runtimes preloaded and `ASAN_OPTIONS=detect_leaks=0:new_delete_type_mismatch=0`; then for coverage, `-g --coverage`,
+which gcovr reads. In one build, gcov counts some of UndefinedBehaviorSanitizer's checks (a shift's exponent, a `memcpy`
+argument) as branches on lines whose source has none ([GCC bug
+90865](https://gcc.gnu.org/bugzilla/show_bug.cgi?id=90865), "ubsan causes coverage branch errors"); AddressSanitizer
+adds none. A build that reuses the sanitized objects in the coverage run leaves gcovr no counts, and gcovr fails. A
+sanitizer report, a warning or a failing test in either run fails the step.
 `gcovr` then fails under 100 on lines and on branches over the tracked files, leaving out throw-only and unreachable
 branches and nothing else, and test code by gcovr's `--exclude` (`mock`, `mocks`, `test`, `tests`, `testing`, `fixture`,
 `fixtures` as a word of the path). A tracked product file the test command never builds has no counts for gcovr to read

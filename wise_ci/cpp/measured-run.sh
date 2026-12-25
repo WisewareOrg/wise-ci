@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds and runs the repository's tests with coverage and the sanitizers, then holds the counts to the gcovr settings.
+# Builds and runs the repository's tests under the sanitizers and with coverage, then holds the counts to the gcovr
+# settings.
 # $1 the gcovr configuration, then the tracked C and C++ files, `--`, and the test command.
 set -euo pipefail
 config=$1
@@ -18,12 +19,16 @@ done
 shift
 sanitize=-fsanitize=address,undefined
 warnings="-Wall -Wextra -Wpedantic -Wconversion -Wfloat-equal -Wduplicated-cond -Wduplicated-branches -Wlogical-op -Wvla"
-flags="-g --coverage $sanitize -fno-sanitize-recover=all $warnings -Werror"
-export CFLAGS="$flags" CXXFLAGS="$flags" LDFLAGS="--coverage $sanitize"
-export ASAN_OPTIONS=detect_leaks=0:new_delete_type_mismatch=0 UBSAN_OPTIONS=print_stacktrace=1
+# The command runs twice: under the sanitizers, then for coverage. In one build gcov counts some of
+# UndefinedBehaviorSanitizer's checks as branches the source does not have (GCC bug 90865). The coverage run is last, so
+# a build that reuses the sanitized objects leaves gcovr no counts, which fails.
+flags="-g $sanitize -fno-sanitize-recover=all $warnings -Werror"
 asan=$(g++ -print-file-name=libasan.so)
 ubsan=$(g++ -print-file-name=libubsan.so)
-LD_PRELOAD="$asan:$ubsan" "$@"
+CFLAGS="$flags" CXXFLAGS="$flags" LDFLAGS="$sanitize" LD_PRELOAD="$asan:$ubsan" \
+  ASAN_OPTIONS=detect_leaks=0:new_delete_type_mismatch=0 UBSAN_OPTIONS=print_stacktrace=1 "$@"
+flags="-g --coverage $warnings -Werror"
+CFLAGS="$flags" CXXFLAGS="$flags" LDFLAGS=--coverage "$@"
 # gcov must be the compiler's own: a gcov of another version on PATH cannot read the compiler's `.gcda` files.
 cc1plus=$(g++ -print-prog-name=cc1plus)
 gcov="$(dirname "$cc1plus")/../../../../bin/gcov"
