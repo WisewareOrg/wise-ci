@@ -14,7 +14,7 @@ repository tracking no such file has nothing to judge.
 | no pragma | `git grep` for `#pragma` and `_Pragma`, failing on a match and on a `git grep` error | CXX-10 |
 | measured run, sanitizers, gcovr | [`measured-run.sh`](measured-run.sh): the `[cpp] test` command, then `gcovr --config gcovr.cfg` | CXX-4, CXX-8, LANG-5, CXX-1, CXX-6 |
 | doxygen | [`doxygen.sh`](doxygen.sh): `doxygen` over the tracked headers, under [`Doxyfile`](Doxyfile) | CXX-5, the pass |
-| cppcheck | [`cppcheck.sh`](cppcheck.sh): `cppcheck --project=<database> --enable=warning,unusedFunction` with a template giving severity, CWE and id; a result of severity `error` or `warning` whose CWE the standard lists, or any `unusedFunction` result, fails | CXX-1, CXX-6, LANG-5 |
+| cppcheck | [`cppcheck.sh`](cppcheck.sh): `cppcheck --project=<database> --enable=warning,unusedFunction` with a template giving severity, CWE and id; a result of severity `error` or `warning` whose CWE the standard lists, or an `unusedFunction` result located in a tracked file, fails | CXX-1, CXX-6, LANG-5 |
 | clang-tidy over flight code | [`clang-tidy-flight.sh`](clang-tidy-flight.sh): `clang-tidy -p <database> --config-file=clang-tidy.yml --experimental-custom-checks --header-filter=<the tracked headers> -resource-dir=<the conda clang's> --warnings-as-errors=*` | CXX-1 |
 | fpp-locate-defs | `fpp-locate-defs` over the tracked `.fpp` files | CXX-1, the files parse |
 
@@ -50,10 +50,15 @@ and INT30-C, beside the default suite.
 Not run, since no tool's exit status decides it: the compile-command reads (a unit built on F´, its `-std=`), the GCC
 flight flags, an `-isystem` of a tracked directory in the repository's own flags, the removal of a recorded `-w` or
 `-Wno-` and the judging of the warnings that remain (CXX-4), a header no unit includes compiled alone, the
-undocumented-declaration read of Doxygen's XML (`EXTRACT_ALL` switches Doxygen's own warning off), a cppcheck result's
-location in a tracked file, the Pascal-case and directory read of `fpp-locate-defs`' output, the `NOLINT` record forms,
-the sanitizer-flag read of each object, the `[tests] product-code` exception to the naming rule, and wise-ci's own
-CodeQL queries. Cyclomatic complexity (CXX-7) is held by the JSF query that CodeQL runs.
+undocumented-declaration read of Doxygen's XML (`EXTRACT_ALL` switches Doxygen's own warning off), the location in a
+tracked file of a cppcheck result other than `unusedFunction`, the Pascal-case and directory read of `fpp-locate-defs`'
+output, the `NOLINT` record forms, the sanitizer-flag read of each object, the `[tests] product-code` exception to the
+naming rule, and wise-ci's own CodeQL queries. Cyclomatic complexity (CXX-7) is held by the JSF query that CodeQL runs.
+
+The measured build's `-Werror` reaches the sources the repository's build compiles that it does not track (a cloned
+framework, an autocoder's output), where CXX-4 judges a warning located in a tracked file; a repository turns
+`-Werror` off for those sources in its own build files. osv-scanner runs before the `[cpp] test` command clones a
+framework, so a clone the test command makes is not scanned (CXX-6, recorded above as not run).
 
 ```sh
 uv run --locked wise-ci cpp
