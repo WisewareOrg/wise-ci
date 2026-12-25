@@ -21,6 +21,13 @@ interpreter pin, the install-command and Dockerfile rules, and the shebang rule.
 | `wise-ci.toml` key | Meaning |
 |---|---|
 | `[tests] product-code` | A list of strings, each a tracked file or a directory (by whole path segments) measured as product code though its path holds a test word, such as a fixture that is the product. The only way a repository states product code. A value that is not a list of strings, or an entry matching no tracked `.py` file, fails the check naming it. |
+| `[[advisory]]` | An array of tables, one per recorded advisory, each with `advisory` (the advisory's id, any alias `pip-audit` accepts), `package` and `reason`, all non-blank strings, in the `wise-ci.toml` beside the `uv.lock` it audits. The `pip-audit` step passes each `advisory` to `pip-audit --ignore-vuln` and nothing else of the entry: `package` and `reason` are the record, read by no tool. An entry lacking a field, or `advisory` not an array of tables, fails the step naming the entry and the field. |
+
+A vulnerability no entry names fails `pip-audit`. An entry for an advisory the locked dependencies no longer have is
+passed to `pip-audit` all the same and changes nothing: `pip-audit` reports no error for it and the step passes, so a
+stale entry is not caught (LANG-16 is not run by the shared checks). The entry is the record form the standard gives for
+`pip-audit`; the key names are a reading of its words ("naming the advisory, the package and the reason"), the standard
+naming no table.
 
 ```sh
 uv run --locked wise-ci python

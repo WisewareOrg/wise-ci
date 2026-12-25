@@ -23,7 +23,8 @@ The entry runs the org language standards as the off-the-shelf tools each standa
 (`python`, `go`, `shell`, `typescript`, `cpp`), plus `workflow_audit` (zizmor, actionlint) and `secret_scan`
 (gitleaks over every commit, so the job's checkout holds the full history). A check selects the tracked files of its
 language and has nothing to judge when there are none; each tool's exit status is the verdict, with the one
-configuration beside the check. [`../wise_ci/_steps.py`](../wise_ci/_steps.py) is the code they share. Each check's
+configuration beside the check. [`../wise_ci/_steps.py`](../wise_ci/_steps.py) is the code they share. The `python` check passes each advisory the repository records in `wise-ci.toml` to `pip-audit`; the other audit
+tools read no record. Each check's
 README says what its tools do not decide. A tracked `.go` file under no `go.mod`, or `.py` file under no `uv.lock`, is
 reached by no
 anchored step, so its check reports not judged. The `python` check runs the repository's own tests under coverage, so
