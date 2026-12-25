@@ -24,9 +24,7 @@ def recorded(config: dict[str, Any]) -> tuple[list[str], list[str]]:
     advisories: list[str] = []
     refused: list[str] = []
     for number, entry in enumerate(entries, 1):
-        lacking = [
-            field for field in FIELDS if not isinstance(entry.get(field), str) or not entry[field].strip()
-        ]
+        lacking = [field for field in FIELDS if not isinstance(entry.get(field), str) or not entry[field].strip()]
         refused += [
             f"wise-ci.toml: `[[advisory]]` entry {number} ({entry.get('advisory') or 'unnamed'}) has no `{field}`"
             for field in lacking

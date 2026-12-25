@@ -18,7 +18,8 @@ if [[ ${#flight[@]} -eq 0 ]]; then
 fi
 status=0
 for dir in "${flight[@]}"; do
-  if [[ -z $(git ls-files -- "$dir/*.c" "$dir/*.cc" "$dir/*.cpp" "$dir/*.cxx") ]]; then
+  sources=$(git ls-files -- "$dir/*.c" "$dir/*.cc" "$dir/*.cpp" "$dir/*.cxx")
+  if [[ -z $sources ]]; then
     echo "cpp: not judged, [cpp] flight states $dir, which holds no tracked C or C++ source"
     status=12
   fi
