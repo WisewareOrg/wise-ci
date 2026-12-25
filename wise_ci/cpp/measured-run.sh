@@ -33,7 +33,8 @@ ubsan=$(g++ -print-file-name=libubsan.so)
 flags="-g --coverage $warnings -Werror"
 find . -name '*.gcda' -delete
 CFLAGS="$flags" CXXFLAGS="$flags" LDFLAGS=--coverage "$@"
-if [[ -z $(find . -name '*.gcda' -print -quit) ]]; then
+counts=$(find . -name '*.gcda' -print -quit)
+if [[ -z $counts ]]; then
   echo "measured-run: the coverage run wrote no counts: its build compiled nothing with --coverage, as a build tree" \
     "configured before the run keeps its flags" >&2
   exit 1
