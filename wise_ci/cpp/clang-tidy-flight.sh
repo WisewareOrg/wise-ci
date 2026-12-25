@@ -17,9 +17,10 @@ if [[ ${#flight[@]} -eq 0 ]]; then
   echo "cpp: nothing to judge, wise-ci.toml states no [cpp] flight, so the repository has no flight code"
   exit 0
 fi
-escape() { sed 's/[][\\.*^$+?(){}|]/\\&/g'; }
-root=$(git rev-parse --show-toplevel | escape)
-tracked=$(git ls-files -- '*.h' '*.hh' '*.H' '*.hp' '*.hxx' '*.hpp' '*.HPP' '*.h++' '*.tcc' | escape | paste -sd'|')
+escape='s/[][\\.*^$+?(){}|]/\\&/g'
+root=$(git rev-parse --show-toplevel | sed "$escape")
+tracked=$(git ls-files -- '*.h' '*.hh' '*.H' '*.hp' '*.hxx' '*.hpp' '*.HPP' '*.h++' '*.tcc' \
+  | sed "$escape" | paste -sd'|')
 resource=$(clang -print-resource-dir)
 status=0
 for dir in "${flight[@]}"; do
