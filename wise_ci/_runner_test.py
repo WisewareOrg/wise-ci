@@ -3,6 +3,7 @@
 import importlib
 import itertools
 import json
+import re
 import sys
 from collections.abc import Iterator, Mapping
 from contextlib import ExitStack
@@ -433,6 +434,20 @@ class TestRunner:
         assert include == [leg, {"language": "actions", "build-mode": "none"}], f"include was {include}"
         assert [list(each) for each in include] == [list(leg), ["language", "build-mode"]], f"key order was {include}"
         assert result.status == 0, f"exit status {result.status}, expected 0"
+
+    def test_the_workflow_reads_only_keys_the_matrix_emits(self) -> None:
+        """Every `matrix.<key>` the shipped workflow reads is a key of a leg the real package emits."""
+        self.repo.write("module.py", "")
+        self.repo.write("module.cpp", "")
+        self.repo.write("wise-ci.toml", '[cpp]\ntest = ["make", "test"]\n')
+        self.repo.commit()
+        workflow = Path(_runner.__file__).resolve().parents[1] / ".github" / "workflows" / "wise-ci.yml"
+
+        emitted = {key for leg in self.matrix(self.run("--codeql-matrix", package=_runner.PACKAGE)) for key in leg}
+        read = set(re.findall(r"(?<![\w.-])matrix\.([\w-]+)", workflow.read_text()))
+
+        assert read, "the workflow reads no matrix key, so the comparison is vacuous"
+        assert read <= emitted, f"the workflow reads {sorted(read - emitted)}, which no leg carries"
 
     def test_a_leg_whose_build_command_is_stated_is_marked_manual(self) -> None:
         """A leg naming a key the repository states is marked `manual`; one whose key is absent is not.
