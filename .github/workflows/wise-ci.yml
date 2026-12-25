@@ -10,7 +10,7 @@ on:
 
 permissions: {}
 
-# docs/CI.md, Tools: the shell default.
+# WisewareOrg/wise-ci docs/CI.md, Tools: the shell default.
 defaults:
   run:
     shell: bash
@@ -70,7 +70,7 @@ jobs:
         run: uv run --locked wise-ci --codeql-matrix >> "$GITHUB_OUTPUT"
 
   codeql:
-    name: codeql (${{ matrix.language }}, ${{ matrix.build-mode }})
+    name: codeql (${{ matrix.language }}, ${{ matrix.manual && 'manual' || matrix.build-mode }})
     needs: codeql-matrix
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -86,11 +86,26 @@ jobs:
         with:
           persist-credentials: false
 
+      # A leg marked `manual` is built by the command the repository states for it, so the analysis reads what that
+      # build compiles, the headers it fetches included.
+      - if: matrix.manual
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: 2026.12.15
+          add_shims_to_path: false
+          cache: false
+
       - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: ${{ matrix.language }}
-          build-mode: ${{ matrix.build-mode }}
+          build-mode: ${{ matrix.manual && 'manual' || matrix.build-mode }}
           config: ${{ matrix.config }}
+
+      - name: Build as the repository states
+        if: matrix.manual
+        env:
+          LANGUAGE: ${{ matrix.language }}
+        run: uv run --locked wise-ci --codeql-build "$LANGUAGE"
 
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:

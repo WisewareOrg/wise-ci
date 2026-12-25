@@ -49,7 +49,9 @@ Every workflow declares `defaults: run: shell: bash` once, so each `run:` step r
 The `codeql` job of [`../.github/workflows/wise-ci.yml`](../.github/workflows/wise-ci.yml) runs
 CodeQL's default code-scanning suite over the project's own source, one leg per language the
 `codeql-matrix` job prints from `uv run --locked wise-ci --codeql-matrix`: the languages whose checks
-find files in the tree, and `actions`. The workflow runs on every pull request, every merge group,
+find files in the tree, and `actions`; a leg whose check names a build command the repository states
+is built `manual`, by that command ([`../README.md`](../README.md) § Writing a check). The workflow
+runs on every pull request, every merge group,
 every push to `main`, and weekly (so a dormant branch is still covered). A change that adds a language
 adds a check that declares it, never an edit to the matrix.
 

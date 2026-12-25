@@ -21,7 +21,12 @@ catch.
 - `GITHUB_API = True` when the check reads the GitHub API, which gives it `GITHUB_TOKEN` and runs it
   only in CI; without it the token is left out of the check's environment (default `False`);
 - for a language check, `CODEQL`, a `{language, build-mode}` mapping, with `file_set()`; the CodeQL
-  matrix holds the language's leg when `file_set()` is not empty.
+  matrix holds the language's leg when `file_set()` is not empty. An optional `config` is the CodeQL
+  configuration's text, and an optional `build` names a `wise-ci.toml` key: when the repository states
+  a command there, the leg is marked `manual`, and the `codeql` job builds it in CodeQL's build mode
+  `manual` by running that command between CodeQL's `init` and `analyze`, so the analysis reads what
+  the command compiles; a copy of the workflow that reads no `manual` key keeps the declared build
+  mode.
 
 `Verdict` is defined in `wise_ci/_runner.py`: `PASSED`, `FAILED`, `NOT_JUDGED` and
 `NOTHING_TO_JUDGE`, whose numeric values are the enum's. The runner reads a check's exit status as its verdict, and any other status,
@@ -33,6 +38,8 @@ The runner starts each check in its own process from the repository root, as
 `python -P -m wise_ci._runner wise_ci.<check>`. That form is the runner's, not a developer's entry:
 `uv run --locked wise-ci [CHECK ...]` is, and with names it runs only those checks.
 `wise-ci --codeql-matrix` prints the CodeQL matrix as one `matrix=<JSON>` line and runs no check.
+`wise-ci --codeql-build LANGUAGE` runs the command a `manual` leg is built with, exits with its status, and runs no
+check.
 
 ## Consuming the checks
 

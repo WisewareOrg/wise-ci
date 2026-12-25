@@ -241,11 +241,34 @@ def _parser() -> argparse.ArgumentParser:
     group.add_argument(
         "--codeql-matrix", action="store_true", help="print the CodeQL matrix as a `matrix=` line and run no check"
     )
+    group.add_argument(
+        "--codeql-build",
+        metavar="LANGUAGE",
+        help="run the build command the repository states for a CodeQL language and run no check",
+    )
     return parser
+
+
+def _build_command(codeql: Mapping[str, str]) -> list[str]:
+    """Read the command a CodeQL leg is built with: the strings `wise-ci.toml` states at the leg's `build` key.
+
+    Args:
+        codeql: A check's `CODEQL` mapping.
+
+    Returns:
+        The command, empty when the leg names no key or the repository states nothing there.
+    """
+    # Imported here: `_steps` imports this module.
+    from wise_ci._steps import _stated
+
+    return _stated(codeql["build"], optional=True) if "build" in codeql else []
 
 
 def _codeql_matrix(checks: Sequence[Check]) -> str:
     """Build the CodeQL matrix line: each declared language with files, then `actions`.
+
+    A leg whose build command the repository states is marked `manual`: the workflow builds it by `--codeql-build`. It
+    keeps its declared build mode, which a workflow copy that reads no `manual` key goes on using.
 
     Args:
         checks: The valid checks, in discovery order.
@@ -253,11 +276,14 @@ def _codeql_matrix(checks: Sequence[Check]) -> str:
     Returns:
         The line `matrix=<JSON>`.
     """
-    include = [
-        dict(check.codeql)
-        for check in checks
-        if check.codeql is not None and check.file_set is not None and check.file_set()
-    ]
+    include: list[dict[str, object]] = []
+    for check in checks:
+        if check.codeql is None or check.file_set is None or not check.file_set():
+            continue
+        leg: dict[str, object] = {key: value for key, value in check.codeql.items() if key != "build"}
+        if _build_command(check.codeql):
+            leg["manual"] = True
+        include.append(leg)
     include.append({"language": "actions", "build-mode": "none"})
     return f"matrix={json.dumps({'include': include})}"
 
@@ -270,7 +296,8 @@ def main(argv: Sequence[str] | None = None, *, package: str = PACKAGE) -> int:
         package: The package to walk.
 
     Returns:
-        0 when every selected check passed or had nothing to judge or was not run, else 1.
+        0 when every selected check passed or had nothing to judge or was not run, else 1; under `--codeql-build`, the
+        build command's status.
     """
     parser = _parser()
     args = parser.parse_args(argv)
@@ -288,6 +315,12 @@ def main(argv: Sequence[str] | None = None, *, package: str = PACKAGE) -> int:
     if args.codeql_matrix:
         print(_codeql_matrix(discovery.checks))
         return 0
+    if args.codeql_build is not None:
+        legs = (check.codeql for check in discovery.checks if check.codeql is not None)
+        command = next((_build_command(leg) for leg in legs if leg["language"] == args.codeql_build), [])
+        if not command:
+            parser.error(f"no build command stated for {args.codeql_build}")
+        return subprocess.run(command, check=False).returncode
 
     ci = _is_ci()
     summary_env = os.environ.get("GITHUB_STEP_SUMMARY")

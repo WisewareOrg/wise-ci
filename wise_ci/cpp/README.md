@@ -50,13 +50,17 @@ or a symlink is not matched; and it lists the suffixes `.h`, `.hh`, `.H`, `.hp`,
 
 CodeQL runs the published packs the standard names, the selection in [`codeql-config.yml`](codeql-config.yml): the JSF
 queries for AV 3, 162, 180 and 202, `JPL_C` with F´'s refinements, and the CERT C queries for INT33-C, FLP32-C, INT32-C
-and INT30-C, beside the default suite.
+and INT30-C, beside the default suite. A repository that states `[cpp] test` has its C and C++ leg built `manual` by
+that command, run plain (no sanitizer or coverage flags) under CodeQL's tracer, so the analysis reads every unit the
+command compiles with the include paths its build gives, a header the command fetches (a framework it clones, a
+package's headers) included; a unit it does not compile is not analysed. A repository that states none keeps build mode
+`none` over the tree as checked out.
 
 ## `wise-ci.toml`
 
 | Key | Meaning |
 |---|---|
-| `[cpp] test` | The measured run: the command, as a list of words, that builds and runs the unit, integration and contract tests. Absent or empty, the check is not judged. |
+| `[cpp] test` | The measured run: the command, as a list of words, that builds and runs the unit, integration and contract tests. It also builds the C and C++ CodeQL leg. Absent or empty, the check is not judged, and the leg runs in build mode `none`. |
 | `[cpp] compile-commands` | The compilation databases the tests' build wrote, as a list of paths. Read by cppcheck and clang-tidy. Absent or empty, those steps are not judged. |
 | `[cpp] flight` | The directories of flight code (code built on F´ that is neither test code nor a language binding), as a list. clang-tidy runs over the C and C++ sources under them. Absent or empty, the repository has no flight code and the step passes, saying so; a stated directory holding no tracked C or C++ source fails the step, naming it. |
 

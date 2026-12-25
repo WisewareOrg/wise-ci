@@ -415,6 +415,69 @@ class TestRunner:
         assert [list(leg) for leg in include] == [["language", "build-mode"]] * 2, f"key order was {include}"
         assert result.status == 0, f"exit status {result.status}, expected 0"
 
+    def test_a_leg_whose_build_command_is_stated_is_marked_manual(self) -> None:
+        """A leg naming a key the repository states is marked `manual`; one whose key is absent is not.
+
+        The leg keeps its declared build mode, which a workflow copy that reads no `manual` key goes on using.
+        """
+        self.repo.write("wise-ci.toml", '[a]\ntest = ["make", "test"]\n')
+        self.repo.commit()
+        self.add_check(
+            "a_lang", PASS, codeql={"language": "a", "build-mode": "none", "build": "a.test"}, file_set=["x"]
+        )
+        self.add_check(
+            "b_lang", PASS, codeql={"language": "b", "build-mode": "none", "build": "b.test"}, file_set=["x"]
+        )
+
+        result = self.run("--codeql-matrix")
+
+        include = self.matrix(result)
+        assert include == [
+            {"language": "a", "build-mode": "none", "manual": True},
+            {"language": "b", "build-mode": "none"},
+            {"language": "actions", "build-mode": "none"},
+        ], f"include was {include}"
+
+    def test_the_codeql_build_runs_the_stated_command_and_exits_with_its_status(self) -> None:
+        """`--codeql-build` runs the command the language's build key states, runs no check, and exits as it did."""
+        command = [sys.executable, "-c", "from pathlib import Path; Path('built').write_text('x'); raise SystemExit(3)"]
+        self.repo.write("wise-ci.toml", f"[a]\ntest = {json.dumps(command)}\n")
+        self.repo.commit()
+        self.add_check(
+            "a_lang", WRITE_MARKER_AND_FAIL, codeql={"language": "a", "build-mode": "none", "build": "a.test"}
+        )
+
+        result = self.run("--codeql-build", "a")
+
+        assert result.status == 3, f"exit status {result.status}, expected the command's 3"
+        assert (self.repo.root / "built").exists(), "the stated command did not run"
+        assert not (self.repo.root / "marker").exists(), "a check ran under --codeql-build"
+        assert result.verdicts == {}, f"a verdict table was printed: {result.verdicts}"
+
+    @pytest.mark.parametrize(
+        "codeql",
+        [
+            pytest.param({"language": "a", "build-mode": "none", "build": "a.test"}, id="the key is not stated"),
+            pytest.param({"language": "a", "build-mode": "none"}, id="the leg names no build key"),
+            pytest.param({"language": "z", "build-mode": "none", "build": "a.test"}, id="no leg has the language"),
+        ],
+    )
+    def test_the_codeql_build_with_no_stated_command_exits_2(self, codeql: dict[str, str]) -> None:
+        """`--codeql-build` for a language with no stated build command is refused and runs nothing.
+
+        Args:
+            codeql: The mock check's `CODEQL` declaration.
+        """
+        self.add_check("a_lang", WRITE_MARKER_AND_FAIL, codeql=codeql)
+
+        result = self.run("--codeql-build", "a")
+
+        assert result.status == 2, f"exit status {result.status}, expected argparse's usage error 2"
+        assert result.stderr.rstrip().endswith("wise-ci: error: no build command stated for a"), (
+            f"standard error was {result.stderr!r}"
+        )
+        assert not (self.repo.root / "marker").exists(), "a check ran under --codeql-build"
+
     @pytest.mark.parametrize(
         ("github_api", "expected"),
         [

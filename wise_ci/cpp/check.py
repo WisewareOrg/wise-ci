@@ -13,6 +13,7 @@ CODEQL = {
     "language": "c-cpp",
     "build-mode": "none",
     "config": (Path(__file__).parent / "codeql-config.yml").read_text(),
+    "build": "cpp.test",
 }
 file_set = partial(_steps.files, GLOBS)
 HEADERS = tuple(f"*.{suffix}" for suffix in ("h", "hh", "H", "hp", "hxx", "hpp", "HPP", "h++", "tcc"))
