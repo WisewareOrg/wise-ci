@@ -86,11 +86,12 @@ so code the repository does not track (a framework it clones, an autocoder's out
 
 JPL Rule 16's Boolean test is held by `JPL_C`'s `cpp/jpl-c/use-of-assertions-non-boolean`, in place of F´'s refinement
 of it. F´'s reports an asserted expression whose type is not `bool`, and in C a comparison or a logical operator has type
-`int` (C11 6.5.8, 6.5.9, 6.5.13, 6.5.14), so it reports `assert(p != NULL)`. `JPL_C`'s reports an asserted expression
-whose type is a pointer, inside `assert`, `c_assert` or `Assert(x, y)`, in C and C++. It does not report an assertion
-in `FW_ASSERT`, which its library does not know, an asserted integer, floating or enumeration value (`assert(count)`), or a
-pointer whose type is spelled through a typedef (`gpointer`) or carries a qualifier (`int *const`). Nothing fails for
-those, and review reads them (CXX-9).
+`int` (C11 6.5.8, 6.5.9, 6.5.13, 6.5.14), so it reports `assert(p != NULL)`. `JPL_C`'s reports an asserted expression whose type is a pointer, inside a C++ `assert`, `c_assert` or `Assert(x, y)`.
+It does not report `assert(p)` in C, where glibc's `assert` expands to an `if` its library does not read (a recorded run
+on a C seed raised nothing for it), nor an assertion in `FW_ASSERT`, which its library does not know, an asserted
+integer, floating or enumeration value (`assert(count)`), or a pointer whose type is spelled through a typedef
+(`gpointer`) or carries a qualifier (`int *const`). Nothing fails for those, and review reads them (CXX-9): in C nothing
+holds the Boolean test, and a comparison inside `assert` raises no alert.
 
 ## `wise-ci.toml`
 
