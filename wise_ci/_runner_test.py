@@ -3,6 +3,8 @@
 import importlib
 import itertools
 import json
+import os
+import re
 import sys
 from collections.abc import Iterator, Mapping
 from contextlib import ExitStack
@@ -127,6 +129,7 @@ class TestRunner:
         codeql: dict[str, str] | None = None,
         file_set: list[str] | None = None,
         readme: bool = True,
+        build: str | None = None,
     ) -> None:
         """Write a valid mock check whose `main` runs one line.
 
@@ -137,12 +140,16 @@ class TestRunner:
             codeql: The `CODEQL` declaration, or None for none.
             file_set: The paths `file_set()` returns when `codeql` is declared.
             readme: Whether the check has its README.
+            build: The `CODEQL_BUILD` key, built by the real `_steps.build` with no tools, or None for none.
         """
         text = MOCK_HEADER
         if github_api is not None:
             text += f"\nGITHUB_API = {github_api}\n"
         if codeql is not None:
             text += f"\nCODEQL = {codeql!r}\n\n\ndef file_set():\n    return {file_set or []!r}\n"
+        if build is not None:
+            text += f"\nfrom functools import partial\n\nfrom wise_ci import _steps\n\nCODEQL_BUILD = {build!r}\n"
+            text += "codeql_build = partial(_steps.build, CODEQL_BUILD, ())\n"
         text += f"\n\ndef main():\n    {body}\n"
         tree = {f"{name}/__init__.py": INIT, f"{name}/check.py": text}
         if readme:
@@ -358,7 +365,7 @@ class TestRunner:
         )
         assert "wise-ci: verdicts" not in result.output, "a verdict table was printed for no check"
 
-    def matrix(self, result: RunResult) -> list[dict[str, str]]:
+    def matrix(self, result: RunResult) -> list[dict[str, str | bool]]:
         """Read the `include` list from the one `matrix=<JSON>` line a run printed.
 
         Args:
@@ -400,20 +407,139 @@ class TestRunner:
         assert [list(leg) for leg in include] == [["language", "build-mode"]] * 3, f"key order was {include}"
         assert result.status == 0, f"exit status {result.status}, expected 0"
 
-    def test_the_real_python_declaration_reaches_the_matrix(self) -> None:
-        """`python`'s own declaration reaches the matrix through the real package."""
-        self.repo.write("module.py", "")
+    @pytest.mark.parametrize(
+        ("files", "leg"),
+        [
+            pytest.param({"module.py": ""}, {"language": "python", "build-mode": "none"}, id="python"),
+            pytest.param(
+                {"module.cpp": "", "wise-ci.toml": '[cpp]\ntest = ["make", "test"]\n'},
+                {
+                    "language": "c-cpp",
+                    "build-mode": "none",
+                    "config": (Path(_runner.__file__).parent / "cpp" / "codeql-config.yml").read_text(),
+                    "manual": True,
+                },
+                id="cpp, its test command stated",
+            ),
+        ],
+    )
+    def test_a_real_declaration_reaches_the_matrix(self, files: dict[str, str], leg: dict[str, str | bool]) -> None:
+        """A check's own declaration reaches the matrix through the real package, keys in order.
+
+        Args:
+            files: The files the repository tracks.
+            leg: The language's expected leg.
+        """
+        for name, text in files.items():
+            self.repo.write(name, text)
         self.repo.commit()
 
         result = self.run("--codeql-matrix", package=_runner.PACKAGE)
 
         include = self.matrix(result)
+        assert include == [leg, {"language": "actions", "build-mode": "none"}], f"include was {include}"
+        assert [list(each) for each in include] == [list(leg), ["language", "build-mode"]], f"key order was {include}"
+        assert result.status == 0, f"exit status {result.status}, expected 0"
+
+    def test_the_workflow_reads_only_keys_the_matrix_emits(self) -> None:
+        """Every `matrix.<key>` the shipped workflow reads is a key of a leg the real package emits."""
+        self.repo.write("module.py", "")
+        self.repo.write("module.cpp", "")
+        self.repo.write("wise-ci.toml", '[cpp]\ntest = ["make", "test"]\n')
+        self.repo.commit()
+        workflow = Path(_runner.__file__).resolve().parents[1] / ".github" / "workflows" / "wise-ci.yml"
+
+        emitted = {key for leg in self.matrix(self.run("--codeql-matrix", package=_runner.PACKAGE)) for key in leg}
+        read = set(re.findall(r"(?<![\w.-])matrix\.([\w-]+)", workflow.read_text()))
+
+        assert read, "the workflow reads no matrix key, so the comparison is vacuous"
+        assert read <= emitted, f"the workflow reads {sorted(read - emitted)}, which no leg carries"
+
+    def test_a_leg_whose_build_command_is_stated_is_marked_manual(self) -> None:
+        """A leg whose build key the repository states is marked `manual`; one whose key is absent is not."""
+        self.repo.write("wise-ci.toml", '[a]\ntest = ["make", "test"]\n')
+        self.repo.commit()
+        leg = {"language": "a", "build-mode": "none"}
+        self.add_check("a_lang", PASS, codeql=leg, file_set=["x"], build="a.test")
+        self.add_check("b_lang", PASS, codeql={**leg, "language": "b"}, file_set=["x"], build="b.test")
+
+        include = self.matrix(self.run("--codeql-matrix"))
+
         assert include == [
-            {"language": "python", "build-mode": "none"},
+            {"language": "a", "build-mode": "none", "manual": True},
+            {"language": "b", "build-mode": "none"},
             {"language": "actions", "build-mode": "none"},
         ], f"include was {include}"
-        assert [list(leg) for leg in include] == [["language", "build-mode"]] * 2, f"key order was {include}"
+
+    def test_an_unreadable_wise_ci_toml_marks_the_built_leg_and_keeps_the_rest(self) -> None:
+        """A `wise-ci.toml` that does not parse marks a leg with a build key `manual`, so its build fails alone."""
+        self.repo.write("wise-ci.toml", "[a\n")
+        self.repo.commit()
+        self.add_check("a_lang", PASS, codeql={"language": "a", "build-mode": "none"}, file_set=["x"], build="a.test")
+        self.add_check("b_lang", PASS, codeql={"language": "b", "build-mode": "none"}, file_set=["x"])
+
+        result = self.run("--codeql-matrix")
+
+        assert self.matrix(result) == [
+            {"language": "a", "build-mode": "none", "manual": True},
+            {"language": "b", "build-mode": "none"},
+            {"language": "actions", "build-mode": "none"},
+        ], f"output was {result.output}"
         assert result.status == 0, f"exit status {result.status}, expected 0"
+
+    def test_the_codeql_build_runs_the_stated_command_as_the_check_runs_it(self) -> None:
+        """`--codeql-build` runs the stated command at the root, in the check's environment, and exits as it did.
+
+        Started from a subdirectory with `GITHUB_TOKEN` set: the command runs at the root, without the token, with the
+        caller's other variables and the check's tools' directories first on `PATH`; no check runs.
+        """
+        report = "import json, os; json.dump([os.getcwd(), 'GITHUB_TOKEN' in os.environ, os.environ.get('CALLER'),"
+        report += " os.environ['PATH'].split(os.pathsep)[0]], open('built', 'w')); raise SystemExit(3)"
+        self.repo.write("wise-ci.toml", f"[a]\ntest = {json.dumps([sys.executable, '-c', report])}\n")
+        self.repo.write("sub/keep", "")
+        self.repo.commit()
+        self.add_check("a_lang", WRITE_MARKER_AND_FAIL, codeql={"language": "a", "build-mode": "none"}, build="a.test")
+
+        result = self.run(
+            "--codeql-build",
+            "a",
+            cwd=self.repo.root / "sub",
+            env={"GITHUB_TOKEN": "t", "CALLER": "kept", "PATH": os.pathsep.join(["/absent", os.environ["PATH"]])},
+        )
+
+        assert result.status == 3, f"exit status {result.status}, expected the command's 3; stderr {result.stderr}"
+        cwd, token, caller, first = json.loads((self.repo.root / "built").read_text())
+        assert Path(cwd) == self.repo.root, f"the command ran in {cwd}, not the root"
+        assert not token, "GITHUB_TOKEN reached the command"
+        assert caller == "kept", f"the caller's variable reached the command as {caller!r}"
+        assert first == str(Path(sys.executable).parent), f"PATH began with {first}, not the check's tools"
+        assert not (self.repo.root / "marker").exists(), "a check ran under --codeql-build"
+        assert result.verdicts == {}, f"a verdict table was printed: {result.verdicts}"
+
+    @pytest.mark.parametrize(
+        ("codeql", "build"),
+        [
+            pytest.param({"language": "a", "build-mode": "none"}, "a.test", id="the key is not stated"),
+            pytest.param({"language": "a", "build-mode": "none"}, None, id="the leg names no build key"),
+            pytest.param({"language": "z", "build-mode": "none"}, "a.test", id="no leg has the language"),
+        ],
+    )
+    def test_the_codeql_build_with_no_stated_command_exits_2(self, codeql: dict[str, str], build: str | None) -> None:
+        """`--codeql-build` for a language with no stated build command is refused and runs nothing.
+
+        Args:
+            codeql: The mock check's `CODEQL` declaration.
+            build: The mock check's `CODEQL_BUILD`, or None for none.
+        """
+        self.add_check("a_lang", WRITE_MARKER_AND_FAIL, codeql=codeql, build=build)
+
+        result = self.run("--codeql-build", "a")
+
+        assert result.status == 2, f"exit status {result.status}, expected argparse's usage error 2"
+        assert result.stderr.rstrip().endswith("wise-ci: error: no build command stated for a"), (
+            f"standard error was {result.stderr!r}"
+        )
+        assert not (self.repo.root / "marker").exists(), "a check ran under --codeql-build"
 
     @pytest.mark.parametrize(
         ("github_api", "expected"),
@@ -549,6 +675,16 @@ class TestRunner:
             {},
             {"nofiles": "CODEQL without a callable file_set"},
             id="row-10-codeql-without-file-set",
+        ),
+        pytest.param(
+            {
+                "nobuild/__init__.py": INIT,
+                "nobuild/check.py": f'{VALID_CHECK}\nCODEQL_BUILD = "x.test"\n',
+                "nobuild/README.md": README,
+            },
+            {},
+            {"nobuild": "CODEQL_BUILD without CODEQL and a callable codeql_build"},
+            id="row-10b-codeql-build-without-codeql",
         ),
         pytest.param(
             {"noreadme/__init__.py": INIT, "noreadme/check.py": VALID_CHECK},

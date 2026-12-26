@@ -17,6 +17,16 @@ the job fails when any check failed or was not judged.
 [`../.github/workflows/ci.yml`](../.github/workflows/ci.yml) holds the `test-plain` job, which sits outside the entry
 for the reason [`TESTING.md`](TESTING.md) gives; the `python` check's own pytest step runs the suite in the entry too.
 
+## Job limits
+
+Each job's `timeout-minutes` in [`../.github/workflows/wise-ci.yml`](../.github/workflows/wise-ci.yml) is the slowest
+duration measured for that job on any enrolled repository, times 1.5, rounded up to a whole 5 minutes. The factor is
+the spread measured between two runs of one tree on GitHub's hosted runner. The `wise-ci` job is the slowest, on a
+repository that builds and tests on F´ in both measured runs.
+
+A job that passes its limit is cancelled and fails; a repository whose jobs run longer raises the limit in the
+workflow, which every enrolled repository copies whole.
+
 ## Language checks
 
 The entry runs the org language standards as the off-the-shelf tools each standard names, one check per language
@@ -46,12 +56,18 @@ Every workflow declares `defaults: run: shell: bash` once, so each `run:` step r
 
 ## First-party source scanning
 
-The `codeql` job of [`../.github/workflows/wise-ci.yml`](../.github/workflows/wise-ci.yml) runs
-CodeQL's default code-scanning suite over the project's own source, one leg per language the
-`codeql-matrix` job prints from `uv run --locked wise-ci --codeql-matrix`: the languages whose checks
-find files in the tree, and `actions`. The workflow runs on every pull request, every merge group,
-every push to `main`, and weekly (so a dormant branch is still covered). A change that adds a language
-adds a check that declares it, never an edit to the matrix.
+The `codeql-analysis` job of [`../.github/workflows/wise-ci.yml`](../.github/workflows/wise-ci.yml)
+runs CodeQL's default code-scanning suite, one leg per language the `codeql-matrix` job prints from
+`uv run --locked wise-ci --codeql-matrix`: the languages whose checks find files in the tree, and
+`actions`. What a leg reads is in [`../README.md`](../README.md) § Writing a check. A leg built
+`manual` compiles code the repository does not track, and code scanning rejects a run of more than
+25 000 results, so the job keeps that leg's results to those located in a tracked file, with
+`advanced-security/filter-sarif` and one pattern per path `git ls-files` prints (what it misses:
+[`../wise_ci/cpp/README.md`](../wise_ci/cpp/README.md)). The `codeql` job uploads each leg's results
+([`../SECURITY.md`](../SECURITY.md), "A repository's build runs in the
+CodeQL analysis"). The workflow runs on every pull request, every merge group, every push to `main`,
+and weekly (so a dormant branch is still covered). A change that adds a language adds a check that
+declares it, never an edit to the matrix.
 
 No `queries:` input: the action's own default is the code-scanning suite, so widening to a named
 suite later is a visible diff rather than a silent one.
@@ -63,9 +79,12 @@ to the ruleset. Each required context is a top-level job named for the context, 
 reusable-workflow call reports as `<caller> / <called>`. The `branch`, `pr_title` and `repo_floor`
 checks block through the `wise-ci` job like the rest and have no job of their own.
 
-The `codeql` leg fails only on an execution error: it is not where a CodeQL finding fails a merge. A
-finding gates through the ruleset's own `code_scanning` rule instead, configured for CodeQL at every
-alert severity. That rule is ruleset configuration rather than a tracked file, so no check here can
+A `codeql-analysis` leg fails when it produces no analysis: on an execution error, and, for a leg built
+`manual`, when the command the repository states for it exits non-zero, a failing test included, since
+CodeQL analyses only a complete build ([`../README.md`](../README.md) § Writing a check). A failed leg
+uploads nothing for its language on that commit. The leg is not where a CodeQL finding or a test fails a
+merge: a finding gates through the ruleset's own `code_scanning` rule, configured for CodeQL at every
+alert severity, and a test through the `wise-ci` job. That rule is ruleset configuration rather than a tracked file, so no check here can
 assert it.
 
 Each gate runs the tree's own copy of the code, not a pinned release, so a pull request that weakens a

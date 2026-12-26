@@ -4,13 +4,12 @@ import os
 import shutil
 import subprocess
 import sys
-import tomllib
 from collections.abc import Sequence
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
 import wise_ci
-from wise_ci import _npm
+from wise_ci import _npm, _toml
 from wise_ci._runner import Verdict
 
 PACKAGE = Path(wise_ci.__file__).resolve().parent
@@ -101,37 +100,6 @@ def _environment(tools: Sequence[str], npm: str | None) -> tuple[dict[str, str],
     return {**os.environ, "PATH": os.pathsep.join([*dirs, os.environ["PATH"]])}, installed
 
 
-def _stated(dotted: str, optional: bool = False) -> list[str]:
-    """Read the strings `wise-ci.toml` states under a dotted key.
-
-    Args:
-        dotted: The table and key, such as `cpp.test`.
-        optional: Whether an absent or empty key is no strings rather than an error.
-
-    Returns:
-        The strings, one for a string value.
-
-    Raises:
-        KeyError: The file or the key is absent or empty, unless optional, or the value is not a string or a list of
-            strings.
-    """
-    path = Path("wise-ci.toml")
-    value = tomllib.loads(path.read_text()) if path.is_file() else {}
-    try:
-        for part in dotted.split("."):
-            value = value[part]
-    except KeyError:
-        if optional:
-            return []
-        raise KeyError(dotted) from None
-    strings = [value] if isinstance(value, str) else value
-    if not isinstance(strings, list) or not all(isinstance(each, str) for each in strings):
-        raise KeyError(dotted)
-    if not strings and not optional:
-        raise KeyError(dotted)
-    return strings
-
-
 def _argv(step: Step, selected: list[str], file: str | None, subs: dict[str, str]) -> list[str]:
     """Fill a step's command in.
 
@@ -150,10 +118,10 @@ def _argv(step: Step, selected: list[str], file: str | None, subs: dict[str, str
             argv += selected
             continue
         if word.startswith("{toml:"):
-            argv += _stated(word[6:-1])
+            argv += _toml.stated(word[6:-1])
             continue
         if word.startswith("{toml?:"):
-            argv += _stated(word[7:-1], optional=True)
+            argv += _toml.stated(word[7:-1], optional=True)
             continue
         word = word.replace("{file}", Path(file or "").name)
         for placeholder, value in subs.items():
@@ -205,6 +173,20 @@ def _unreached(held: Sequence[str], anchor: str) -> list[str]:
     """
     homes = {PurePosixPath(name).parent for name in files((f":(glob)**/{anchor}",))}
     return [name for name in held if not homes & set(PurePosixPath(name).parents)]
+
+
+def build(key: str, tools: Sequence[str]) -> int:
+    """Run the command the repository states at a key, in the environment the check's steps run under.
+
+    Args:
+        key: The dotted `wise-ci.toml` key, such as `cpp.test`.
+        tools: The keys of `_tools/mise.toml` the check uses.
+
+    Returns:
+        The command's exit status.
+    """
+    env, _ = _environment(tools, None)
+    return subprocess.run(_toml.stated(key), env=env, check=False).returncode
 
 
 def run(

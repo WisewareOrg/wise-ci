@@ -21,7 +21,14 @@ catch.
 - `GITHUB_API = True` when the check reads the GitHub API, which gives it `GITHUB_TOKEN` and runs it
   only in CI; without it the token is left out of the check's environment (default `False`);
 - for a language check, `CODEQL`, a `{language, build-mode}` mapping, with `file_set()`; the CodeQL
-  matrix holds the language's leg when `file_set()` is not empty.
+  matrix holds the language's leg when `file_set()` is not empty. An optional `config` is the CodeQL
+  configuration's text;
+- for a language check whose CodeQL leg is built by a command, `CODEQL_BUILD`, the `wise-ci.toml` key
+  that states it, with `codeql_build() -> int`, which runs it. When the repository states a command
+  there, or its `wise-ci.toml` cannot be read, the leg is marked `manual`, and the `codeql-analysis`
+  job builds it in CodeQL's build mode `manual` by running `codeql_build` between CodeQL's `init` and
+  `analyze`, so the analysis reads what the command compiles and no unit it does not. A copy of the
+  workflow that reads no `manual` key keeps the declared build mode.
 
 `Verdict` is defined in `wise_ci/_runner.py`: `PASSED`, `FAILED`, `NOT_JUDGED` and
 `NOTHING_TO_JUDGE`, whose numeric values are the enum's. The runner reads a check's exit status as its verdict, and any other status,
@@ -30,9 +37,11 @@ fails closed. "Nothing to judge" is the check's own decision over tracked files,
 CI agree. A check prints its own reasons; the runner prints only the verdict.
 
 The runner starts each check in its own process from the repository root, as
-`python -P -m wise_ci._runner wise_ci.<check>`. That form is the runner's, not a developer's entry:
-`uv run --locked wise-ci [CHECK ...]` is, and with names it runs only those checks.
-`wise-ci --codeql-matrix` prints the CodeQL matrix as one `matrix=<JSON>` line and runs no check.
+`python -P -m wise_ci._runner wise_ci.<check>`, with `--codeql-build` after it to run `codeql_build`. That form is
+the runner's, not a developer's entry: `uv run --locked wise-ci [CHECK ...]` is, and with names it runs only those
+checks. `wise-ci --codeql-matrix` prints the CodeQL matrix as one `matrix=<JSON>` line and runs no check.
+`wise-ci --codeql-build LANGUAGE` runs the command a `manual` leg is built with, from the repository root and in the
+environment the check's steps run under, exits with its status, and runs no check.
 
 ## Consuming the checks
 
@@ -51,7 +60,7 @@ then pinning uv in the repository's mise file (`mise.toml`, `[tools]`, `uv = "<v
 `uv lock`, and copying, whole, [`.github/workflows/wise-ci.yml`](.github/workflows/wise-ci.yml) at the
 commit its `rev` names. The copy is a one-time hand edit: nothing checks or rewrites it afterwards, and
 it does not move with the pin. It holds the `wise-ci` job, which runs `uv run --locked wise-ci`, the
-`codeql-matrix` job and the `codeql` job.
+`codeql-matrix` job, the `codeql-analysis` job and the `codeql` job, which uploads the analysis's results.
 
 Each of the copy's jobs sets its tools up with `jdx/mise-action`, which installs what the repository's
 mise file pins and nothing else. The uv a job runs is therefore the repository's pinned uv; a repository
@@ -68,10 +77,12 @@ the repository's own. The groups and extras the checks need are selected in the 
 (see the file's `permissions`) and no secret. A repository that widens it gives that
 grant to every check wise-ci runs.
 
-**CodeQL.** The `codeql` job analyses each leg on every trigger the workflow has, and is not a required
-context: it fails only on an execution error. An alert stops a merge through the repository ruleset's
-`code_scanning` rule, where the ruleset carries it, and a dismissal is recorded on the alert with its
-reason. A green `codeql` leg means the analysis ran, never that the repository was clean.
+**CodeQL.** The `codeql-analysis` job analyses each leg on every trigger the workflow has, and is not a
+required context: it fails when it produces no analysis
+([`docs/CI.md`](docs/CI.md#first-party-source-scanning) § First-party source scanning). An alert stops a merge
+through the repository ruleset's `code_scanning` rule, where the ruleset carries it, and a dismissal is
+recorded on the alert with its reason. A green `codeql-analysis` leg means the analysis ran, never that the
+repository was clean.
 
 **Versions and the lock.** `uv run --locked` installs from the repository's own `uv.lock`, not
 wise-ci's: the checks' tools are `==`-pinned in wise-ci's `pyproject.toml`, but the rest of their
