@@ -88,13 +88,15 @@ raises no alert.
 F´'s `cpp/fprime/jpl-c/use-of-assertions-non-boolean` (at the tag `v4.4.2` the configuration names) holds JPL Rule
 16's Boolean test: it reports an asserted expression whose type is not `bool`, inside `FW_ASSERT`, `assert`, `c_assert`
 or `Assert(x, y)`. In C a comparison or a logical operator has type `int` (C11 6.5.8, 6.5.9, 6.5.13, 6.5.14), so in C
-it reports `assert(p != NULL)`. On a leg built `manual` the results filter's
-last pattern, `-**/*.c:cpp/fprime/jpl-c/use-of-assertions-non-boolean`, leaves that query's results located in a `.c`
-file out of the upload, a later pattern overriding an earlier one; in a `.c` file nothing then holds the Boolean test,
-and review reads it (CXX-9). A path does not say how its file was compiled: a `.c` file compiled as C++ is left out with
-the rest, and a comparison asserted in a header a C unit includes is still reported, as is every one in a `.c` file on
-a leg built `none` or under a copy of the workflow not recopied, where no filter runs. Such an alert's record is its
-dismissal with the reason (LANG-11). The recorded run is in wise-ci pull request 188.
+it reports `assert(p != NULL)`. Whether it reads C's `assert` at all depends on the build: on the recorded run (wise-ci
+pull request 188) a C unit compiled by `cc -std=c11` or by `g++ -x c` raised it for every assertion, a comparison, a
+logical operator, a pointer and an integer, and the same unit compiled by plain `cc` (GNU C) raised it for none. On a
+leg built `manual` the results filter's last pattern, `-**/*.c:cpp/fprime/jpl-c/use-of-assertions-non-boolean`, leaves
+that query's results located in a `.c` file out of the upload, a later pattern overriding an earlier one; in a `.c`
+file nothing then holds the Boolean test, and review reads it (CXX-9). A path does not say how its file was compiled: a
+`.c` file compiled as C++ is left out with the rest, and a comparison asserted in a header a C unit includes is still
+reported where the query reads that unit, as is every one in a `.c` file on a leg built `none` or under a copy of the
+workflow not recopied, where no filter runs. Such an alert's record is its dismissal with the reason (LANG-11).
 
 ## `wise-ci.toml`
 
