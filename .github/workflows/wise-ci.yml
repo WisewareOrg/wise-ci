@@ -116,7 +116,7 @@ jobs:
       # The filter writes the paths into its shell script, so it runs here and never in the job that uploads.
       # The last pattern leaves out F´'s non-boolean-assertion results in .c files: WisewareOrg/wise-ci cpp README.
       - name: List the filter's patterns
-        id: tracked
+        id: patterns
         if: matrix.manual
         run: |
           mv "$RUNNER_TEMP"/sarif/*.sarif "$RUNNER_TEMP/sarif/leg.sarif"
@@ -131,7 +131,7 @@ jobs:
       - if: matrix.manual
         uses: advanced-security/filter-sarif@2da736ff05ef065cb2894ac6892e47b5eac2c3c0 # v1.1
         with:
-          patterns: ${{ steps.tracked.outputs.patterns }}
+          patterns: ${{ steps.patterns.outputs.patterns }}
           input: ${{ runner.temp }}/sarif/leg.sarif
           output: ${{ runner.temp }}/sarif/leg.sarif
 

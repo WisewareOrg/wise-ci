@@ -13,8 +13,10 @@ file whose path does not name test code or is stated as product code ([`product_
 distribution; uv comes from the repository's mise file. A repository tracking no `.py` file has nothing to judge, and a tracked `.py` file under no `uv.lock` is reached by the lock steps, so the check reports it not judged.
 
 When no tracked `.py` file is product, the tests still run under coverage, no coverage report is made, and the
-measured run collecting no test (pytest's exit status 5) passes; any other failure of that run still fails. A test in a
-file not named `*_test.py` is then neither run nor judged, and nothing fails for it. A stated `[tests] system` location
+measured run collecting no test (pytest's exit status 5) passes; any other failure of that run still fails. Whatever
+leaves pytest nothing collected or selected (a test in a file not named `*_test.py`, a repository's own `addopts`
+deselection, `testpaths` or `collect_ignore`) then passes without a report, the tests it leaves out neither run nor
+judged; a collection error is status 2 and still fails. A stated `[tests] system` location
 still runs apart, and that run collecting no test fails the check. With one or more product files, a measured run
 collecting no test fails.
 

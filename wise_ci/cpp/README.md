@@ -95,8 +95,9 @@ leg built `manual` the results filter's last pattern, `-**/*.c:cpp/fprime/jpl-c/
 that query's results located in a `.c` file out of the upload, a later pattern overriding an earlier one; in a `.c`
 file nothing then holds the Boolean test, and review reads it (CXX-9). A path does not say how its file was compiled: a
 `.c` file compiled as C++ is left out with the rest, and a comparison asserted in a header a C unit includes is still
-reported where the query reads that unit, as is every one in a `.c` file on a leg built `none` or under a copy of the
-workflow not recopied, where no filter runs. Such an alert's record is its dismissal with the reason (LANG-11).
+reported where the query reads that unit, as is every one in a `.c` file on a leg built `none`, where no filter runs,
+or under a copy of the workflow not recopied, whose filter lacks this pattern. Such an alert's record is its dismissal
+with the reason (LANG-11).
 
 ## `wise-ci.toml`
 
