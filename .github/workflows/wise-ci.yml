@@ -114,7 +114,8 @@ jobs:
 
       # A built leg reads code the repository does not track; the standard judges an alert located in a tracked file.
       # The filter writes the paths into its shell script, so it runs here and never in the job that uploads.
-      - name: List the tracked files
+      # The last pattern leaves out F´'s non-boolean-assertion results in .c files: WisewareOrg/wise-ci cpp README.
+      - name: List the filter's patterns
         id: tracked
         if: matrix.manual
         run: |
@@ -123,6 +124,7 @@ jobs:
             echo 'patterns<<EOF'
             echo '-**'
             git -c core.quotePath=false ls-files | sed 's/^/+/'
+            echo '-**/*.c:cpp/fprime/jpl-c/use-of-assertions-non-boolean'
             echo EOF
           } >> "$GITHUB_OUTPUT"
 

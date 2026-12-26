@@ -77,21 +77,24 @@ or a symlink is not matched; and it lists the suffixes `.h`, `.hh`, `.H`, `.hp`,
 `.tcc`, so a tracked header with another suffix is not judged.
 
 CodeQL runs the published packs the standard names, the selection in [`codeql-config.yml`](codeql-config.yml): the JSF
-queries for AV 3, 162 and 202, `JPL_C` with F´'s refinements but one, and the CERT C queries for INT33-C, FLP32-C,
-INT32-C and INT30-C, beside the default suite. A leg built `manual` by `[cpp] test` runs the command plain (no sanitizer or
+queries for AV 3, 162 and 202, `JPL_C` with F´'s refinements, and the CERT C queries for INT33-C, FLP32-C, INT32-C
+and INT30-C, beside the default suite. A leg built `manual` by `[cpp] test` runs the command plain (no sanitizer or
 coverage flags) under CodeQL's tracer, so the analysis reads every unit the command compiles with the include paths its
 build gives, a header the command fetches (a framework it clones, a package's headers) included. Only the results
-located in a tracked file are uploaded (`advanced-security/filter-sarif`, one pattern per path `git ls-files` prints),
-so code the repository does not track (a framework it clones, an autocoder's output, `.venv`) raises no alert.
+located in a tracked file are uploaded (`advanced-security/filter-sarif`, one pattern per path `git ls-files` prints,
+then the one below), so code the repository does not track (a framework it clones, an autocoder's output, `.venv`)
+raises no alert.
 
-JPL Rule 16's Boolean test is held by `JPL_C`'s `cpp/jpl-c/use-of-assertions-non-boolean`, in place of F´'s refinement
-of it. F´'s reports an asserted expression whose type is not `bool`, and in C a comparison or a logical operator has type
-`int` (C11 6.5.8, 6.5.9, 6.5.13, 6.5.14), so it reports `assert(p != NULL)`. `JPL_C`'s reports an asserted expression whose type is a pointer, inside a C++ `assert`, `c_assert` or `Assert(x, y)`.
-It does not report `assert(p)` in C, where glibc's `assert` expands to an `if` its library does not read (a recorded run
-on a C seed raised nothing for it), nor an assertion in `FW_ASSERT`, which its library does not know, an asserted
-integer, floating or enumeration value (`assert(count)`), or a pointer whose type is spelled through a typedef
-(`gpointer`) or carries a qualifier (`int *const`). Nothing fails for those, and review reads them (CXX-9): in C nothing
-holds the Boolean test, and a comparison inside `assert` raises no alert.
+F´'s `cpp/fprime/jpl-c/use-of-assertions-non-boolean` (at the tag `v4.4.2` the configuration names) holds JPL Rule
+16's Boolean test: it reports an asserted expression whose type is not `bool`, inside `FW_ASSERT`, `assert`, `c_assert`
+or `Assert(x, y)`. In C a comparison or a logical operator has type `int` (C11 6.5.8, 6.5.9, 6.5.13, 6.5.14), so in C
+it reports `assert(p != NULL)`. On a leg built `manual` the results filter's
+last pattern, `-**/*.c:cpp/fprime/jpl-c/use-of-assertions-non-boolean`, leaves that query's results located in a `.c`
+file out of the upload, a later pattern overriding an earlier one; in a `.c` file nothing then holds the Boolean test,
+and review reads it (CXX-9). A path does not say how its file was compiled: a `.c` file compiled as C++ is left out with
+the rest, and a comparison asserted in a header a C unit includes is still reported, as is every one in a `.c` file on
+a leg built `none` or under a copy of the workflow not recopied, where no filter runs. Such an alert's record is its
+dismissal with the reason (LANG-11). The recorded run is in wise-ci pull request 188.
 
 ## `wise-ci.toml`
 
