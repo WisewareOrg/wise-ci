@@ -17,6 +17,8 @@ query-filters:
       id: /cpp\/fprime\/(jpl-c\/.*|checking-parameter-values)/
   - exclude:
       id:
+        # F´'s non-boolean-assertion query reports every comparison asserted in C, whose type is int; JPL_C's runs.
+        - cpp/fprime/jpl-c/use-of-assertions-non-boolean
         - cpp/jpl-c/basic-int-types
         - cpp/jpl-c/checking-parameter-values
         - cpp/jpl-c/checking-return-values
@@ -28,5 +30,4 @@ query-filters:
         - cpp/jpl-c/preprocessor-use-ifdef
         - cpp/jpl-c/use-of-assertions-constant
         - cpp/jpl-c/use-of-assertions-density
-        - cpp/jpl-c/use-of-assertions-non-boolean
         - cpp/jpl-c/use-of-assertions-side-effect

@@ -77,12 +77,20 @@ or a symlink is not matched; and it lists the suffixes `.h`, `.hh`, `.H`, `.hp`,
 `.tcc`, so a tracked header with another suffix is not judged.
 
 CodeQL runs the published packs the standard names, the selection in [`codeql-config.yml`](codeql-config.yml): the JSF
-queries for AV 3, 162 and 202, `JPL_C` with F´'s refinements, and the CERT C queries for INT33-C, FLP32-C, INT32-C
-and INT30-C, beside the default suite. A leg built `manual` by `[cpp] test` runs the command plain (no sanitizer or
+queries for AV 3, 162 and 202, `JPL_C` with F´'s refinements but one, and the CERT C queries for INT33-C, FLP32-C,
+INT32-C and INT30-C, beside the default suite. A leg built `manual` by `[cpp] test` runs the command plain (no sanitizer or
 coverage flags) under CodeQL's tracer, so the analysis reads every unit the command compiles with the include paths its
 build gives, a header the command fetches (a framework it clones, a package's headers) included. Only the results
 located in a tracked file are uploaded (`advanced-security/filter-sarif`, one pattern per path `git ls-files` prints),
 so code the repository does not track (a framework it clones, an autocoder's output, `.venv`) raises no alert.
+
+JPL Rule 16's Boolean test is held by `JPL_C`'s `cpp/jpl-c/use-of-assertions-non-boolean`, in place of F´'s refinement
+of it. F´'s reports an asserted expression whose type is not `bool`, and in C a comparison or a logical operator has type
+`int` (C11 6.5.8, 6.5.9, 6.5.13, 6.5.14), so it reports `assert(p != NULL)`. `JPL_C`'s reports an asserted expression
+whose type is a pointer, inside `assert`, `c_assert` or `Assert(x, y)`, in C and C++. It does not report an assertion
+in `FW_ASSERT`, which its library does not know, an asserted integer, floating or enumeration value (`assert(count)`), or a
+pointer whose type is spelled through a typedef (`gpointer`) or carries a qualifier (`int *const`). Nothing fails for
+those, and review reads them (CXX-9).
 
 ## `wise-ci.toml`
 
