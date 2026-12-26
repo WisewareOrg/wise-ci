@@ -139,13 +139,19 @@ def test_a_system_location_that_matches_no_tracked_file_is_refused_by_name(entry
 class MockRun:
     """A mock of `subprocess.run` that records each command and gives the unmeasured pytest run a chosen status."""
 
-    def __init__(self, unmeasured_status: int) -> None:
-        """Keep the status the unmeasured run gives.
+    def __init__(
+        self, unmeasured_status: int, tracked: str = "app.py\0system/release_test.py\0", measured_status: int = 0
+    ) -> None:
+        """Keep the status the unmeasured run gives, the status of the run under coverage and the files listed.
 
         Args:
             unmeasured_status: The exit status of the run that is not under coverage.
+            tracked: The output of `git ls-files -z`.
+            measured_status: The exit status of the pytest run under coverage.
         """
+        self.measured_status = measured_status
         self.unmeasured_status = unmeasured_status
+        self.tracked = tracked
         self.commands: list[list[str]] = []
 
     def __call__(self, command: list[str], **_: object) -> subprocess.CompletedProcess[str]:
@@ -159,8 +165,10 @@ class MockRun:
         """
         self.commands.append(command)
         if command[0] == "git":
-            return subprocess.CompletedProcess(command, 0, "app.py\0system/release_test.py\0", "")
+            return subprocess.CompletedProcess(command, 0, self.tracked, "")
         status = self.unmeasured_status if "coverage" not in command else 0
+        if "coverage" in command and "run" in command:
+            status = self.measured_status
         return subprocess.CompletedProcess(command, status, "", "")
 
 
@@ -209,6 +217,75 @@ def test_a_failing_unmeasured_system_run_fails_the_check(system_repo: Path, monk
     monkeypatch.setattr(subprocess, "run", MockRun(unmeasured_status=1))
 
     assert product_coverage.main("coverage.toml") == 1
+
+
+def test_with_no_product_file_the_tests_run_and_no_coverage_is_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every tracked file stated as test code leaves nothing to report: the tests run, no report is made.
+
+    Args:
+        tmp_path: The case's temporary directory.
+        monkeypatch: The case's patcher.
+    """
+    (tmp_path / "wise-ci.toml").write_text('[tests]\ntest-code = ["tools"]\n')
+    monkeypatch.chdir(tmp_path)
+    mock_run = MockRun(unmeasured_status=0, tracked="tools/gate.py\0")
+    monkeypatch.setattr(subprocess, "run", mock_run)
+
+    assert product_coverage.main("coverage.toml") == 0
+    assert any("pytest" in command for command in mock_run.commands), f"commands: {mock_run.commands}"
+    assert not any("report" in command for command in mock_run.commands), f"commands: {mock_run.commands}"
+
+
+@pytest.mark.parametrize(("tracked", "status", "expected"), [("tools/gate.py\0", 5, 0), ("tools/gate.py\0", 1, 1)])
+def test_with_no_product_file_pytest_collecting_nothing_is_not_a_failure_and_a_failing_test_is(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tracked: str, status: int, expected: int
+) -> None:
+    """Exit status 5 (no test collected) passes when nothing is product; any other failing status still fails.
+
+    Args:
+        tmp_path: The case's temporary directory.
+        monkeypatch: The case's patcher.
+        tracked: The output of `git ls-files -z`.
+        status: The exit status of the pytest run under coverage.
+        expected: The check's exit status.
+    """
+    (tmp_path / "wise-ci.toml").write_text('[tests]\ntest-code = ["tools"]\n')
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(subprocess, "run", MockRun(unmeasured_status=0, tracked=tracked, measured_status=status))
+
+    assert product_coverage.main("coverage.toml") == expected
+
+
+def test_with_a_product_file_no_test_collected_still_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A product file with no test is unreached, so the run's status 5 stays a failure.
+
+    Args:
+        tmp_path: The case's temporary directory.
+        monkeypatch: The case's patcher.
+    """
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(subprocess, "run", MockRun(unmeasured_status=0, tracked="app.py\0", measured_status=5))
+
+    assert product_coverage.main("coverage.toml") == 1
+
+
+def test_with_a_product_file_the_report_is_made_over_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A tracked file that is not test code is reported on, by itself.
+
+    Args:
+        tmp_path: The case's temporary directory.
+        monkeypatch: The case's patcher.
+    """
+    (tmp_path / "wise-ci.toml").write_text('[tests]\ntest-code = ["tools"]\n')
+    monkeypatch.chdir(tmp_path)
+    mock_run = MockRun(unmeasured_status=0, tracked="app.py\0tools/gate.py\0")
+    monkeypatch.setattr(subprocess, "run", mock_run)
+
+    assert product_coverage.main("coverage.toml") == 0
+    reports = [command for command in mock_run.commands if "report" in command]
+    assert len(reports) == 1 and "--include=app.py" in reports[0], f"commands: {mock_run.commands}"
 
 
 @pytest.mark.parametrize("path", ["gates/check_x.py", "gates"])

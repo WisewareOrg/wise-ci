@@ -8,6 +8,7 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
+_NO_TESTS = 5
 _PYTEST = ("-o", "python_files=*_test.py")
 _TEST_WORDS = frozenset({"mock", "mocks", "test", "tests", "testing", "fixture", "fixtures"})
 
@@ -126,7 +127,8 @@ def main(rcfile: str) -> int:
         rcfile: The shipped coverage settings.
 
     Returns:
-        0 when the tests pass and the report meets its threshold, else 1.
+        0 when the tests pass and the report meets its threshold, else 1. With no product file the report is not made,
+        and pytest collecting no test is not a failure.
 
     Raises:
         ValueError: `wise-ci.toml` states product code, test code or system tests that are malformed, match no
@@ -144,19 +146,19 @@ def main(rcfile: str) -> int:
     coverage = ["uv", "run", "--locked", "coverage"]
     with tempfile.TemporaryDirectory() as data:
         env = {**os.environ, "COVERAGE_FILE": f"{data}/data"}
-        commands = (
-            [*coverage, "run", f"--rcfile={rcfile}", "--source=.", "-m", "pytest", *_PYTEST, *ignored],
-            [*coverage, "combine", f"--rcfile={rcfile}"],
-            [
-                *coverage,
-                "report",
-                f"--rcfile={rcfile}",
-                "--show-missing",
-                "--skip-covered",
-                f"--include={','.join(product)}",
-            ],
-        )
+        report = [
+            *coverage,
+            "report",
+            f"--rcfile={rcfile}",
+            "--show-missing",
+            "--skip-covered",
+            f"--include={','.join(product)}",
+        ]
+        run = [*coverage, "run", f"--rcfile={rcfile}", "--source=.", "-m", "pytest", *_PYTEST, *ignored]
+        commands = [run, [*coverage, "combine", f"--rcfile={rcfile}"], report] if product else [run]
         codes = [subprocess.run(command, env=env).returncode for command in commands]
+        if not product:
+            codes = [0 if code == _NO_TESTS else code for code in codes]
     unmeasured = [["uv", "run", "--locked", "python", "-m", "pytest", *_PYTEST, *system]] if system else []
     codes += [subprocess.run(command).returncode for command in unmeasured]
     return int(any(codes))
