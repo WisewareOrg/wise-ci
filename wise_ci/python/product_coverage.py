@@ -8,7 +8,7 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-_NO_TESTS = 5
+_PYTEST_NO_TESTS_COLLECTED = 5
 _PYTEST = ("-o", "python_files=*_test.py")
 _TEST_WORDS = frozenset({"mock", "mocks", "test", "tests", "testing", "fixture", "fixtures"})
 
@@ -146,19 +146,15 @@ def main(rcfile: str) -> int:
     coverage = ["uv", "run", "--locked", "coverage"]
     with tempfile.TemporaryDirectory() as data:
         env = {**os.environ, "COVERAGE_FILE": f"{data}/data"}
-        report = [
-            *coverage,
-            "report",
-            f"--rcfile={rcfile}",
-            "--show-missing",
-            "--skip-covered",
-            f"--include={','.join(product)}",
-        ]
         run = [*coverage, "run", f"--rcfile={rcfile}", "--source=.", "-m", "pytest", *_PYTEST, *ignored]
-        commands = [run, [*coverage, "combine", f"--rcfile={rcfile}"], report] if product else [run]
-        codes = [subprocess.run(command, env=env).returncode for command in commands]
-        if not product:
-            codes = [0 if code == _NO_TESTS else code for code in codes]
+        codes = [subprocess.run(run, env=env).returncode]
+        if product:
+            combine = [*coverage, "combine", f"--rcfile={rcfile}"]
+            include = f"--include={','.join(product)}"
+            report = [*coverage, "report", f"--rcfile={rcfile}", "--show-missing", "--skip-covered", include]
+            codes += [subprocess.run(command, env=env).returncode for command in (combine, report)]
+        elif codes == [_PYTEST_NO_TESTS_COLLECTED]:
+            codes = [0]
     unmeasured = [["uv", "run", "--locked", "python", "-m", "pytest", *_PYTEST, *system]] if system else []
     codes += [subprocess.run(command).returncode for command in unmeasured]
     return int(any(codes))

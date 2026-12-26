@@ -6,11 +6,17 @@ repository's own: `ruff check` and `ruff format --check` ([`ruff.toml`](ruff.tom
 and the code it tests reads unreached), under coverage.py with
 [`coverage.toml`](coverage.toml) (branch, `subprocess` patch, 100%, only `if TYPE_CHECKING:` blocks and `...` stub bodies
 excluded; no `source` or `omit`, so a repository's own `[tool.coverage]` is not read), reported over every tracked `.py`
-file whose path does not name test code or is stated as product code ([`product_coverage.py`](product_coverage.py); when no tracked `.py` file is product, the tests still run, no coverage report is made, and a run that collects no test passes), then `ty check`
+file whose path does not name test code or is stated as product code ([`product_coverage.py`](product_coverage.py)), then `ty check`
 ([`ty.toml`](ty.toml)) against `./.venv`, which that run has synced, then `uv lock --check` and `pip-audit` over
 `uv export`, and then the shared line-length (LANG-7) and UTF-8 (LANG-10) steps over every tracked `.py` file
 ([`../_steps.py`](../_steps.py)). Each tool's exit status is the verdict. The Python tools are the `==` pins of the
 distribution; uv comes from the repository's mise file. A repository tracking no `.py` file has nothing to judge, and a tracked `.py` file under no `uv.lock` is reached by the lock steps, so the check reports it not judged.
+
+When no tracked `.py` file is product, the tests still run under coverage, no coverage report is made, and the
+measured run collecting no test (pytest's exit status 5) passes; any other failure of that run still fails. A test in a
+file not named `*_test.py` is then neither run nor judged, and nothing fails for it. A stated `[tests] system` location
+still runs apart, and that run collecting no test fails the check. With one or more product files, a measured run
+collecting no test fails.
 
 In this repository `[tool.ruff]` in `pyproject.toml` is `extend = "wise_ci/python/ruff.toml"` and nothing else, so the editor
 reads the rules the check runs.
