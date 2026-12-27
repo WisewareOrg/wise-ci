@@ -10,10 +10,11 @@ located='unusedFunction cppcheckError cppcheckLimit directiveAsMacroParameter in
   instantiationError internalError missingFile preprocessorErrorDirective syntaxError unhandledChar unknownMacro'
 tracked=$(git -c core.quotePath=false ls-files \
   | awk -v ids="$located" '{ n = split(ids, id); for (i = 1; i <= n; i++) print " " id[i] " " $0 ":" }')
+root=$(pwd -P)
 status=0
 for db in "$@"; do
   out=$(cppcheck --quiet --project="$db" --enable=warning,unusedFunction \
-    --library=googletest --relative-paths="$(pwd -P)" \
+    --library=googletest --relative-paths="$root" \
     --suppress-xml="$suppressions" --template="$template" 2>&1) || exit 1
   printf '%s\n' "$out"
   if grep -qE "$listed" <<<"$out" || grep -qF "$tracked" <<<"$out"; then
