@@ -13,7 +13,7 @@ tracked=$(git -c core.quotePath=false ls-files \
 status=0
 for db in "$@"; do
   out=$(cppcheck --quiet --project="$db" --enable=warning,unusedFunction \
-    --library=googletest \
+    --library=googletest --relative-paths="$(pwd -P)" \
     --suppress-xml="$suppressions" --template="$template" 2>&1) || exit 1
   printf '%s\n' "$out"
   if grep -qE "$listed" <<<"$out" || grep -qF "$tracked" <<<"$out"; then

@@ -14,7 +14,7 @@ repository tracking no such file has nothing to judge.
 | no pragma | `git grep` for `#pragma` and `_Pragma`, failing on a match and on a `git grep` error | CXX-10 |
 | measured run, sanitizers, gcovr | [`measured-run.sh`](measured-run.sh): the `[cpp] test` command under the sanitizers in a worktree, again with coverage in the tree, then `gcovr --config gcovr.cfg` | CXX-4, CXX-8, LANG-5, CXX-1, CXX-6 |
 | doxygen | [`doxygen.sh`](doxygen.sh): `doxygen` over the tracked headers, under [`Doxyfile`](Doxyfile) | CXX-5, the pass |
-| cppcheck | [`cppcheck.sh`](cppcheck.sh): `cppcheck --project=<database> --enable=warning,unusedFunction --library=googletest` with a template giving severity, CWE and id; a result of severity `error` or `warning` whose CWE the standard lists, or an `unusedFunction` result or a result cppcheck calls critical (`syntaxError`, `unknownMacro`, `preprocessorErrorDirective` and the rest of its set; the analysis of the file ended early) located in a tracked file, fails; [`cppcheck-suppressions.xml`](cppcheck-suppressions.xml) suppresses `unusedFunction` for the symbols and file names it lists | CXX-1, CXX-6, LANG-5 |
+| cppcheck | [`cppcheck.sh`](cppcheck.sh): `cppcheck --project=<database> --enable=warning,unusedFunction --library=googletest --relative-paths=<the repository root>` with a template giving severity, CWE and id; a result of severity `error` or `warning` whose CWE the standard lists, or an `unusedFunction` result or a result cppcheck calls critical (an id in the script's `located` list: the analysis of the file ended early) located in a tracked file, fails; [`cppcheck-suppressions.xml`](cppcheck-suppressions.xml) suppresses `unusedFunction` for the symbols and file names it lists | CXX-1, CXX-6, LANG-5 |
 | clang-tidy over flight code | [`clang-tidy-flight.sh`](clang-tidy-flight.sh): `clang-tidy -p <database> --config-file=clang-tidy.yml --experimental-custom-checks --header-filter=<the tracked headers> -resource-dir=<the conda clang's> --warnings-as-errors=*` | CXX-1 |
 | fpp-locate-defs | `fpp-locate-defs` over the tracked `.fpp` files | CXX-1, the files parse |
 
@@ -112,8 +112,9 @@ flight flags, an `-isystem` of a tracked directory in the repository's own flags
 `-Wno-` and the judging of the warnings that remain (CXX-4), a header no unit includes compiled alone, the
 undocumented-declaration read of Doxygen's XML (`EXTRACT_ALL` switches Doxygen's own warning off), the location in a
 tracked file of a cppcheck result other than `unusedFunction` and cppcheck's critical errors, the Pascal-case and
-directory read of `fpp-locate-defs`' output, the `NOLINT` record forms, the sanitizer-flag read of each object, the `[tests] product-code` exception to the
-naming rule, and wise-ci's own CodeQL queries. Cyclomatic complexity (CXX-7) is held by the JSF query that CodeQL runs.
+directory read of `fpp-locate-defs`' output, the `NOLINT` record forms, the sanitizer-flag read of each object, the
+`[tests] product-code` exception to the naming rule, and wise-ci's own CodeQL queries. Cyclomatic complexity (CXX-7) is
+held by the JSF query that CodeQL runs.
 
 The measured build's `-Werror` reaches the sources the repository's build compiles that it does not track (a cloned
 framework, an autocoder's output), where CXX-4 judges a warning located in a tracked file; a repository turns
@@ -125,19 +126,20 @@ reads `PYBIND11_MODULE(name, m) { ... }` as a function of that name that nothing
 the entry point it defines. The step leaves that one symbol out, by
 [`cppcheck-suppressions.xml`](cppcheck-suppressions.xml), for every repository; a repository states nothing. It leaves
 no other entry macro out (`PYBIND11_EMBEDDED_MODULE`, `BOOST_PYTHON_MODULE`, `NB_MODULE`): one a repository uses is
-added to the file. A function that is not that symbol, and an uncalled one in a file that uses the macro, still fail.
+added to the file. Outside a file named a test file (below), a function that is not that symbol, and an uncalled one in
+a file that uses the macro, still fail.
 
-The step loads cppcheck's GoogleTest configuration, since cppcheck does not read `-isystem` headers; without it, cppcheck
-cannot parse `TEST_F` or `TEST_P` and sees no call a test makes. That configuration expands each `TEST`, `TEST_F` and
-`TEST_P` into a function named `testBody` that nothing calls, in a class that does not derive from the fixture, so
-cppcheck reports `testBody`, and a fixture member a test calls when its name is also a namespace-scope name. The step
-therefore does not judge `unusedFunction` in a file named a test file (`*_test.*`, CXX-8), by the same suppressions
-file: an uncalled helper in such a file passes. A fixture or helper in a file named otherwise (a `mocks/` or `testing/`
-header) is still judged, and so is everything in product code.
+With the same cppcheck, the step loads its GoogleTest configuration, since cppcheck does not read `-isystem` headers;
+without it, cppcheck cannot parse `TEST_F` or `TEST_P` and sees no call a test makes. That configuration expands each
+`TEST`, `TEST_F` and `TEST_P` into a function named `testBody` that nothing calls, in a class that does not derive from
+the fixture, so cppcheck reports `testBody`, and a fixture member a test calls when its name is also a namespace-scope
+name. The step therefore does not judge `unusedFunction` in a file named a test file (CXX-8), by the pattern in
+[`cppcheck-suppressions.xml`](cppcheck-suppressions.xml): an uncalled helper in such a file passes. A fixture or helper
+in a file named otherwise (a `mocks/` or `testing/` header) is still judged, and so is everything in product code.
 
-A parse failure located in a header the repository does not track, reached from a tracked file, does not fail. The step
-reads the paths cppcheck prints relative to the repository root, so `[cpp] compile-commands` states each database as a
-path relative to it.
+The ids of cppcheck's critical errors in `cppcheck.sh` are those of the release the pin installs, as that release's
+source lists them. A parse failure located in a header the repository does not track, reached from a tracked file, does
+not fail.
 
 ```sh
 uv run --locked wise-ci cpp
