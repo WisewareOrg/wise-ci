@@ -9,6 +9,7 @@ tracked=$(git -c core.quotePath=false ls-files | sed 's/^/ unusedFunction /; s/$
 status=0
 for db in "$@"; do
   out=$(cppcheck --quiet --project="$db" --enable=warning,unusedFunction \
+    --library=googletest \
     --suppress-xml="$suppressions" --template="$template" 2>&1) || exit 1
   printf '%s\n' "$out"
   if grep -qE "$listed" <<<"$out" || grep -qF "$tracked" <<<"$out"; then

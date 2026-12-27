@@ -4,4 +4,8 @@
     <id>unusedFunction</id>
     <symbolName>PYBIND11_MODULE</symbolName>
   </suppress>
+  <suppress>
+    <id>unusedFunction</id>
+    <fileName>**_test.*</fileName>
+  </suppress>
 </suppressions>
