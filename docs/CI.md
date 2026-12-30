@@ -62,7 +62,8 @@ runs CodeQL's default code-scanning suite, one leg per language the `codeql-matr
 `actions`. What a leg reads is in [`../README.md`](../README.md) § Writing a check. A leg built
 `manual` compiles code the repository does not track, and code scanning rejects a run of more than
 25 000 results, so the job keeps that leg's results to those located in a tracked file, with
-`advanced-security/filter-sarif` and one pattern per path `git ls-files` prints (what it misses:
+`advanced-security/filter-sarif` and one pattern per path `git ls-files` prints, then one that leaves F´'s
+non-boolean-assertion results in `.c` files out (why, and what each misses:
 [`../wise_ci/cpp/README.md`](../wise_ci/cpp/README.md)). The `codeql` job uploads each leg's results
 ([`../SECURITY.md`](../SECURITY.md), "A repository's build runs in the
 CodeQL analysis"). The workflow runs on every pull request, every merge group, every push to `main`,

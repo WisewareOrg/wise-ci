@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<suppressions>
+  <suppress>
+    <id>unusedFunction</id>
+    <symbolName>PYBIND11_MODULE</symbolName>
+  </suppress>
+  <suppress>
+    <id>unusedFunction</id>
+    <fileName>**_test.*</fileName>
+  </suppress>
+</suppressions>

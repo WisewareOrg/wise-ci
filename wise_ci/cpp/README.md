@@ -14,7 +14,7 @@ repository tracking no such file has nothing to judge.
 | no pragma | `git grep` for `#pragma` and `_Pragma`, failing on a match and on a `git grep` error | CXX-10 |
 | measured run, sanitizers, gcovr | [`measured-run.sh`](measured-run.sh): the `[cpp] test` command under the sanitizers in a worktree, again with coverage in the tree, then `gcovr --config gcovr.cfg` | CXX-4, CXX-8, LANG-5, CXX-1, CXX-6 |
 | doxygen | [`doxygen.sh`](doxygen.sh): `doxygen` over the tracked headers, under [`Doxyfile`](Doxyfile) | CXX-5, the pass |
-| cppcheck | [`cppcheck.sh`](cppcheck.sh): `cppcheck --project=<database> --enable=warning,unusedFunction` with a template giving severity, CWE and id; a result of severity `error` or `warning` whose CWE the standard lists, or an `unusedFunction` result located in a tracked file, fails | CXX-1, CXX-6, LANG-5 |
+| cppcheck | [`cppcheck.sh`](cppcheck.sh): `cppcheck --project=<database> --enable=warning,unusedFunction --library=googletest --relative-paths=<the repository root>` with a template giving severity, CWE and id; a result of severity `error` or `warning` whose CWE the standard lists, or an `unusedFunction` result or a result cppcheck calls critical (an id in the script's `located` list: the analysis of the file ended early) located in a tracked file, fails; [`cppcheck-suppressions.xml`](cppcheck-suppressions.xml) suppresses `unusedFunction` for the symbols and file names it lists | CXX-1, CXX-6, LANG-5 |
 | clang-tidy over flight code | [`clang-tidy-flight.sh`](clang-tidy-flight.sh): `clang-tidy -p <database> --config-file=clang-tidy.yml --experimental-custom-checks --header-filter=<the tracked headers> -resource-dir=<the conda clang's> --warnings-as-errors=*` | CXX-1 |
 | fpp-locate-defs | `fpp-locate-defs` over the tracked `.fpp` files | CXX-1, the files parse |
 
@@ -81,8 +81,23 @@ queries for AV 3, 162 and 202, `JPL_C` with F´'s refinements, and the CERT C qu
 and INT30-C, beside the default suite. A leg built `manual` by `[cpp] test` runs the command plain (no sanitizer or
 coverage flags) under CodeQL's tracer, so the analysis reads every unit the command compiles with the include paths its
 build gives, a header the command fetches (a framework it clones, a package's headers) included. Only the results
-located in a tracked file are uploaded (`advanced-security/filter-sarif`, one pattern per path `git ls-files` prints),
-so code the repository does not track (a framework it clones, an autocoder's output, `.venv`) raises no alert.
+located in a tracked file are uploaded (`advanced-security/filter-sarif`, one pattern per path `git ls-files` prints,
+then the one below), so code the repository does not track (a framework it clones, an autocoder's output, `.venv`)
+raises no alert.
+
+F´'s `cpp/fprime/jpl-c/use-of-assertions-non-boolean` (at the tag `v4.4.2` the configuration names) holds JPL Rule
+16's Boolean test: it reports an asserted expression whose type is not `bool`, inside `FW_ASSERT`, `assert`, `c_assert`
+or `Assert(x, y)`. In C a comparison or a logical operator has type `int` (C11 6.5.8, 6.5.9, 6.5.13, 6.5.14), so in C
+it reports `assert(p != NULL)`. Whether it reads C's `assert` at all depends on the build: on the recorded run (wise-ci
+pull request 188) a C unit compiled by `cc -std=c11` or by `g++ -x c` raised it for every assertion, a comparison, a
+logical operator, a pointer and an integer, and the same unit compiled by plain `cc` (GNU C) raised it for none. On a
+leg built `manual` the results filter's last pattern, `-**/*.c:cpp/fprime/jpl-c/use-of-assertions-non-boolean`, leaves
+that query's results located in a `.c` file out of the upload, a later pattern overriding an earlier one; in a `.c`
+file nothing then holds the Boolean test, and review reads it (CXX-9). A path does not say how its file was compiled: a
+`.c` file compiled as C++ is left out with the rest, and a comparison asserted in a header a C unit includes is still
+reported where the query reads that unit, as is every one in a `.c` file on a leg built `none`, where no filter runs,
+or under a copy of the workflow not recopied, whose filter lacks this pattern. Such an alert's record is its dismissal
+with the reason (LANG-11).
 
 ## `wise-ci.toml`
 
@@ -96,14 +111,35 @@ Not run, since no tool's exit status decides it: the compile-command reads (a un
 flight flags, an `-isystem` of a tracked directory in the repository's own flags, the removal of a recorded `-w` or
 `-Wno-` and the judging of the warnings that remain (CXX-4), a header no unit includes compiled alone, the
 undocumented-declaration read of Doxygen's XML (`EXTRACT_ALL` switches Doxygen's own warning off), the location in a
-tracked file of a cppcheck result other than `unusedFunction`, the Pascal-case and directory read of `fpp-locate-defs`'
-output, the `NOLINT` record forms, the sanitizer-flag read of each object, the `[tests] product-code` exception to the
-naming rule, and wise-ci's own CodeQL queries. Cyclomatic complexity (CXX-7) is held by the JSF query that CodeQL runs.
+tracked file of a cppcheck result other than `unusedFunction` and cppcheck's critical errors, the Pascal-case and
+directory read of `fpp-locate-defs`' output, the `NOLINT` record forms, the sanitizer-flag read of each object, the
+`[tests] product-code` exception to the naming rule, and wise-ci's own CodeQL queries. Cyclomatic complexity (CXX-7) is
+held by the JSF query that CodeQL runs.
 
 The measured build's `-Werror` reaches the sources the repository's build compiles that it does not track (a cloned
 framework, an autocoder's output), where CXX-4 judges a warning located in a tracked file; a repository turns
 `-Werror` off for those sources in its own build files. osv-scanner runs before the `[cpp] test` command clones a
 framework, so a clone the test command makes is not scanned (CXX-6, recorded above as not run).
+
+With the cppcheck the pin in [`_tools/mise.toml`](../_tools/mise.toml) installs, and without pybind11's headers, it
+reads `PYBIND11_MODULE(name, m) { ... }` as a function of that name that nothing calls, though the Python loader calls
+the entry point it defines. The step leaves that one symbol out, by
+[`cppcheck-suppressions.xml`](cppcheck-suppressions.xml), for every repository; a repository states nothing. It leaves
+no other entry macro out (`PYBIND11_EMBEDDED_MODULE`, `BOOST_PYTHON_MODULE`, `NB_MODULE`): one a repository uses is
+added to the file. Outside a file named a test file (below), a function that is not that symbol, and an uncalled one in
+a file that uses the macro, still fail.
+
+With the same cppcheck, the step loads its GoogleTest configuration, since cppcheck does not read `-isystem` headers;
+without it, cppcheck cannot parse `TEST_F` or `TEST_P` and sees no call a test makes. That configuration expands each
+`TEST`, `TEST_F` and `TEST_P` into a function named `testBody` that nothing calls, in a class that does not derive from
+the fixture, so cppcheck reports `testBody`, and a fixture member a test calls when its name is also a namespace-scope
+name. The step therefore does not judge `unusedFunction` in a file named a test file (CXX-8), by the pattern in
+[`cppcheck-suppressions.xml`](cppcheck-suppressions.xml): an uncalled helper in such a file passes. A fixture or helper
+in a file named otherwise (a `mocks/` or `testing/` header) is still judged, and so is everything in product code.
+
+The ids of cppcheck's critical errors in `cppcheck.sh` are those of the release the pin installs, as that release's
+source lists them. A parse failure located in a header the repository does not track, reached from a tracked file, does
+not fail.
 
 ```sh
 uv run --locked wise-ci cpp

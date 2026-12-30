@@ -137,15 +137,24 @@ def test_a_system_location_that_matches_no_tracked_file_is_refused_by_name(entry
 
 
 class MockRun:
-    """A mock of `subprocess.run` that records each command and gives the unmeasured pytest run a chosen status."""
+    """A mock of `subprocess.run` that records each command and gives the two pytest runs a chosen status each.
 
-    def __init__(self, unmeasured_status: int) -> None:
-        """Keep the status the unmeasured run gives.
+    Only `coverage run` carries `measured_status`; combine and report pass.
+    """
+
+    def __init__(
+        self, unmeasured_status: int, tracked: str = "app.py\0system/release_test.py\0", measured_status: int = 0
+    ) -> None:
+        """Keep the status the unmeasured run gives, the status of the run under coverage and the files listed.
 
         Args:
             unmeasured_status: The exit status of the run that is not under coverage.
+            tracked: The output of `git ls-files -z`.
+            measured_status: The exit status of the pytest run under coverage.
         """
+        self.measured_status = measured_status
         self.unmeasured_status = unmeasured_status
+        self.tracked = tracked
         self.commands: list[list[str]] = []
 
     def __call__(self, command: list[str], **_: object) -> subprocess.CompletedProcess[str]:
@@ -159,9 +168,31 @@ class MockRun:
         """
         self.commands.append(command)
         if command[0] == "git":
-            return subprocess.CompletedProcess(command, 0, "app.py\0system/release_test.py\0", "")
-        status = self.unmeasured_status if "coverage" not in command else 0
+            return subprocess.CompletedProcess(command, 0, self.tracked, "")
+        status = self.measured_status if self.subcommand(command) == "run" else 0
+        if "coverage" not in command:
+            status = self.unmeasured_status
         return subprocess.CompletedProcess(command, status, "", "")
+
+    @staticmethod
+    def subcommand(command: list[str]) -> str | None:
+        """Name the coverage subcommand a command runs.
+
+        Args:
+            command: The command.
+
+        Returns:
+            The word after `coverage`, or None for a command that does not run coverage.
+        """
+        return command[command.index("coverage") + 1] if "coverage" in command else None
+
+    def subcommands(self) -> list[str | None]:
+        """List the coverage subcommand of each recorded command.
+
+        Returns:
+            One entry per command, None where it runs no coverage.
+        """
+        return [self.subcommand(command) for command in self.commands]
 
 
 @pytest.fixture
@@ -193,7 +224,7 @@ def test_a_stated_system_location_is_ignored_by_the_measured_run_and_run_apart(
     monkeypatch.setattr(subprocess, "run", mock_run)
 
     assert product_coverage.main("coverage.toml") == 0
-    measured = next(command for command in mock_run.commands if "run" in command and "coverage" in command)
+    measured = next(command for command in mock_run.commands if mock_run.subcommand(command) == "run")
     unmeasured = mock_run.commands[-1]
     assert "--ignore=system" in measured, f"measured run: {measured}"
     assert "coverage" not in unmeasured and unmeasured[-1] == "system", f"unmeasured run: {unmeasured}"
@@ -209,6 +240,69 @@ def test_a_failing_unmeasured_system_run_fails_the_check(system_repo: Path, monk
     monkeypatch.setattr(subprocess, "run", MockRun(unmeasured_status=1))
 
     assert product_coverage.main("coverage.toml") == 1
+
+
+NO_PRODUCT = ('[tests]\ntest-code = ["tools"]\n', "tools/gate.py\0")
+PRODUCT = ("", "app.py\0")
+PRODUCT_AND_TEST_CODE = (NO_PRODUCT[0], "app.py\0tools/gate.py\0")
+NO_PRODUCT_WITH_SYSTEM = (
+    '[tests]\ntest-code = ["tools"]\nsystem = ["system"]\n',
+    "tools/gate.py\0system/release_test.py\0",
+)
+PYTEST_NO_TESTS_COLLECTED = 5
+
+
+@pytest.mark.parametrize(
+    ("repo", "measured_status", "unmeasured_status", "exit_status", "included"),
+    [
+        (NO_PRODUCT, 0, 0, 0, []),
+        (NO_PRODUCT, PYTEST_NO_TESTS_COLLECTED, 0, 0, []),
+        (NO_PRODUCT, 1, 0, 1, []),
+        (PRODUCT, PYTEST_NO_TESTS_COLLECTED, 0, 1, ["--include=app.py"]),
+        (PRODUCT_AND_TEST_CODE, 0, 0, 0, ["--include=app.py"]),
+        (NO_PRODUCT_WITH_SYSTEM, 0, PYTEST_NO_TESTS_COLLECTED, 1, []),
+    ],
+    ids=[
+        "no product, tests pass: no report",
+        "no product, no test collected: forgiven",
+        "no product, a test fails: fails",
+        "product, no test collected: fails",
+        "product and test code: report over the product only",
+        "no product, system location collecting nothing: fails",
+    ],
+)
+def test_the_check_reports_over_the_product_and_forgives_no_test_collected_only_with_no_product(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    repo: tuple[str, str],
+    measured_status: int,
+    unmeasured_status: int,
+    exit_status: int,
+    included: list[str],
+) -> None:
+    """With no product file the tests run and no report is made, and pytest collecting no test is not a failure.
+
+    Args:
+        tmp_path: The case's temporary directory.
+        monkeypatch: The case's patcher.
+        repo: The `wise-ci.toml` text and the output of `git ls-files -z`.
+        measured_status: The exit status of the pytest run under coverage.
+        unmeasured_status: The exit status of the stated system tests' run.
+        exit_status: The check's exit status.
+        included: The `--include` argument of each coverage report made.
+    """
+    config, tracked = repo
+    (tmp_path / "wise-ci.toml").write_text(config)
+    monkeypatch.chdir(tmp_path)
+    mock_run = MockRun(unmeasured_status, tracked, measured_status)
+    monkeypatch.setattr(subprocess, "run", mock_run)
+
+    result = product_coverage.main("coverage.toml")
+
+    assert result == exit_status, f"exit status {result}, expected {exit_status}: {mock_run.commands}"
+    assert mock_run.subcommands().count("run") == 1, f"no run under coverage: {mock_run.commands}"
+    reported = [command[-1] for command in mock_run.commands if mock_run.subcommand(command) == "report"]
+    assert reported == included, f"reports over {reported}, expected {included}"
 
 
 @pytest.mark.parametrize("path", ["gates/check_x.py", "gates"])
