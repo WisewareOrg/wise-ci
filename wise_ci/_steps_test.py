@@ -1,6 +1,7 @@
 """Specifies how a check's steps run over a language's tracked files."""
 
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 
@@ -105,6 +106,64 @@ def test_a_program_missing_where_the_step_runs_is_not_judged(
     out = capfd.readouterr().out
     assert "x: not judged, no-such-program-x is not found in ." in out
     assert "x: not judged, ./bin/tool is not found in a" in out
+
+
+class Scripts(NamedTuple):
+    """Where executable copies of one program stand, and what the run must print.
+
+    Attributes:
+        program: The step's first word.
+        standing: The directories under the temporary directory (the repository is its `repo`) holding the program,
+            each by the path the program names.
+        printed: The text the run prints, or None when the program is not found.
+    """
+
+    program: str
+    standing: tuple[str, ...]
+    printed: str | None
+
+
+NODE_PROGRAM = "node_modules/.bin/tool"
+SEARCHED_UPWARDS = [
+    pytest.param(Scripts(NODE_PROGRAM, ("repo/a",), "repo/a in a"), id="in-the-steps-directory"),
+    pytest.param(Scripts(NODE_PROGRAM, ("repo",), "repo in a"), id="at-the-repository-root"),
+    pytest.param(Scripts(NODE_PROGRAM, ("repo/a", "repo"), "repo/a in a"), id="the-nearer-wins"),
+    pytest.param(Scripts(NODE_PROGRAM, (".",), None), id="above-the-repository-root-is-ignored"),
+    pytest.param(Scripts("tools/bin/tool", ("repo",), None), id="another-slash-path-is-not-searched-upwards"),
+]
+
+
+@pytest.mark.parametrize("scripts", SEARCHED_UPWARDS)
+def test_a_node_modules_program_is_found_from_the_steps_directory_up_to_the_repository_root(
+    repo: FixtureRepo, tmp_path: Path, capfd: pytest.CaptureFixture[str], scripts: Scripts
+) -> None:
+    """A program named under `node_modules/` is run from the nearest directory holding it, never above the root.
+
+    The program runs in the step's directory wherever it was found; a program with another slash path is looked for
+    only in the step's directory.
+
+    Args:
+        repo: The repository.
+        tmp_path: The case's temporary directory, the repository's parent.
+        capfd: The captured output.
+        scripts: Where the program stands and what the run must print.
+    """
+    for directory in scripts.standing:
+        script = tmp_path / directory / scripts.program
+        script.parent.mkdir(parents=True, exist_ok=True)
+        script.write_text(f'#!/bin/sh\necho "{directory} in $(basename "$PWD")"\n')
+        script.chmod(0o755)
+    steps = (Step("tool", (scripts.program,), (":(glob)a/*.txt",), each=True),)
+
+    verdict = _steps.run("x", ("*.txt",), steps)
+
+    out = capfd.readouterr().out
+    if scripts.printed is None:
+        assert verdict == Verdict.NOT_JUDGED, f"verdict was {verdict}, expected not judged: {out!r}"
+        assert f"x: not judged, {scripts.program} is not found in a\n" in out, f"output {out!r} lacks the line"
+    else:
+        assert verdict == Verdict.PASSED, f"verdict was {verdict}, expected passed: {out!r}"
+        assert f"{scripts.printed}\n" in out, f"output {out!r} lacks {scripts.printed!r}"
 
 
 def test_a_stated_key_becomes_the_commands_words_and_an_absent_one_is_not_judged(

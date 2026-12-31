@@ -23,7 +23,9 @@ class Step(NamedTuple):
     shipped directory. `{wheel}` is the Node wheel's directory; in an npm check, `{npm}` is the install directory
     holding `node_modules`. `{toml:table.key}` becomes the strings the repository's `wise-ci.toml` states there; a step
     whose key is absent or empty is not judged. `{toml?:table.key}` is the same, except that an absent or empty key
-    becomes no words.
+    becomes no words. A program whose path starts with `node_modules/`, as the command's first word or as `needs`, is
+    looked for in the step's directory, then in each directory above it up to the repository root and no higher; the
+    first found is the one a command without `needs` runs.
 
     Attributes:
         label: The header printed above the tool's output.
@@ -145,8 +147,10 @@ def _invocations(step: Step, selected: list[str]) -> list[str | None]:
     return [None] if selected else []
 
 
-def _found(program: str, cwd: Path | None, path: str) -> bool:
-    """Say whether a command's program exists, as a path from the run's directory or on the run's PATH.
+def _resolved(program: str, cwd: Path | None, path: str) -> str | None:
+    """Find the program of a command.
+
+    The search of a `node_modules/` path is the one `Step` states; the repository root is the working directory.
 
     Args:
         program: The command's first word.
@@ -154,11 +158,19 @@ def _found(program: str, cwd: Path | None, path: str) -> bool:
         path: The run's PATH.
 
     Returns:
-        Whether it exists.
+        The program to run, or None when it is not found.
     """
+    if program.startswith("node_modules/"):
+        root = Path.cwd().resolve()
+        start = (cwd or Path()).resolve()
+        within = [d for d in (start, *start.parents) if d.is_relative_to(root)]
+        for directory in within:
+            if (directory / program).exists():
+                return str(directory / program)
+        return None
     if "/" in program:
-        return (cwd or Path()).joinpath(program).exists()
-    return shutil.which(program, path=path) is not None
+        return program if (cwd or Path()).joinpath(program).exists() else None
+    return shutil.which(program, path=path)
 
 
 def _unreached(held: Sequence[str], anchor: str) -> list[str]:
@@ -237,10 +249,13 @@ def run(
             if (key := (tuple(argv), cwd)) in done:
                 continue
             done.add(key)
-            if not _found(step.needs or argv[0], cwd, env["PATH"]):
+            program = _resolved(step.needs or argv[0], cwd, env["PATH"])
+            if program is None:
                 print(f"{name}: not judged, {step.needs or argv[0]} is not found in {cwd or Path()}")
                 missing = True
             else:
+                if not step.needs:
+                    argv[0] = program
                 failed |= subprocess.run(argv, cwd=cwd, env=env, stderr=subprocess.STDOUT).returncode != 0
     unreached = _unreached(held, anchor) if anchor else []
     for file in unreached:

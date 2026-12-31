@@ -60,6 +60,6 @@ out, with the 100% floor from `pyproject.toml` (its `[tool.pytest]` and `coverag
 command lines are in the `justfile`. `just test-plain` is the same locally and in CI; `just test` is not the entry's
 measure (above).
 
-The tests of `arch` and `pr_title` run the real LikeC4 and commitlint, which the session's `npm_cache`
+The tests of `arch` and `pr_title` run the real LikeC4 and commitlint, and those of `typescript` the shipped TypeScript tools, which the session's `npm_cache`
 fixture installs once per session into a session-owned cache: they need the npm registry at a
 session's first install, and `git` on `PATH`.
