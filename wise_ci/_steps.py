@@ -1,10 +1,11 @@
 """Runs a language check's off-the-shelf tools over its tracked files; a tool's exit status is its verdict."""
 
 import os
+import re
 import shutil
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
@@ -25,7 +26,9 @@ class Step(NamedTuple):
     whose key is absent or empty is not judged. `{toml?:table.key}` is the same, except that an absent or empty key
     becomes no words. A program whose path starts with `node_modules/`, as the command's first word or as `needs`, is
     looked for in the step's directory, then in each directory above it up to the repository root and no higher; the
-    first found is the one a command without `needs` runs.
+    first found is the one a command without `needs` runs. A word ending in `{counted}` becomes, for each tracked file of
+    the check's language under the run's directory that `counted` accepts, the word's text before it followed by the
+    file's path from that directory with its glob characters escaped.
 
     Attributes:
         label: The header printed above the tool's output.
@@ -34,6 +37,7 @@ class Step(NamedTuple):
         each: Whether to run once per matched file, in that file's directory, with `{file}` its name.
         needs: The program a wrapper command runs, when it is not the command's first word; no run, and not judged,
             when it is not found where the step runs.
+        counted: Whether a tracked path, from the repository root, is one a `{counted}` word names.
     """
 
     label: str
@@ -41,6 +45,7 @@ class Step(NamedTuple):
     globs: tuple[str, ...] = ()
     each: bool = False
     needs: str = ""
+    counted: Callable[[str], bool] = lambda _: True
 
 
 # LANG-7, counted in code points: a line over 120 fails unless it ends in one item holding no space or tab with at most
@@ -102,7 +107,26 @@ def _environment(tools: Sequence[str], npm: str | None) -> tuple[dict[str, str],
     return {**os.environ, "PATH": os.pathsep.join([*dirs, os.environ["PATH"]])}, installed
 
 
-def _argv(step: Step, selected: list[str], file: str | None, subs: dict[str, str]) -> list[str]:
+def _counted(step: Step, held: Sequence[str], directory: PurePosixPath) -> list[str]:
+    """List the files a `{counted}` word names, as paths from the run's directory with glob characters escaped.
+
+    Args:
+        step: The step.
+        held: The tracked files of the check's language.
+        directory: The run's directory from the repository root.
+
+    Returns:
+        The paths of the files under the directory that the step's `counted` accepts.
+    """
+    below = [PurePosixPath(name) for name in held if step.counted(name)]
+    return [
+        re.sub(r"([\\*?\[\](){}!+@|])", r"\\\1", str(path.relative_to(directory)))
+        for path in below
+        if path.is_relative_to(directory)
+    ]
+
+
+def _argv(step: Step, selected: list[str], file: str | None, subs: dict[str, str], held: Sequence[str]) -> list[str]:
     """Fill a step's command in.
 
     Args:
@@ -110,6 +134,7 @@ def _argv(step: Step, selected: list[str], file: str | None, subs: dict[str, str
         selected: The step's files.
         file: The file of an `each` run, or None.
         subs: Each placeholder and what it becomes.
+        held: The tracked files of the check's language.
 
     Returns:
         The command.
@@ -118,6 +143,10 @@ def _argv(step: Step, selected: list[str], file: str | None, subs: dict[str, str
     for word in step.argv:
         if word == "{files}":
             argv += selected
+            continue
+        if word.endswith("{counted}"):
+            directory = PurePosixPath(file).parent if file else PurePosixPath()
+            argv += [word[:-9] + path for path in _counted(step, held, directory)]
             continue
         if word.startswith("{toml:"):
             argv += _toml.stated(word[6:-1])
@@ -240,7 +269,7 @@ def run(
         print(f"{name}: {step.label}", flush=True)
         for file in _invocations(step, selected):
             try:
-                argv = _argv(step, selected, file, subs)
+                argv = _argv(step, selected, file, subs, held)
             except KeyError as absent:
                 print(f"{name}: not judged, wise-ci.toml states no strings at {absent.args[0]} for {step.label}")
                 missing = True

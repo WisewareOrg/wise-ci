@@ -1,50 +1,16 @@
 """Measures a Python project's tests over its product code, with the coverage settings this package ships."""
 
 import os
-import re
 import subprocess
 import tempfile
 import tomllib
 from pathlib import Path
 from typing import Any
 
+from wise_ci._test_code import is_test_code, is_under
+
 _PYTEST_NO_TESTS_COLLECTED = 5
 _PYTEST = ("-o", "python_files=*_test.py")
-_TEST_WORDS = frozenset({"mock", "mocks", "test", "tests", "testing", "fixture", "fixtures"})
-
-
-def _is_under(path: str, entry: str) -> bool:
-    """Say whether a path is the entry or lies under it, by whole path segments.
-
-    Args:
-        path: The tracked path.
-        entry: A stated file or directory.
-
-    Returns:
-        True for the entry itself or a path beneath it.
-    """
-    return path == entry or path.startswith(f"{entry.rstrip('/')}/")
-
-
-def is_test_code(path: str, product_code: tuple[str, ...], test_code: tuple[str, ...]) -> bool:
-    """Say whether the standard's naming makes a tracked path test code.
-
-    Args:
-        path: The tracked path.
-        product_code: The paths the repository states as product code, each a file or a directory.
-        test_code: The paths the repository states as test code, each a file or a directory.
-
-    Returns:
-        False for a path equal to, or under, one of `product_code`, and True for one under `test_code`. Otherwise
-        True for a `conftest.py`, or a path with a test word in it, the words split at `/`, `.`, `_` and `-` and
-        before an upper-case letter that follows a lower-case one.
-    """
-    if any(_is_under(path, stated) for stated in product_code):
-        return False
-    if any(_is_under(path, stated) for stated in test_code):
-        return True
-    words = re.split(r"[/._-]", re.sub(r"(?<=[a-z])(?=[A-Z])", "/", path))
-    return path.rsplit("/", 1)[-1] == "conftest.py" or not _TEST_WORDS.isdisjoint(word.lower() for word in words)
 
 
 def stated_product_code(config: dict[str, Any], tracked: list[str]) -> tuple[str, ...]:
@@ -64,7 +30,7 @@ def stated_product_code(config: dict[str, Any], tracked: list[str]) -> tuple[str
     if not isinstance(entries, list) or not all(isinstance(entry, str) for entry in entries):
         raise ValueError("[tests] product-code in wise-ci.toml is not a list of strings")
     for entry in entries:
-        if not any(_is_under(name, entry) for name in tracked):
+        if not any(is_under(name, entry) for name in tracked):
             raise ValueError(f"[tests] product-code entry {entry!r} in wise-ci.toml matches no tracked .py file")
     return tuple(entries)
 
@@ -88,10 +54,10 @@ def stated_test_code(config: dict[str, Any], tracked: list[str], product_code: t
     if not isinstance(entries, list) or not all(isinstance(entry, str) for entry in entries):
         raise ValueError("[tests] test-code in wise-ci.toml is not a list of strings")
     for entry in entries:
-        if not any(_is_under(name, entry) for name in tracked):
+        if not any(is_under(name, entry) for name in tracked):
             raise ValueError(f"[tests] test-code entry {entry!r} in wise-ci.toml matches no tracked .py file")
     for name in tracked:
-        if any(_is_under(name, entry) for entry in entries) and any(_is_under(name, entry) for entry in product_code):
+        if any(is_under(name, entry) for entry in entries) and any(is_under(name, entry) for entry in product_code):
             raise ValueError(f"{name} is stated under both [tests] test-code and [tests] product-code in wise-ci.toml")
     return tuple(entries)
 
@@ -113,7 +79,7 @@ def stated_system_tests(config: dict[str, Any], tracked: list[str]) -> tuple[str
     if not isinstance(entries, list) or not all(isinstance(entry, str) for entry in entries):
         raise ValueError("[tests] system in wise-ci.toml is not a list of strings")
     for entry in entries:
-        if not any(_is_under(name, entry) for name in tracked):
+        if not any(is_under(name, entry) for name in tracked):
             raise ValueError(f"[tests] system entry {entry!r} in wise-ci.toml matches no tracked .py file")
     return tuple(entries)
 

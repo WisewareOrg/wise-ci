@@ -1,9 +1,11 @@
 """Runs the org TypeScript standard over the tracked TypeScript and Svelte files; a tool's exit status decides."""
 
+import re
 from functools import partial
 
 from wise_ci import _steps
 from wise_ci._steps import Step
+from wise_ci._test_code import is_test_code
 
 NAME = __name__.split(".")[1]
 GLOBS = ("*.ts", "*.mts", "*.cts", "*.svelte")
@@ -30,9 +32,27 @@ TOOLS = ("aqua:BurntSushi/ripgrep",)
 LOCK = (":(glob)**/package-lock.json",)
 VITEST = (":(glob)**/vitest.config.*", ":(glob)**/vite.config.*")
 _NPM = ("node", "{wheel}/lib/node_modules/npm/bin/npm-cli.js")
+# Not shipped, so not product code: a declaration file (TS-11), a configuration file (TS-1) and a `*.spec.*` test (TS-8).
+_NOT_PRODUCT = re.compile(r"\.(d\.[mc]?ts|config\.[mc]?ts|spec\.[mc]?ts)$")
+
+
+def _is_product(path: str) -> bool:
+    """Say whether a tracked path is product code, which the coverage run counts whether a test imports it or not.
+
+    Args:
+        path: The tracked path from the repository root.
+
+    Returns:
+        False for test code by the words of LANG-17, a declaration file, a `*.config.*` file and a `*.spec.*` file.
+    """
+    return not (_NOT_PRODUCT.search(path) or is_test_code(path, (), ()))
+
+
 _COVERAGE = (
     "--coverage.enabled",
     "--coverage.provider=istanbul",
+    "--coverage.include={counted}",
+    "--coverage.exclude=",
     "--coverage.thresholds.lines=100",
     "--coverage.thresholds.branches=100",
 )
@@ -61,7 +81,7 @@ STEPS = (
     Step(
         "knip", ("knip", "--config", "{pkg}/knip.json", "--include", "exports,nsExports,types,nsTypes"), LOCK, each=True
     ),
-    Step("vitest", ("node_modules/.bin/vitest", "run", *_COVERAGE), VITEST, each=True),
+    Step("vitest", ("node_modules/.bin/vitest", "run", *_COVERAGE), VITEST, each=True, counted=_is_product),
     Step("npm audit", (*_NPM, "audit", "--package-lock-only"), LOCK, each=True),
     _steps.LINE_LENGTH,
     _steps.UTF8,
