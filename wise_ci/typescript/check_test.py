@@ -132,17 +132,19 @@ class TestTypescriptLayouts:
         self.tmp_path = tmp_path
         self.repo = FixtureRepo(tmp_path / "repo")
 
-    def commit_package(self, layout: Layout, unused: bool, vitest_config: bool = True) -> None:
+    def commit_package(self, layout: Layout, unused: bool) -> None:
         """Write and commit the layout, with its package's sources.
 
         Args:
             layout: Where the package, its manifests and its locks go.
             unused: Whether the package exports a function nothing imports.
-            vitest_config: Whether the package tracks a Vitest configuration.
         """
-        sources = {"index.ts": INDEX, "lib.ts": USED + (UNUSED if unused else ""), "tsconfig.json": TSCONFIG}
-        if vitest_config:
-            sources["vitest.config.ts"] = VITEST_CONFIG
+        sources = {
+            "index.ts": INDEX,
+            "lib.ts": USED + (UNUSED if unused else ""),
+            "tsconfig.json": TSCONFIG,
+            "vitest.config.ts": VITEST_CONFIG,
+        }
         self.repo.seed(layout.files)
         self.repo.seed({f"{layout.package}/{name}": text for name, text in sources.items()})
         self.repo.commit()
