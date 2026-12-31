@@ -230,6 +230,15 @@ class TestTypescriptLayouts:
         assert run.verdict == verdict, f"verdict was {run.verdict!r}, expected {verdict!r}: {run.output!r}"
         assert "pkg/page.spec.ts" in run.output, f"output {run.output!r} does not name the spec nothing runs"
 
+    def test_system_spec_with_no_playwright_configuration_passes(self) -> None:
+        """A spec stated under `[tests] system` is the repository's own to run, so no Playwright configuration passes."""
+        self.repo.seed({"wise-ci.toml": '[tests]\nsystem = ["pkg/page.spec.ts"]\n', "pkg/page.spec.ts": SPEC})
+        self.commit_package(own_lock(), unused=False)
+
+        run = self.repo.launch("typescript")
+
+        assert run.verdict == "passed", f"verdict was {run.verdict!r}, expected 'passed': {run.output!r}"
+
     def test_missing_playwright_is_not_judged(self) -> None:
         """Where a Playwright configuration is tracked and no lock installs `playwright`, the check is not judged."""
         self.repo.seed({"pkg/playwright.config.ts": PLAYWRIGHT_CONFIG})
