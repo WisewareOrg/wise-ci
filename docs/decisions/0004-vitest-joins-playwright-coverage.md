@@ -17,9 +17,11 @@ read as untested. A file no test loads must still fail.
 
 Constraints:
 
-- the standards the organization adopts count unit, integration and contract tests towards coverage whichever tool
-  runs them, require Istanbul-format coverage for TypeScript, and allow no percentage below every line and branch;
-- a repository states nothing the check can work out for itself (ADR 0003 rev 1);
+- the organization's TypeScript standard (TS-8) has Vitest and Playwright both run tests, sets a test's tier by what it
+  runs and not its runner, measures coverage with the Istanbul provider by line and by branch, and joins the unit,
+  integration and contract tests of both runners into one result; LANG-5 leaves a line or branch no measured test
+  reaches failing, with no percentage to meet (TST-15, TST-16);
+- a repository keeps by hand nothing the check could work out from its own files (ADR 0003 rev 1, criterion 4);
 - Playwright's own coverage is V8's, so Istanbul counters must come from the page's instrumented build.
 
 Criteria, fixed before any option was evaluated:
@@ -43,7 +45,7 @@ Criteria, fixed before any option was evaluated:
 
 ## Method
 
-A prototype of A, B and C over a small package and over WiseKiosk's real tests, on Vitest 5.1.2 and 4.1.12 and
+A prototype of A, B and C over a small package and over a consumer front end's real tests, on Vitest 5.1.2 and 4.1.12 and
 Playwright 1.66.1, with 20 cases run against A (the joined figure for tested, half-tested and untested components,
 Playwright alone, empty Playwright output, a failing Playwright test); a count of the same files' figures under each
 mapping library; and a reading of D and E in Vitest's code and documentation (engineering judgement, NASA/SP-2016-6105
@@ -66,17 +68,21 @@ Measured 2026-12-31.
   Playwright's in every file tried and the join was right. So the reporter drops the server form of every Svelte file
   and has an unloaded one compiled for a browser.
 - **A** passed 8 of the cases that needed a joined figure on both Vitest versions, and was counted in Vitest's browser
-  mode (5.1.2). On WiseKiosk's real tests it reproduced exactly the 3 lines and 4 branches its own bar had passed at
-  90%, and added 4 seconds to the Playwright run.
+  mode (5.1.2). On a consumer front end's real tests it reproduced exactly the lines and branches that front end's own
+  coverage gate left unreached, and added 4 seconds to the Playwright run.
 - **A's dependency (criterion 3).** It uses two methods of Vitest's coverage provider that are in Vitest's published
   types and not in its guide. Renaming either stopped the run with an error in both cases tried. An empty or missing
   Playwright result fails by the reporter's own test.
 - **B** has to repeat what Vitest does: judge, print, and list files no test loads. It carried four Istanbul packages
   (criterion 4).
 - **C** has B's mapping fault and Istanbul 4.0.1 besides.
-- **D**, read in Vitest's code: browser mode loads the provider module in the browser too, where this one cannot run
-  (criterion 5). Not run.
-- **E** joins Vitest runs only; it does not read another tool's files.
+- **D**, read in Vitest 5.1.2's code and not run: browser mode loads the provider module in the browser too, where
+  this one cannot run, so criterion 5 fails. Criteria 1 to 4 were not evaluated, since it fails 5.
+- **E**, read in Vitest 5.1.2's documentation and not run: it merges Vitest runs only and does not read another tool's
+  files, so no Playwright figure enters the result and criterion 1 fails. Criteria 2 to 5 were not evaluated.
+- **B** and **C**: criterion 1 fails as above; criterion 4 fails for B as stated and for C because it too must judge and
+  print itself; criteria 2 and 3 were not evaluated for either, since neither lists unloaded Svelte files in a
+  browser form without further code; criterion 5 was not run.
 - **A failure mode that was rejected rather than adopted:** failing a counted file absent from the joined result also
   fails a file that holds only types, which Vitest never reports.
 
@@ -85,8 +91,8 @@ Measured 2026-12-31.
 Option A. Playwright runs first, leaving Istanbul counters from the instrumented build in one folder; Vitest then runs
 with a reporter that adds those files, drops the server form of Svelte files and lists unloaded ones in their browser
 form, and Vitest judges the one figure at 100% lines and branches. Evidence supports it over B and C because only A
-cannot disagree with the repository's own Vitest about where code is, and over D and E because they do not work in
-browser mode or do not read Playwright's files.
+cannot disagree with the repository's own Vitest about where code is, and over D and E because D fails
+browser mode and E reads no Playwright file, as the Evidence shows.
 
 Costs accepted:
 
