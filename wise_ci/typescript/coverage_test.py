@@ -1,6 +1,6 @@
 """Specifies which files `typescript` counts toward coverage, run by the real `vitest` over a temporary repository.
 
-The repository's lock is made on the fly by npm and installed by the check's own `npm ci`, so both need the npm registry.
+The repository's lock is made on the fly by npm and installed by the check's own `npm ci`, so both need the registry.
 """
 
 import json
@@ -86,7 +86,7 @@ class TestTypescriptCoverage:
         return run.verdict, run.output
 
     def test_tracked_file_no_test_imports_fails(self) -> None:
-        """A tracked file no test imports fails the check, though the repository's configuration counts `index.ts` alone."""
+        """A tracked file no test imports fails the check, though the configuration counts `index.ts` alone."""
         self.repo.seed({"other.ts": SIDE_EFFECT})
 
         verdict, output = self.launch()
