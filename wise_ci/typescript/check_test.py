@@ -24,7 +24,7 @@ INDEX = "import { double } from './lib';\n\n/** Runs the package. */\nexport fun
 USED = "/** Doubles a number. */\nexport function double(n: number): number {\n  return n * 2;\n}\n"
 UNUSED = "\n/** Triples a number. */\nexport function triple(n: number): number {\n  return n * 3;\n}\n"
 VITEST_CONFIG = "export default {};\n"
-VITEST_MISSING = "typescript: not judged, ./node_modules/.bin/vitest is not found in pkg"
+VITEST_MISSING = "typescript: not judged, node_modules/.bin/vitest is not found in pkg"
 
 
 def dump(value: object) -> str:
