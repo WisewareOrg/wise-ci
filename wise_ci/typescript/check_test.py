@@ -15,6 +15,8 @@ from wise_ci._testing.repo import FixtureRepo
 
 MOCK_VITEST_PACKAGE = '{"name": "vitest", "version": "0.0.0", "bin": {"vitest": "cli.js"}}\n'
 MOCK_VITEST_SCRIPT = '#!/usr/bin/env node\nconsole.log("mock-vitest ran in " + process.cwd());\n'
+# Fails as the real one does when it alone judges code that only Playwright tests.
+MOCK_VITEST_BELOW_THRESHOLD = "#!/usr/bin/env node\nprocess.exit(1);\n"
 DECOY_VITEST_SCRIPT = '#!/bin/sh\necho "decoy-vitest ran"\n'
 TSCONFIG = (
     '{"compilerOptions": {"target": "ES2022", "module": "ESNext", "moduleResolution": "bundler", "noEmit": true},'
@@ -243,6 +245,18 @@ class TestTypescriptLayouts:
         """Where a Playwright configuration is tracked and no lock installs `playwright`, the check is not judged."""
         self.repo.seed({"pkg/playwright.config.ts": PLAYWRIGHT_CONFIG})
         self.commit_package(own_lock(), unused=False)
+
+        run = self.repo.launch("typescript")
+
+        assert run.verdict == "not judged", f"verdict was {run.verdict!r}, expected 'not judged': {run.output!r}"
+        assert PLAYWRIGHT_MISSING in run.output, f"output {run.output!r} lacks {PLAYWRIGHT_MISSING!r}"
+
+    def test_missing_playwright_with_a_spec_to_run_is_not_judged_rather_than_failed(self) -> None:
+        """Where the missing `playwright` has a spec to run, Vitest does not judge the coverage without it."""
+        layout = own_lock()
+        layout.files["pkg/vendor/vitest/cli.js"] = MOCK_VITEST_BELOW_THRESHOLD
+        self.repo.seed({"pkg/playwright.config.ts": PLAYWRIGHT_CONFIG, "pkg/page.spec.ts": SPEC})
+        self.commit_package(layout, unused=False)
 
         run = self.repo.launch("typescript")
 
