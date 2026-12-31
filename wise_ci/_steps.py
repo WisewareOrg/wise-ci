@@ -23,7 +23,9 @@ class Step(NamedTuple):
     shipped directory. `{wheel}` is the Node wheel's directory; in an npm check, `{npm}` is the install directory
     holding `node_modules`. `{toml:table.key}` becomes the strings the repository's `wise-ci.toml` states there; a step
     whose key is absent or empty is not judged. `{toml?:table.key}` is the same, except that an absent or empty key
-    becomes no words.
+    becomes no words. A program whose path starts with `node_modules/`, as the command's first word or as `needs`, is
+    looked for in the step's directory, then in each directory above it up to the repository root and no higher; the
+    first found is the one a command without `needs` runs.
 
     Attributes:
         label: The header printed above the tool's output.
@@ -31,8 +33,7 @@ class Step(NamedTuple):
         globs: Git pathspecs selecting the step's files; the check's own when empty. No file, no run.
         each: Whether to run once per matched file, in that file's directory, with `{file}` its name.
         needs: The program a wrapper command runs, when it is not the command's first word; no run, and not judged,
-            when it is not found where the step runs. A program whose path starts with `node_modules/` is looked for in
-            the step's directory, then in each directory above it up to the repository root, and the first found runs.
+            when it is not found where the step runs.
     """
 
     label: str
@@ -149,8 +150,7 @@ def _invocations(step: Step, selected: list[str]) -> list[str | None]:
 def _resolved(program: str, cwd: Path | None, path: str) -> str | None:
     """Find the program of a command.
 
-    A path starting with `node_modules/` is looked for in the run's directory, then in each directory above it up to
-    and including the working directory, which is the repository root, and never higher.
+    The search of a `node_modules/` path is the one `Step` states; the repository root is the working directory.
 
     Args:
         program: The command's first word.
@@ -163,7 +163,7 @@ def _resolved(program: str, cwd: Path | None, path: str) -> str | None:
     if program.startswith("node_modules/"):
         root = Path.cwd().resolve()
         start = (cwd or Path()).resolve()
-        within = [d for d in (start, *start.parents) if d == root or root in d.parents]
+        within = [d for d in (start, *start.parents) if d.is_relative_to(root)]
         for directory in within:
             if (directory / program).exists():
                 return str(directory / program)
@@ -217,8 +217,7 @@ def run(
     Args:
         name: The check's directory name.
         globs: Git pathspecs for the files of the check's language.
-        steps: The tools, in order; every one runs. A step's program that starts with `node_modules/` is the first found
-            from the step's directory up to the repository root.
+        steps: The tools, in order; every one runs.
         tools: The keys of `_tools/mise.toml` the steps use.
         npm: Whether the check's directory holds the Node packages the steps use.
         anchor: The file name that marks the directory the anchored steps run in, or empty when no step is anchored.
@@ -255,7 +254,7 @@ def run(
                 print(f"{name}: not judged, {step.needs or argv[0]} is not found in {cwd or Path()}")
                 missing = True
             else:
-                if argv[0].startswith("node_modules/"):
+                if not step.needs:
                     argv[0] = program
                 failed |= subprocess.run(argv, cwd=cwd, env=env, stderr=subprocess.STDOUT).returncode != 0
     unreached = _unreached(held, anchor) if anchor else []

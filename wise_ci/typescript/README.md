@@ -9,12 +9,14 @@ component's script too; a second `tsc` run adds `declaration` and `isolatedDecla
 repository's own,
 `knip` with [`knip.json`](knip.json) per tracked `package-lock.json`, in that lock's directory (its `ignoreExportsUsedInFile` for `interface` and `type` passes an exported type used in its own file, as TS-1 requires a type an exported declaration names to be exported; it passes any such use, not only one in a signature; an unused type and any function, class or variable no module imports still fail),
 `vitest run` with Istanbul
-coverage at 100% of lines and branches per directory tracking a `vitest.config.*` or `vite.config.*` (a directory where
-`vitest` is not found is not judged; it is the `node_modules/.bin/vitest` found in that directory or the nearest one above it, up to the repository root and no higher, the one the lock installed and never one fetched on demand), and `npm audit` per tracked `package-lock.json`, then a line-length search and a UTF-8 decode over the tracked files (below).
+coverage at 100% of lines and branches per directory tracking a `vitest.config.*` or `vite.config.*` (the `vitest` that runs is the first `node_modules/.bin/vitest` found from that directory upwards, never above the repository root; a directory with none is not judged), and `npm audit` per tracked `package-lock.json`, then a line-length search and a UTF-8 decode over the tracked files (below).
 Each tool's exit status is the
 verdict. The tools are the exact versions in [`package.json`](package.json) and its lock, installed once per user by
 `npm ci`; the repository's own dependencies are installed by `npm ci --ignore-scripts` per tracked `package-lock.json`,
 before eslint, svelte-check, knip and vitest, and its `tsconfig.json` supplies the paths and libraries.
+knip sees one lock's packages at a time, so an export used only by a package under another lock fails as unused; one
+root workspace joins them. A `package.json` with no lock beside it, in no workspace of a tracked lock, is read by no knip
+run and passes (the open ticket "typescript: a package no tracked lock covers passes without being read").
 A repository tracking none of the suffixes has nothing to judge, and a file under no `tsconfig.json` is reported not judged.
 
 Not decided by a tool's exit status, and so not run: the exported-declaration rules (TS-5 export lists, the
