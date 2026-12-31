@@ -79,10 +79,10 @@ Measured 2026-12-31.
   published types and not in its guide. Renaming either of the two the prototype used stopped the run with an error;
   the reporter stops by its own test when the third, `isIncluded`, is absent. An empty or missing Playwright result
   fails by the reporter's own test.
-- **Vitest's own settings (criterion 1).** The implementation of commit c2788e9 named the files to count to Vitest as
-  globs. Vitest matches a glob from its configured root and never counts a file it takes for a test, setup or
-  configuration file, so untested code passed under several settings (measured in review, Vitest 5.1.2). The reporter
-  therefore answers in Vitest's place which files count, from the check's own list.
+- **Vitest's own settings (criterion 1).** The first implementation passed the files to count to Vitest as
+  `coverage.include` globs. Vitest matches a glob from its configured root and never counts a file it takes for a test,
+  setup or configuration file, so untested code passed under several settings (measured in review, Vitest 5.1.2). The
+  reporter therefore answers in Vitest's place which files count, from the check's own list.
 - **B** has to repeat what Vitest does: judge, print, and list files no test loads. It carried four Istanbul packages
   (criterion 4).
 - **C** has B's mapping fault and Istanbul 4.0.1 besides.

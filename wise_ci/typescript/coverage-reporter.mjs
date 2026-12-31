@@ -1,7 +1,6 @@
 /**
  * A Vitest reporter that completes the coverage Vitest judges: it holds Vitest to the files the check names, adds the
- * Istanbul files Playwright's tests left, and counts a Svelte file only as compiled for a browser, since the form for a
- * server leaves out event handlers and effects.
+ * Istanbul files Playwright's tests left, and counts a Svelte file only as compiled for a browser.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';

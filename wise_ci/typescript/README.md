@@ -28,13 +28,10 @@ branch of product code there that neither tool's tests reach fails, and so does 
    is this one, and no other directory runs it; with no such file it does not run. A nested package whose Playwright
    tests are to be measured in its own run needs its own `playwright.config.*`: without one, the outer directory runs
    them, and the run in the nested package, which never sees their coverage, fails what only they test. A
-   configuration under another name, such as `playwright.policy.config.ts`, is not run and stays the repository's own
-   job.
+   configuration under another name, such as `playwright.policy.config.ts`, is not run.
 2. Vitest runs next, with thresholds of 100 for each file. [`coverage-reporter.mjs`](coverage-reporter.mjs), loaded as a second
    reporter, hands it what Playwright's tests left, so Vitest maps, adds, prints and judges both
-   ([ADR 0004 rev 1](../../docs/decisions/0004-vitest-joins-playwright-coverage.md)). It replaces three methods of Vitest's
-   coverage provider that Vitest's guide does not describe, `isIncluded`, `readCoverageFiles` and
-   `createUncoveredFileTransformer`; a Vitest that renames any of them stops with an error. `--passWithNoTests` is given only
+   ([ADR 0004 rev 1](../../docs/decisions/0004-vitest-joins-playwright-coverage.md)). `--passWithNoTests` is given only
    where no `*.test.*` file belongs to the directory, so a test file that holds no test fails.
 
 **What a repository with Playwright tests provides.** `vite-plugin-istanbul` in its Vite configuration, and a fixture that
@@ -52,7 +49,7 @@ named, whether no test loads it or it holds only types. Where no file counts, Vi
 **A Svelte file counts only in the form a browser runs.** Vitest in Node compiles a `.svelte` or `.svelte.ts` file for a server,
 which leaves out event handlers and effects, so a test there counts for nothing toward that file. It still runs, and still fails
 when it is wrong. `// @vitest-environment jsdom` at the top of the test file makes Vitest compile for a browser, as its browser
-mode does; `jsdom` is then a development package of the repository. A product that renders on a server would need another rule.
+mode does; `jsdom` is then a development package of the repository. The cost is in ADR 0004 rev 1.
 
 **The browser.** `playwright install chromium` runs in each directory tracking a `playwright.config.*`, at the version the
 repository's locked Playwright names. A repository whose tests need another browser, or that uses Vitest's browser mode with no

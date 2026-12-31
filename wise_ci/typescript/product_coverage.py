@@ -19,7 +19,6 @@ VITEST_CONFIGS = ("vitest.config.*", "vite.config.*")
 _REPORTER = Path(__file__).with_name("coverage-reporter.mjs")
 _TEST = re.compile(r"\.test\.[mc]?[jt]s$")
 _SPEC = re.compile(r"\.spec\.[mc]?ts$")
-# Not shipped, so not product code: a declaration file (TS-11), a configuration file (TS-1) and a `*.spec.*` test (TS-8).
 _NOT_PRODUCT = re.compile(r"\.(d|config|spec)\.[mc]?ts$")
 _COVERAGE = (
     "--reporter=default",
@@ -183,7 +182,6 @@ def main() -> int:
             collecting = {**env, "VITE_COVERAGE": "true", "ISTANBUL_TEMP_DIR": folder}
             codes.append(subprocess.run([playwright, "test", "--forbid-only", *patterns], env=collecting).returncode)
             env["ISTANBUL_TEMP_DIR"] = folder
-        # With no file to count, Vitest would judge whatever its tests load.
         measure = coverage if counted else ["--coverage.enabled=false"]
         codes.append(subprocess.run([vitest, "run", *forgiven, *excluded, *measure], env=env).returncode)
     return int(any(codes))
