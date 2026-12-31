@@ -1,6 +1,5 @@
 """Fixtures shared by every test in the repository."""
 
-import fcntl
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -60,12 +59,9 @@ def npm_cache(tmp_path_factory: pytest.TempPathFactory, worker_id: str, cache_ho
         cache_home: The session's cache home.
     """
     from wise_ci import _npm, _runner
+    from wise_ci._testing.npm import installing
 
-    root = shared_root(tmp_path_factory, worker_id)
-    with open(root / "npm-install.lock", "w") as lock, pytest.MonkeyPatch.context() as monkeypatch:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        (root / "npm-home").mkdir(exist_ok=True)
-        monkeypatch.setenv("HOME", str(root / "npm-home"))
+    with installing(shared_root(tmp_path_factory, worker_id)):
         for check in _runner.discover(_runner.PACKAGE).checks:
             if (check.path / "package-lock.json").exists():
                 _npm.install(check.path)

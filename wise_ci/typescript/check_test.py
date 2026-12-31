@@ -232,30 +232,23 @@ class TestTypescriptLayouts:
         assert run.verdict == verdict, f"verdict was {run.verdict!r}, expected {verdict!r}: {run.output!r}"
         assert "pkg/page.spec.ts" in run.output, f"output {run.output!r} does not name the spec nothing runs"
 
-    def test_system_spec_with_no_playwright_configuration_passes(self) -> None:
-        """A spec stated under `[tests] system` is the repository's own to run, so no Playwright configuration passes."""
-        self.repo.seed({"wise-ci.toml": '[tests]\nsystem = ["pkg/page.spec.ts"]\n', "pkg/page.spec.ts": SPEC})
-        self.commit_package(own_lock(), unused=False)
+    @pytest.mark.parametrize(
+        ("specs", "vitest"),
+        [
+            pytest.param({}, MOCK_VITEST_SCRIPT, id="no-spec-to-run"),
+            pytest.param({"pkg/page.spec.ts": SPEC}, MOCK_VITEST_BELOW_THRESHOLD, id="a-spec-to-run"),
+        ],
+    )
+    def test_missing_playwright_is_not_judged_rather_than_failed(self, specs: dict[str, str], vitest: str) -> None:
+        """Where a Playwright configuration is tracked and no lock installs `playwright`, the check is not judged.
 
-        run = self.repo.launch("typescript")
-
-        assert run.verdict == "passed", f"verdict was {run.verdict!r}, expected 'passed': {run.output!r}"
-
-    def test_missing_playwright_is_not_judged(self) -> None:
-        """Where a Playwright configuration is tracked and no lock installs `playwright`, the check is not judged."""
-        self.repo.seed({"pkg/playwright.config.ts": PLAYWRIGHT_CONFIG})
-        self.commit_package(own_lock(), unused=False)
-
-        run = self.repo.launch("typescript")
-
-        assert run.verdict == "not judged", f"verdict was {run.verdict!r}, expected 'not judged': {run.output!r}"
-        assert PLAYWRIGHT_MISSING in run.output, f"output {run.output!r} lacks {PLAYWRIGHT_MISSING!r}"
-
-    def test_missing_playwright_with_a_spec_to_run_is_not_judged_rather_than_failed(self) -> None:
-        """Where the missing `playwright` has a spec to run, Vitest does not judge the coverage without it."""
+        Args:
+            specs: The Playwright tests, whose code Vitest would judge alone.
+            vitest: The script of the mock `vitest`.
+        """
         layout = own_lock()
-        layout.files["pkg/vendor/vitest/cli.js"] = MOCK_VITEST_BELOW_THRESHOLD
-        self.repo.seed({"pkg/playwright.config.ts": PLAYWRIGHT_CONFIG, "pkg/page.spec.ts": SPEC})
+        layout.files["pkg/vendor/vitest/cli.js"] = vitest
+        self.repo.seed({"pkg/playwright.config.ts": PLAYWRIGHT_CONFIG, **specs})
         self.commit_package(layout, unused=False)
 
         run = self.repo.launch("typescript")

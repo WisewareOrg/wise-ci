@@ -1,6 +1,5 @@
 """The session fixture the `typescript` coverage tests share."""
 
-import fcntl
 import os
 import subprocess
 from pathlib import Path
@@ -8,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from wise_ci import _npm, _steps
+from wise_ci._testing.npm import installing
 
 PACKAGE = _steps.PACKAGE / "_testing" / "typescript_package"
 
@@ -22,11 +22,7 @@ def installed_package(cache_home: Path) -> Path:
     Returns:
         The directory holding the package's `package.json`, `package-lock.json` and `node_modules`.
     """
-    home = cache_home.parent / "typescript-package-home"
-    with open(cache_home.parent / "typescript-package.lock", "w") as lock, pytest.MonkeyPatch.context() as monkeypatch:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        home.mkdir(exist_ok=True)
-        monkeypatch.setenv("HOME", str(home))
+    with installing(cache_home.parent):
         installed = _npm.install(PACKAGE)
         subprocess.run(
             [installed / "node_modules/.bin/playwright", "install", "chromium"],

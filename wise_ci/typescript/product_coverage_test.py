@@ -17,7 +17,7 @@ import pytest
 from wise_ci import _npm
 from wise_ci._testing.repo import FixtureRepo, Untracked
 from wise_ci.typescript import product_coverage
-from wise_ci.typescript.product_coverage import is_product
+from wise_ci.typescript.product_coverage import is_product, unrun_specs
 
 
 def vite_config(test: str, root: str = ".") -> str:
@@ -160,7 +160,7 @@ CARD = """\
 <button type="button" onclick={greet}>Greet</button>
 <p>{greeting}</p>
 """
-CARD_HANDLER_LINE = 6
+CARD_HANDLER_LINE = CARD[: CARD.index("greeting = 'Hello'")].count("\n") + 1
 CARD_SPEC = """\
 import { expect, test } from './test-site';
 
@@ -176,6 +176,7 @@ test('shows the card after its button is pressed', async ({ page, visit }) => {
   await expect(page.getByText('Hello')).toBeVisible();
 });
 """
+CARD_SPEC_FOCUSED = CARD_SPEC.replace("test('shows the card after", "test.only('shows the card after")
 CARD_SPEC_BEFORE_ALONE = CARD_SPEC[: CARD_SPEC.index("\ntest('shows the card after")]
 # What a spec needs to visit a component's page.
 PLAYWRIGHT = {
@@ -186,17 +187,11 @@ PLAYWRIGHT = {
 }
 PLAYWRIGHT_TESTED = {**PLAYWRIGHT, "Card.svelte": CARD, "card.spec.ts": CARD_SPEC}
 
-# The package's code and test in `src`, which the configuration makes the root Vitest works from.
-UNDER_SRC = {"index.ts": None, "index.test.ts": None, "src/index.ts": DOUBLE, "src/index.test.ts": DOUBLE_TEST}
-VITE_ROOT = vite_config(TESTS, root="src")
-VITEST_ROOT = vite_config(f"{TESTS}, root: 'src'")
-# A package under the first, with its own configuration and tests.
-NESTED = {"site/vite.config.ts": VITE_CONFIG, "site/index.ts": DOUBLE, "site/index.test.ts": DOUBLE_TEST}
-
 SIDE_EFFECT = "console.info('loaded');\n"
+# Stops a tool that loads it as a test.
+THROWING = "throw new Error('ran as a test');\n"
 TYPES_ALONE = "/** A thing with a name. */\nexport interface Named {\n  name: string;\n}\n"
 HALF_TESTED = DOUBLE + "\n/** Triples a number. */\nexport function triple(n: number): number {\n  return n * 3;\n}\n"
-SYSTEM_TEST_RAN = "the system test ran"
 
 # Its only code is a handler, so the form compiled for a server holds no line at all.
 BUTTON = """\
@@ -230,14 +225,6 @@ PLAIN = """\
 </script>
 
 <p>{name}</p>
-"""
-PLAIN_LOADED_IN_NODE = """\
-import { expect, test } from 'vitest';
-import Plain from './Plain.svelte';
-
-test('loads', () => {
-  expect(Plain).toBeTypeOf('function');
-});
 """
 PLAIN_SPEC = """\
 import { expect, test } from './test-site';
@@ -293,14 +280,6 @@ export class Size {
   });
 }
 """
-SIZE_LOADED_IN_NODE = """\
-import { expect, test } from 'vitest';
-import { Size } from './size.svelte';
-
-test('loads', () => {
-  expect(Size).toBeTypeOf('function');
-});
-"""
 SIZE_SPEC = """\
 import { expect, test } from './test-site';
 
@@ -355,12 +334,53 @@ test('adds wrongly', () => {
   expect(1 + 1).toBe(3);
 });
 """
+MOCK_SPEC = """\
+import { expect, test } from './test-site';
+
+test('loads the mock', async ({ page, visit }) => {
+  await visit('');
+  expect(await page.evaluate(async () => (await import('/read-mock.ts')).double(1))).toBe(2);
+});
+"""
+# The package's code and test in `src`, which the configuration makes the root Vitest works from.
+UNDER_SRC = {"index.ts": None, "index.test.ts": None, "src/index.ts": DOUBLE, "src/index.test.ts": DOUBLE_TEST}
+VITE_ROOT = vite_config(TESTS, root="src")
+VITEST_ROOT = vite_config(f"{TESTS}, root: 'src'")
+# A package under the first, with its own configuration and tests.
+NESTED = {"site/vite.config.ts": VITE_CONFIG, "site/index.ts": DOUBLE, "site/index.test.ts": DOUBLE_TEST}
 # A spec in a directory that holds both tools' configurations.
 NESTED_SPEC = {
     "site/vite.config.ts": VITE_CONFIG,
     "site/playwright.config.ts": PLAYWRIGHT_CONFIG,
     "site/sum.spec.ts": FAILING_SPEC,
 }
+FAILING_SYSTEM_TEST = DOUBLE_TEST.replace("./index", "../index").replace("toBe(4)", "toBe(5)")
+
+
+def loading(module: str) -> str:
+    """Write the package's own test file with a module loaded in Node besides.
+
+    Args:
+        module: The module's path from the package's directory.
+
+    Returns:
+        The test file's text.
+    """
+    return f"import './{module}';\n{DOUBLE_TEST}"
+
+
+def stating(key: str, entry: str) -> dict[str, str]:
+    """State one entry of a `[tests]` list.
+
+    Args:
+        key: The list's key.
+        entry: The entry.
+
+    Returns:
+        The `wise-ci.toml` holding it.
+    """
+    return {"wise-ci.toml": f'[tests]\n{key} = ["{entry}"]\n'}
+
 
 STATED_PRODUCT_CODE = ("src/fixtures", "app.config.ts", "app.spec.ts")
 STATED_TEST_CODE = ("camping.board.ts",)
@@ -407,6 +427,38 @@ def test_a_file_the_repository_states_as_product_code_is_product_code_whatever_i
     assert is_product(path, STATED_PRODUCT_CODE, ()), f"{path} is not counted, but the repository states it"
 
 
+@pytest.mark.parametrize(
+    ("files", "unrun"),
+    [
+        pytest.param({"web/vite.config.ts": "", "web/playwright.config.ts": ""}, [], id="both-configurations"),
+        pytest.param({"web/vite.config.ts": ""}, ["web/src/a.spec.ts"], id="vite-alone"),
+        pytest.param({"web/playwright.config.ts": ""}, ["web/src/a.spec.ts"], id="playwright-alone"),
+        pytest.param(stating("system", "web/src"), [], id="neither-for-a-system-spec"),
+    ],
+)
+def test_a_spec_with_no_directory_holding_both_configurations_above_it_is_unrun(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, files: dict[str, str], unrun: list[str]
+) -> None:
+    """A measured spec is listed unless one directory at or above it tracks a Vite and a Playwright configuration.
+
+    Args:
+        tmp_path: The case's temporary directory.
+        monkeypatch: The case's patcher.
+        files: The configurations tracked beside the spec.
+        unrun: The specs listed.
+    """
+    repo = FixtureRepo(tmp_path / "repo")
+    repo.seed({"web/src/a.spec.ts": "", **files})
+    monkeypatch.chdir(repo.root)
+
+    listed = unrun_specs()
+
+    assert listed == unrun, f"specs listed as unrun {listed}, expected {unrun}"
+
+
+Files = Mapping[str, str | Untracked | None]
+
+
 class StepRun(NamedTuple):
     """What the coverage step did.
 
@@ -432,7 +484,7 @@ class TestCoverageStep:
         capfd: pytest.CaptureFixture[str],
         installed_package: Path,
     ) -> None:
-        """Track the package in a repository with its dependencies installed, and make it the working directory.
+        """Track the package in a repository with its dependencies installed.
 
         Args:
             tmp_path: The case's temporary directory.
@@ -441,6 +493,7 @@ class TestCoverageStep:
             installed_package: The installed package.
         """
         self.capfd = capfd
+        self.monkeypatch = monkeypatch
         self.repo = FixtureRepo(tmp_path / "repo")
         for name in ("package.json", "package-lock.json"):
             self.repo.write(name, (installed_package / name).read_text())
@@ -451,230 +504,295 @@ class TestCoverageStep:
             symlinks=True,
             copy_function=os.link,
         )
-        monkeypatch.chdir(self.repo.root)
         monkeypatch.setenv("PATH", _npm.child_env()["PATH"])
         monkeypatch.setenv("NO_COLOR", "1")
+        # The caller's own, which the step must not read: a folder with no coverage in it fails.
+        monkeypatch.setenv("ISTANBUL_TEMP_DIR", str(tmp_path / "caller"))
+        (tmp_path / "caller").mkdir()
 
-    def run_step(self, files: Mapping[str, str | Untracked | None]) -> StepRun:
-        """Write the case's files over the package and run the coverage step.
+    def run_step(self, files: Files, directory: str = ".") -> StepRun:
+        """Commit the case's files over the package and run the coverage step.
 
         Args:
             files: Each path and its text, its text as untracked, or None to remove it.
+            directory: The directory the step runs in, from the repository root.
 
         Returns:
             What the step did.
         """
         self.repo.seed(files)
+        self.repo.commit()
+        self.monkeypatch.chdir(self.repo.root / directory)
         status = product_coverage.main()
         output = "".join(self.capfd.readouterr())
         unreached = re.findall(r"^ERROR: Coverage for \w+ .* does not meet .* for (.+)$", output, re.MULTILINE)
         return StepRun(status, output, sorted(set(unreached)))
 
-    @pytest.mark.parametrize("path", ["other.ts", "routes/[job]/page.ts"])
-    def test_a_tracked_file_no_test_loads_fails(self, path: str) -> None:
-        """A tracked file no test loads fails by name, though the configuration includes `index.ts` alone.
+    @pytest.mark.parametrize(
+        ("files", "directory"),
+        [
+            pytest.param({"other.ts": SIDE_EFFECT, "index.test.ts": loading("other")}, ".", id="file-a-test-loads"),
+            pytest.param({"scratch.ts": Untracked(SIDE_EFFECT)}, ".", id="untracked-file"),
+            pytest.param({"named.ts": TYPES_ALONE}, ".", id="file-of-types-alone"),
+            pytest.param({"index.ts": HALF_TESTED, **stating("test-code", "index.ts")}, ".", id="no-file-counts"),
+            pytest.param(
+                {**NESTED, "site/helper.ts": SIDE_EFFECT, **stating("test-code", "site/helper.ts")},
+                "site",
+                id="test-code-stated-at-the-repository-root",
+            ),
+            pytest.param({**UNDER_SRC, "vite.config.ts": VITE_ROOT}, ".", id="root-set-for-vite"),
+            pytest.param({**UNDER_SRC, "vite.config.ts": VITEST_ROOT}, ".", id="root-set-for-vitest"),
+            pytest.param(
+                {"system/double.test.ts": FAILING_SYSTEM_TEST, **stating("system", "system")},
+                ".",
+                id="failing-vitest-system-test",
+            ),
+            pytest.param(
+                {
+                    **UNDER_SRC,
+                    "vite.config.ts": VITE_ROOT,
+                    "src/system/double.test.ts": FAILING_SYSTEM_TEST,
+                    **stating("system", "src/system"),
+                },
+                ".",
+                id="failing-vitest-system-test-under-a-set-root",
+            ),
+            pytest.param(
+                {**NESTED, "site/index.ts": HALF_TESTED, "site/other.ts": SIDE_EFFECT},
+                ".",
+                id="unreached-files-of-a-nested-package",
+            ),
+            pytest.param(
+                {"playwright.config.ts": PLAYWRIGHT_CONFIG, **NESTED_SPEC}, ".", id="failing-spec-of-a-nested-package"
+            ),
+            pytest.param(PLAYWRIGHT_TESTED, ".", id="component-playwright-alone-tests"),
+            pytest.param(
+                {**PLAYWRIGHT_TESTED, "index.ts": None, "index.test.ts": None}, ".", id="package-with-no-vitest-test"
+            ),
+            pytest.param(
+                {
+                    **PLAYWRIGHT,
+                    "Card.svelte": CARD,
+                    "routes/[job]/card.spec.ts": CARD_SPEC.replace("./test-site", "../../test-site"),
+                },
+                ".",
+                id="spec-in-a-folder-named-as-a-glob",
+            ),
+            pytest.param(
+                {**PLAYWRIGHT, "read-mock.ts": HALF_TESTED, "read.spec.ts": MOCK_SPEC},
+                ".",
+                id="half-reached-mock-a-browser-loads",
+            ),
+            pytest.param(
+                {
+                    **PLAYWRIGHT,
+                    "Plain.svelte": PLAIN,
+                    "index.test.ts": loading("Plain.svelte"),
+                    "plain.spec.ts": PLAIN_SPEC,
+                },
+                ".",
+                id="component-a-node-test-loads-too",
+            ),
+            pytest.param(
+                {
+                    **PLAYWRIGHT,
+                    "size.svelte.ts": SIZE,
+                    "index.test.ts": loading("size.svelte"),
+                    "size.spec.ts": SIZE_SPEC,
+                },
+                ".",
+                id="svelte-module-a-node-test-loads-too",
+            ),
+            pytest.param(
+                {**PLAYWRIGHT, "pick.ts": PICK, "pick.test.ts": PICK_FIRST_TEST, "pick.spec.ts": PICK_SECOND_SPEC},
+                ".",
+                id="branches-reached-in-node-and-by-playwright",
+            ),
+            pytest.param(
+                {
+                    **PLAYWRIGHT,
+                    "toggle.svelte.ts": TOGGLE,
+                    "toggle.test.ts": TOGGLE_OFF_IN_JSDOM,
+                    "toggle.spec.ts": TOGGLE_ON_SPEC,
+                },
+                ".",
+                id="branches-reached-in-jsdom-and-by-playwright",
+            ),
+        ],
+    )
+    def test_a_package_whose_own_product_code_is_all_reached_passes(self, files: Files, directory: str) -> None:
+        """LANG-5, CHK-2: code either tool reaches passes, and nothing uncounted, or another's to run, fails the step.
 
         Args:
-            path: The file's path, one of them in a folder named with glob characters.
+            files: The case's files over the package.
+            directory: The directory the step runs in.
         """
-        run = self.run_step({path: SIDE_EFFECT})
-
-        assert run.status == 1, f"exit status {run.status}, expected 1: {run.output}"
-        assert run.unreached == [path], f"files reported unreached {run.unreached}, expected {[path]}"
-
-    @pytest.mark.parametrize("config", [pytest.param(VITE_ROOT, id="vite"), pytest.param(VITEST_ROOT, id="vitest")])
-    def test_a_file_no_test_loads_under_a_configured_root_fails(self, config: str) -> None:
-        """A tracked file no test loads fails by name where the configuration sets another root for Vitest.
-
-        Args:
-            config: The configuration, its root set for Vite or for Vitest alone.
-        """
-        run = self.run_step({**UNDER_SRC, "vite.config.ts": config, "src/other.ts": SIDE_EFFECT})
-
-        assert run.status == 1, f"exit status {run.status}, expected 1: {run.output}"
-        assert run.unreached == ["src/other.ts"], f"files reported unreached {run.unreached}, expected src/other.ts"
-
-    @pytest.mark.parametrize("config", [pytest.param(VITE_ROOT, id="vite"), pytest.param(VITEST_ROOT, id="vitest")])
-    def test_a_tested_package_under_a_configured_root_passes(self, config: str) -> None:
-        """A fully tested package passes where the configuration sets another root for Vitest.
-
-        Args:
-            config: The configuration, its root set for Vite or for Vitest alone.
-        """
-        run = self.run_step({**UNDER_SRC, "vite.config.ts": config})
+        run = self.run_step(files, directory)
 
         assert run.status == 0, f"exit status {run.status}, expected 0: {run.output}"
 
     @pytest.mark.parametrize(
-        ("path", "files"),
+        ("files", "directory", "unreached"),
         [
+            pytest.param({"other.ts": SIDE_EFFECT}, ".", "other.ts", id="file-no-test-loads"),
+            pytest.param({"other.mts": SIDE_EFFECT}, ".", "other.mts", id="mts-file-no-test-loads"),
             pytest.param(
-                "other.ts",
+                {"routes/[job]/page.ts": SIDE_EFFECT},
+                ".",
+                "routes/[job]/page.ts",
+                id="file-in-a-folder-named-as-a-glob",
+            ),
+            pytest.param({"pick.ts": PICK, "pick.test.ts": PICK_FIRST_TEST}, ".", "pick.ts", id="branch-alone"),
+            pytest.param(
+                {**UNDER_SRC, "vite.config.ts": VITE_ROOT, "src/other.ts": SIDE_EFFECT},
+                ".",
+                "src/other.ts",
+                id="root-set-for-vite",
+            ),
+            pytest.param(
+                {**UNDER_SRC, "vite.config.ts": VITEST_ROOT, "src/other.ts": SIDE_EFFECT},
+                ".",
+                "src/other.ts",
+                id="root-set-for-vitest",
+            ),
+            pytest.param(
                 {"vite.config.ts": vite_config(f"{TESTS}, coverage: {{ changed: 'HEAD' }}"), "other.ts": SIDE_EFFECT},
-                id="changed-files-alone",
+                ".",
+                "other.ts",
+                id="coverage-set-to-changed-files",
             ),
             pytest.param(
-                "app.spec.ts",
-                {
-                    "wise-ci.toml": '[tests]\nproduct-code = ["app.spec.ts"]\n',
-                    "vite.config.ts": vite_config(""),
-                    "app.spec.ts": SIDE_EFFECT,
-                },
-                id="stated-product-code-named-as-a-test",
-            ),
-            pytest.param(
-                "prepare.ts",
                 {"vite.config.ts": vite_config(f"{TESTS}, setupFiles: ['prepare.ts']"), "prepare.ts": HALF_TESTED},
-                id="setup-file",
+                ".",
+                "prepare.ts",
+                id="half-reached-setup-file",
             ),
             pytest.param(
+                {**PLAYWRIGHT_TESTED, "vite.config.ts": vite_config("include: ['index.ts']"), "index.test.ts": None},
+                ".",
                 "index.ts",
-                {"vite.config.ts": vite_config("include: ['**/*.ts']"), "index.ts": HALF_TESTED},
-                id="every-file-a-test",
+                id="file-set-as-the-only-vitest-test",
             ),
             pytest.param(
-                "index.ts",
-                {
-                    **PLAYWRIGHT_TESTED,
-                    "vite.config.ts": vite_config("include: ['index.ts']"),
-                    "index.test.ts": None,
-                },
-                id="a-file-a-test-beside-playwright-tests-alone",
+                {**PLAYWRIGHT_TESTED, "app.spec.ts": THROWING, **stating("product-code", "app.spec.ts")},
+                ".",
+                "app.spec.ts",
+                id="stated-product-code-named-as-a-spec",
             ),
-        ],
-    )
-    def test_an_untested_file_vitest_is_set_to_leave_out_fails(self, path: str, files: dict[str, str | None]) -> None:
-        """Untested product code fails in an error naming it, though a Vitest setting takes it out of the coverage.
-
-        Args:
-            path: The untested file's path.
-            files: The file, and the configuration that takes it out.
-        """
-        self.repo.seed(files)
-        self.repo.commit()
-
-        run = self.run_step({})
-
-        assert run.status == 1, f"exit status {run.status}, expected 1: {run.output}"
-        error = rf"\berror\b.*(?<![\w.]){re.escape(path)}"
-        assert re.search(error, run.output, re.IGNORECASE), f"no error names {path}: {run.output}"
-
-    def test_a_test_file_holding_no_test_fails(self) -> None:
-        """A Vitest test file that calls the code and holds no test fails, though every line is reached."""
-        run = self.run_step({"index.test.ts": "import { double } from './index';\n\ndouble(2);\n"})
-
-        assert run.status == 1, f"exit status {run.status}, expected 1: {run.output}"
-        assert "No test suite found" in run.output, f"the output does not say no test was found: {run.output}"
-
-    def test_a_file_of_a_nested_package_is_not_counted_by_the_outer_one(self) -> None:
-        """Files a nested package's Vite configuration is nearest to, one unloaded and one half tested, pass outside it."""
-        run = self.run_step({**NESTED, "site/index.ts": HALF_TESTED, "site/other.ts": SIDE_EFFECT})
-
-        assert run.status == 0, f"exit status {run.status}, expected 0: {run.output}"
-
-    def test_a_file_of_a_nested_package_is_counted_by_that_package(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """An untested file whose nearest Vite configuration is a nested package's fails that package's run by name.
-
-        Args:
-            monkeypatch: The case's patcher, which makes the nested package the working directory.
-        """
-        self.repo.seed({**NESTED, "site/other.ts": SIDE_EFFECT})
-        monkeypatch.chdir(self.repo.root / "site")
-
-        run = self.run_step({})
-
-        assert run.status == 1, f"exit status {run.status}, expected 1: {run.output}"
-        assert run.unreached == ["other.ts"], f"files reported unreached {run.unreached}, expected other.ts"
-
-    def test_the_same_file_loaded_by_a_test_passes(self) -> None:
-        """The same file, loaded by a test, passes."""
-        run = self.run_step({"other.ts": SIDE_EFFECT, "index.test.ts": "import './other';\n" + DOUBLE_TEST})
-
-        assert run.status == 0, f"exit status {run.status}, expected 0: {run.output}"
-
-    @pytest.mark.parametrize(
-        "files",
-        [
-            pytest.param({"scratch.ts": Untracked(SIDE_EFFECT)}, id="untracked-file"),
-            pytest.param({"named.ts": TYPES_ALONE}, id="file-of-types-alone"),
-        ],
-    )
-    def test_a_file_with_nothing_to_count_passes(self, files: dict[str, str | Untracked]) -> None:
-        """A file no test loads passes when it is untracked, or holds only types and so no line to reach.
-
-        Args:
-            files: The file.
-        """
-        run = self.run_step(files)
-
-        assert run.status == 0, f"exit status {run.status}, expected 0: {run.output}"
-
-    def test_a_directory_where_no_file_counts_passes_whatever_its_tests_reach(self) -> None:
-        """A test reaching half of the only file, which the repository states as test code, passes."""
-        run = self.run_step({"wise-ci.toml": '[tests]\ntest-code = ["index.ts"]\n', "index.ts": HALF_TESTED})
-
-        assert run.status == 0, f"exit status {run.status}, expected 0: {run.output}"
-
-    @pytest.mark.parametrize(
-        ("location", "files"),
-        [
-            pytest.param("system", {}, id="beside-the-configuration"),
-            pytest.param("src/system", {**UNDER_SRC, "vite.config.ts": VITE_ROOT}, id="under-a-configured-root"),
-        ],
-    )
-    def test_a_vitest_test_under_a_stated_system_location_is_not_run(
-        self, location: str, files: dict[str, str | None]
-    ) -> None:
-        """A failing Vitest test under a `[tests] system` location is left out, and the step passes.
-
-        Args:
-            location: The system location.
-            files: The package's layout, where it is not the usual one.
-        """
-        system_test = DOUBLE_TEST.replace("./index", "../index").replace("toBe(4)", "toBe(5)")
-        stated = {"wise-ci.toml": f'[tests]\nsystem = ["{location}"]\n', f"{location}/double.test.ts": system_test}
-
-        run = self.run_step({**files, **stated})
-
-        assert run.status == 0, f"exit status {run.status}, expected 0: {run.output}"
-
-    @pytest.mark.parametrize(
-        "files",
-        [
-            pytest.param({"Button.svelte": BUTTON}, id="no-test-loads-it"),
+            pytest.param({**NESTED, "site/other.ts": SIDE_EFFECT}, "site", "other.ts", id="nested-package"),
+            pytest.param({"Button.svelte": BUTTON}, ".", "Button.svelte", id="handler-no-test-loads"),
             pytest.param(
                 {"Button.svelte": COUNTING_BUTTON, "button.test.ts": BUTTON_RENDERED_IN_NODE},
-                id="a-node-test-renders-it",
+                ".",
+                "Button.svelte",
+                id="handler-of-a-component-node-renders",
+            ),
+            pytest.param(
+                {**PLAYWRIGHT_TESTED, "card.spec.ts": None}, ".", "Card.svelte", id="component-no-test-reaches"
+            ),
+            pytest.param(
+                {
+                    **PLAYWRIGHT_TESTED,
+                    "Plain.svelte": PLAIN,
+                    "card.spec.ts": PLAIN_SPEC,
+                    "system/card.spec.ts": CARD_SPEC.replace("./test-site", "../test-site"),
+                    **stating("system", "system"),
+                },
+                ".",
+                "Card.svelte",
+                id="component-a-system-spec-of-the-same-name-reaches",
             ),
         ],
     )
-    def test_a_component_whose_handler_never_ran_fails(self, files: dict[str, str]) -> None:
-        """A component counts in the form a browser runs, so its unpressed button fails, rendered in Node or not.
+    def test_product_code_not_all_reached_fails_naming_its_file(
+        self, files: Files, directory: str, unreached: str
+    ) -> None:
+        """LANG-5, CHK-2: a counted file with a line or branch no measured test reaches fails, and it alone is named.
 
         Args:
-            files: The component, and its Vitest test if any.
+            files: The case's files over the package.
+            directory: The directory the step runs in.
+            unreached: The file named.
         """
-        run = self.run_step(files)
+        run = self.run_step(files, directory)
 
         assert run.status == 1, f"exit status {run.status}, expected 1: {run.output}"
-        assert run.unreached == ["Button.svelte"], f"files reported unreached {run.unreached}, not Button.svelte"
+        assert run.unreached == [unreached], f"files reported unreached {run.unreached}, expected {[unreached]}"
 
     @pytest.mark.parametrize(
-        "files",
+        ("files", "directory", "message"),
         [
-            pytest.param({}, id="beside-a-vitest-test"),
-            pytest.param({"index.ts": None, "index.test.ts": None}, id="with-no-vitest-test"),
+            pytest.param(
+                {"index.test.ts": "import { double } from './index';\n\ndouble(2);\n"},
+                ".",
+                r"No test suite found in file .*/index\.test\.ts",
+                id="test-file-holding-no-test",
+            ),
+            pytest.param(
+                {"vite.config.ts": vite_config("include: ['**/*.ts']"), "index.ts": HALF_TESTED},
+                ".",
+                r"No test suite found in file .*/index\.ts",
+                id="every-file-set-as-a-vitest-test",
+            ),
+            pytest.param(
+                {
+                    "vite.config.ts": vite_config(""),
+                    "app.spec.ts": SIDE_EFFECT,
+                    **stating("product-code", "app.spec.ts"),
+                },
+                ".",
+                r"No test suite found in file .*/app\.spec\.ts",
+                id="stated-product-code-vitest-takes-for-a-test",
+            ),
+            pytest.param(
+                {"playwright.config.ts": PLAYWRIGHT_CONFIG, "empty.spec.ts": SPEC_LEAVING_NO_FILE},
+                ".",
+                "left no coverage",
+                id="playwright-leaving-no-file",
+            ),
+            pytest.param(
+                {"playwright.config.ts": PLAYWRIGHT_CONFIG, "empty.spec.ts": SPEC_LEAVING_AN_EMPTY_RECORD},
+                ".",
+                "left no coverage",
+                id="playwright-leaving-an-empty-record",
+            ),
+            pytest.param({**PLAYWRIGHT_TESTED, "sum.spec.ts": FAILING_SPEC}, ".", "adds wrongly", id="failing-spec"),
+            pytest.param(
+                {**PLAYWRIGHT_TESTED, "card.spec.ts": CARD_SPEC_FOCUSED}, ".", "--forbid-only", id="focused-spec"
+            ),
+            pytest.param(
+                {"playwright.config.ts": PLAYWRIGHT_CONFIG, **NESTED_SPEC},
+                "site",
+                "adds wrongly",
+                id="failing-spec-of-the-nested-package-itself",
+            ),
+            pytest.param(
+                {"playwright.config.ts": PLAYWRIGHT_CONFIG, **NESTED_SPEC, "site/playwright.config.ts": None},
+                ".",
+                "adds wrongly",
+                id="failing-spec-below-a-vite-configuration-alone",
+            ),
+            pytest.param(
+                {"playwright.config.ts": PLAYWRIGHT_CONFIG, **NESTED_SPEC, "site/vite.config.ts": None},
+                ".",
+                "adds wrongly",
+                id="failing-spec-below-a-playwright-configuration-alone",
+            ),
         ],
     )
-    def test_a_component_only_playwright_tests_passes(self, files: dict[str, str | None]) -> None:
-        """CHK-2: a component whose every state Playwright alone tests passes.
+    def test_a_test_run_that_proves_nothing_fails_saying_why(self, files: Files, directory: str, message: str) -> None:
+        """A failing, focused or absent test, or one that leaves no coverage, fails with no file reported unreached.
 
         Args:
-            files: The changes to the package's Vitest side.
+            files: The case's files over the package.
+            directory: The directory the step runs in.
+            message: A pattern the output holds.
         """
-        run = self.run_step({**PLAYWRIGHT_TESTED, **files})
+        run = self.run_step(files, directory)
 
-        assert run.status == 0, f"exit status {run.status}, expected 0: {run.output}"
+        assert run.status == 1, f"exit status {run.status}, expected 1: {run.output}"
+        assert re.search(message, run.output), f"the output does not hold {message!r}: {run.output}"
+        assert run.unreached == [], f"files reported unreached {run.unreached}, expected none"
 
     def test_a_component_with_an_untested_state_fails_naming_its_line(self) -> None:
         """CHK-2: a component Playwright tests in one of its two states fails, naming the file and the line."""
@@ -684,135 +802,6 @@ class TestCoverageStep:
         assert run.unreached == ["Card.svelte"], f"files reported unreached {run.unreached}, expected Card.svelte"
         row = rf"^\s*Card\.svelte\s*\|.*\|\s*{CARD_HANDLER_LINE}\s*$"
         assert re.search(row, run.output, re.MULTILINE), f"no row gives line {CARD_HANDLER_LINE}: {run.output}"
-
-    def test_a_component_no_test_reaches_fails(self) -> None:
-        """CHK-2: a component neither tool's tests reach fails by name, in a repository with no measured spec."""
-        run = self.run_step({**PLAYWRIGHT_TESTED, "card.spec.ts": None})
-
-        assert run.status == 1, f"exit status {run.status}, expected 1: {run.output}"
-        assert run.unreached == ["Card.svelte"], f"files reported unreached {run.unreached}, expected Card.svelte"
-
-    def test_a_component_only_a_system_spec_reaches_fails_and_that_spec_does_not_run(self) -> None:
-        """CHK-2: a stated system spec is not run, though a measured spec in another folder has its file name."""
-        system_spec = CARD_SPEC.replace("./test-site", "../test-site") + f"\nconsole.info('{SYSTEM_TEST_RAN}');\n"
-
-        run = self.run_step(
-            {
-                **PLAYWRIGHT_TESTED,
-                "wise-ci.toml": '[tests]\nsystem = ["system"]\n',
-                "Plain.svelte": PLAIN,
-                "card.spec.ts": PLAIN_SPEC,
-                "system/card.spec.ts": system_spec,
-            }
-        )
-
-        assert run.status == 1, f"exit status {run.status}, expected 1: {run.output}"
-        assert run.unreached == ["Card.svelte"], f"files reported unreached {run.unreached}, expected Card.svelte"
-        assert SYSTEM_TEST_RAN not in run.output, f"the system spec ran: {run.output}"
-
-    @pytest.mark.parametrize(
-        "files",
-        [
-            pytest.param(
-                {"Plain.svelte": PLAIN, "plain.test.ts": PLAIN_LOADED_IN_NODE, "plain.spec.ts": PLAIN_SPEC},
-                id="component-with-no-branch",
-            ),
-            pytest.param(
-                {"size.svelte.ts": SIZE, "size.test.ts": SIZE_LOADED_IN_NODE, "size.spec.ts": SIZE_SPEC},
-                id="svelte-module",
-            ),
-        ],
-    )
-    def test_a_svelte_file_playwright_covers_passes_though_a_node_test_loads_it(self, files: dict[str, str]) -> None:
-        """The server form a Node test loads adds nothing to reach to a Svelte file Playwright covers.
-
-        Args:
-            files: The Svelte file, its Node test and its spec.
-        """
-        run = self.run_step({**PLAYWRIGHT_TESTED, **files})
-
-        assert run.status == 0, f"exit status {run.status}, expected 0: {run.output}"
-
-    @pytest.mark.parametrize(
-        "files",
-        [
-            pytest.param(
-                {"pick.ts": PICK, "pick.test.ts": PICK_FIRST_TEST, "pick.spec.ts": PICK_SECOND_SPEC},
-                id="typescript-file-tested-in-node",
-            ),
-            pytest.param(
-                {"toggle.svelte.ts": TOGGLE, "toggle.test.ts": TOGGLE_OFF_IN_JSDOM, "toggle.spec.ts": TOGGLE_ON_SPEC},
-                id="svelte-module-tested-in-jsdom",
-            ),
-        ],
-    )
-    def test_two_branches_each_reached_by_one_tool_pass(self, files: dict[str, str]) -> None:
-        """A file with two branches, one reached by Vitest and the other by Playwright, passes.
-
-        Args:
-            files: The file, its Vitest test and its spec.
-        """
-        run = self.run_step({**PLAYWRIGHT_TESTED, **files})
-
-        assert run.status == 0, f"exit status {run.status}, expected 0: {run.output}"
-
-    @pytest.mark.parametrize(
-        "spec",
-        [
-            pytest.param(SPEC_LEAVING_NO_FILE, id="no-file"),
-            pytest.param(SPEC_LEAVING_AN_EMPTY_RECORD, id="empty-record"),
-        ],
-    )
-    def test_playwright_tests_that_leave_no_coverage_fail(self, spec: str) -> None:
-        """Playwright tests that pass and leave nothing counted fail, though Vitest reaches every file.
-
-        Args:
-            spec: The spec.
-        """
-        run = self.run_step({"playwright.config.ts": PLAYWRIGHT_CONFIG, "empty.spec.ts": spec})
-
-        assert run.status == 1, f"exit status {run.status}, expected 1: {run.output}"
-        assert "left no coverage" in run.output, f"the output does not say no coverage was left: {run.output}"
-
-    def test_a_failing_playwright_test_fails_though_everything_is_reached(self) -> None:
-        """A failing Playwright test fails the step by itself, every line and branch being reached."""
-        run = self.run_step({**PLAYWRIGHT_TESTED, "sum.spec.ts": FAILING_SPEC})
-
-        assert run.status == 1, f"exit status {run.status}, expected 1: {run.output}"
-        assert "adds wrongly" in run.output, f"the output does not name the failing test: {run.output}"
-        assert run.unreached == [], f"files reported unreached {run.unreached}, expected none"
-
-    def test_a_spec_of_a_nested_package_is_not_run_by_the_outer_one(self) -> None:
-        """A failing spec is left out of the outer package's run when a nested one holds both configurations."""
-        run = self.run_step({"playwright.config.ts": PLAYWRIGHT_CONFIG, **NESTED_SPEC})
-
-        assert run.status == 0, f"exit status {run.status}, expected 0: {run.output}"
-
-    @pytest.mark.parametrize(
-        ("directory", "files"),
-        [
-            pytest.param("site", {}, id="the-nested-package"),
-            pytest.param(".", {"site/playwright.config.ts": None}, id="the-outer-one-past-a-vite-configuration"),
-            pytest.param(".", {"site/vite.config.ts": None}, id="the-outer-one-past-a-playwright-configuration"),
-        ],
-    )
-    def test_a_spec_is_run_by_the_nearest_directory_holding_both_configurations(
-        self, monkeypatch: pytest.MonkeyPatch, directory: str, files: dict[str, None]
-    ) -> None:
-        """A failing spec fails the run of the nearest directory tracking a Vite and a Playwright configuration.
-
-        Args:
-            monkeypatch: The case's patcher, which makes that directory the working directory.
-            directory: That directory.
-            files: The nested configuration that is absent, if any.
-        """
-        self.repo.seed({"playwright.config.ts": PLAYWRIGHT_CONFIG, **NESTED_SPEC, **files})
-        monkeypatch.chdir(self.repo.root / directory)
-
-        run = self.run_step({})
-
-        assert run.status == 1, f"exit status {run.status}, expected 1: {run.output}"
-        assert "adds wrongly" in run.output, f"the output does not name the failing spec: {run.output}"
 
     def test_the_whole_check_passes_a_package_both_tools_test(self, npm_cache: None) -> None:
         """The package with a Node test and a component Playwright tests passes `wise-ci typescript`.

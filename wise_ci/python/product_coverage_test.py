@@ -36,13 +36,11 @@ class MockRun:
             command: The command.
 
         Returns:
-            The tracked files for `git ls-files`, only the `.py` ones when it asks for those, else the status the
-            command's kind is given.
+            The tracked files for `git ls-files`, else the status the command's kind is given.
         """
         self.commands.append(command)
         if command[0] == "git":
-            names = [name for name in self.tracked.split("\0") if name.endswith(".py") or "*.py" not in command]
-            return subprocess.CompletedProcess(command, 0, "\0".join(names), "")
+            return subprocess.CompletedProcess(command, 0, self.tracked, "")
         status = self.measured_status if self.subcommand(command) == "run" else 0
         if "coverage" not in command:
             status = self.unmeasured_status

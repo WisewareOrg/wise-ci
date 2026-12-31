@@ -10,18 +10,12 @@ import pytest
 
 from wise_ci._test_code import is_test_code, stated_product_code, stated_system_tests, stated_test_code
 
-# standards/README.md LANG-17 table row: the worked examples of a path that names test code.
+# The worked examples of LANG-17 in standards/README.md.
 LANG_17_EXAMPLES = ("labgrid_mock.py", "_testing/repo.py", "fixtures.py", "tests/helpers.py")
-# standards/python.md: "A `conftest.py`, which pytest loads for tests alone, is the test framework's file (LANG-17)."
+# Test code by the LANG-17 row of standards/python.md.
 CONFTEST_PATHS = ("conftest.py", "wise_ci/arch/conftest.py")
-# standards/README.md LANG-17 table row: "in any case, is a word of its tracked path".
 ANY_CASE_PATHS = ("Tests/helpers.py", "FIXTURES.py")
-# standards/README.md LANG-17 table row: a test word must be "a word of its tracked path", so a longer word holding
-# one, and a path with none, are product code; LANG-17 text: "all other code is product code".
 PRODUCT_PATHS = ("latest.py", "wise_ci/attest.py", "wise_ci/python/check.py", "wise_ci/_steps.py")
-
-# standards/README.md LANG-17 table row: "A file the repository states as product code is product code whatever its
-# path".
 STATED = ("wisebench/fixtures",)
 NONE_STATED: tuple[str, ...] = ()
 
@@ -109,18 +103,23 @@ def test_a_listed_entry_that_matches_a_tracked_file_of_any_kind_is_returned(key:
 
 
 @EVERY_LIST
-@pytest.mark.parametrize("stated", [{}, {"tests": {}}, []], ids=["no-table", "no-key", "empty-list"])
-def test_no_list_or_an_empty_one_states_nothing(key: str, read: Reader, stated: object) -> None:
+@pytest.mark.parametrize(
+    "config",
+    [
+        pytest.param({}, id="no-table"),
+        pytest.param({"tests": {}}, id="no-key"),
+        pytest.param({"tests": {"product-code": [], "test-code": [], "system": []}}, id="empty-lists"),
+    ],
+)
+def test_no_list_or_an_empty_one_states_nothing(key: str, read: Reader, config: dict[str, object]) -> None:
     """An absent `[tests]`, an absent key and an empty list each state nothing.
 
     Args:
         key: The list's key under `[tests]`.
         read: The key's reader.
-        stated: The parsed `wise-ci.toml`, or the key's value.
+        config: The parsed `wise-ci.toml`.
     """
-    config = stated if isinstance(stated, dict) else {"tests": {key: stated}}
-
-    assert read(config, TRACKED) == ()
+    assert read(config, TRACKED) == (), f"[tests] {key} states an entry, but {config} holds none"
 
 
 @EVERY_LIST
