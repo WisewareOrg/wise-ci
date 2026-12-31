@@ -25,6 +25,9 @@ USED = "/** Doubles a number. */\nexport function double(n: number): number {\n 
 UNUSED = "\n/** Triples a number. */\nexport function triple(n: number): number {\n  return n * 3;\n}\n"
 VITEST_CONFIG = "export default {};\n"
 VITEST_MISSING = "typescript: not judged, node_modules/.bin/vitest is not found in pkg"
+PLAYWRIGHT_CONFIG = "export default {};\n"
+PLAYWRIGHT_MISSING = "typescript: not judged, node_modules/.bin/playwright is not found in pkg"
+SPEC = "console.info('page');\n"
 
 
 def dump(value: object) -> str:
@@ -207,3 +210,32 @@ class TestTypescriptLayouts:
         assert run.verdict == "not judged", f"verdict was {run.verdict!r}, expected 'not judged'"
         assert "decoy-vitest" not in run.output, f"a vitest above the repository root ran: {run.output!r}"
         assert VITEST_MISSING in run.output, f"output {run.output!r} lacks {VITEST_MISSING!r}"
+
+    @pytest.mark.parametrize(
+        ("unused", "verdict"),
+        [pytest.param(False, "not judged", id="alone"), pytest.param(True, "failed", id="beside-a-failure")],
+    )
+    def test_spec_with_no_playwright_configuration_is_not_judged(self, unused: bool, verdict: str) -> None:
+        """A spec beside a Vitest configuration and no Playwright one is named, not judged; a failure stays one.
+
+        Args:
+            unused: Whether the package also exports a function nothing imports, which fails the check.
+            verdict: The check's verdict.
+        """
+        self.repo.seed({"pkg/page.spec.ts": SPEC})
+        self.commit_package(own_lock(), unused=unused)
+
+        run = self.repo.launch("typescript")
+
+        assert run.verdict == verdict, f"verdict was {run.verdict!r}, expected {verdict!r}: {run.output!r}"
+        assert "pkg/page.spec.ts" in run.output, f"output {run.output!r} does not name the spec nothing runs"
+
+    def test_missing_playwright_is_not_judged(self) -> None:
+        """Where a Playwright configuration is tracked and no lock installs `playwright`, the check is not judged."""
+        self.repo.seed({"pkg/playwright.config.ts": PLAYWRIGHT_CONFIG})
+        self.commit_package(own_lock(), unused=False)
+
+        run = self.repo.launch("typescript")
+
+        assert run.verdict == "not judged", f"verdict was {run.verdict!r}, expected 'not judged': {run.output!r}"
+        assert PLAYWRIGHT_MISSING in run.output, f"output {run.output!r} lacks {PLAYWRIGHT_MISSING!r}"

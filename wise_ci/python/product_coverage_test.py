@@ -1,4 +1,4 @@
-"""Specifies which tracked Python paths the coverage check treats as test code, by the organization standard's rule."""
+"""Specifies which tests the Python coverage check runs, and which product code it reports over."""
 
 import subprocess
 from pathlib import Path
@@ -6,79 +6,6 @@ from pathlib import Path
 import pytest
 
 from wise_ci.python import product_coverage
-from wise_ci.python.product_coverage import stated_product_code, stated_system_tests, stated_test_code
-
-NONE_STATED: tuple[str, ...] = ()
-TRACKED = ["wisebench/fixtures/board.py", "app.py"]
-
-
-def test_a_listed_entry_that_matches_a_tracked_file_is_returned() -> None:
-    """The entries of a well-formed `[tests] product-code` list that each match a tracked path are returned."""
-    assert stated_product_code({"tests": {"product-code": ["wisebench/fixtures"]}}, TRACKED) == ("wisebench/fixtures",)
-
-
-def test_no_list_states_nothing() -> None:
-    """A `wise-ci.toml` with no `[tests] product-code` states no product code."""
-    assert stated_product_code({}, TRACKED) == ()
-
-
-@pytest.mark.parametrize("value", ["wisebench/fixtures", [1], {"a": "b"}])
-def test_a_value_that_is_not_a_list_of_strings_is_refused(value: object) -> None:
-    """A `[tests] product-code` value that is not a list of strings is refused.
-
-    Args:
-        value: The configured value.
-    """
-    with pytest.raises(ValueError, match="not a list of strings"):
-        stated_product_code({"tests": {"product-code": value}}, TRACKED)
-
-
-@pytest.mark.parametrize("entry", ["wisebench/fixture", "gone/fixtures"])
-def test_an_entry_that_matches_no_tracked_file_is_refused_by_name(entry: str) -> None:
-    """An entry matching no tracked path, a partial segment included, is a stale record and is refused naming it.
-
-    Args:
-        entry: The configured entry.
-    """
-    with pytest.raises(ValueError, match=entry):
-        stated_product_code({"tests": {"product-code": [entry]}}, TRACKED)
-
-
-def test_a_listed_system_location_that_matches_a_tracked_file_is_returned() -> None:
-    """The entries of a well-formed `[tests] system` list that each match a tracked path are returned."""
-    assert stated_system_tests({"tests": {"system": ["wisebench"]}}, TRACKED) == ("wisebench",)
-
-
-@pytest.mark.parametrize("config", [{}, {"tests": {"system": []}}])
-def test_no_system_list_or_an_empty_one_states_no_system_tests(config: dict[str, object]) -> None:
-    """An absent `[tests] system` and `system = []` both state no system tests.
-
-    Args:
-        config: The parsed `wise-ci.toml`.
-    """
-    assert stated_system_tests(config, TRACKED) == ()
-
-
-@pytest.mark.parametrize("value", ["wisebench", [1], {"a": "b"}])
-def test_a_system_value_that_is_not_a_list_of_strings_is_refused(value: object) -> None:
-    """A `[tests] system` value that is not a list of strings is refused.
-
-    Args:
-        value: The configured value.
-    """
-    with pytest.raises(ValueError, match="not a list of strings"):
-        stated_system_tests({"tests": {"system": value}}, TRACKED)
-
-
-@pytest.mark.parametrize("entry", ["wisebench/fixture", "gone/system"])
-def test_a_system_location_that_matches_no_tracked_file_is_refused_by_name(entry: str) -> None:
-    """A location matching no tracked path, a partial segment included, is refused naming it.
-
-    Args:
-        entry: The configured entry.
-    """
-    with pytest.raises(ValueError, match=entry):
-        stated_system_tests({"tests": {"system": [entry]}}, TRACKED)
 
 
 class MockRun:
@@ -109,11 +36,13 @@ class MockRun:
             command: The command.
 
         Returns:
-            The tracked files for `git ls-files`, else the status the command's kind is given.
+            The tracked files for `git ls-files`, only the `.py` ones when it asks for those, else the status the
+            command's kind is given.
         """
         self.commands.append(command)
         if command[0] == "git":
-            return subprocess.CompletedProcess(command, 0, self.tracked, "")
+            names = [name for name in self.tracked.split("\0") if name.endswith(".py") or "*.py" not in command]
+            return subprocess.CompletedProcess(command, 0, "\0".join(names), "")
         status = self.measured_status if self.subcommand(command) == "run" else 0
         if "coverage" not in command:
             status = self.unmeasured_status
@@ -250,34 +179,36 @@ def test_the_check_reports_over_the_product_and_forgives_no_test_collected_only_
     assert reported == included, f"reports over {reported}, expected {included}"
 
 
-def test_a_listed_test_code_entry_that_matches_a_tracked_file_is_returned() -> None:
-    """The entries of a well-formed `[tests] test-code` list that each match a tracked path are returned."""
-    assert stated_test_code({"tests": {"test-code": ["app.py"]}}, TRACKED, NONE_STATED) == ("app.py",)
-
-
-def test_no_test_code_list_states_nothing() -> None:
-    """A `wise-ci.toml` with no `[tests] test-code` states no test code."""
-    assert stated_test_code({}, TRACKED, NONE_STATED) == ()
-
-
-@pytest.mark.parametrize("value", ["app.py", [1]])
-def test_a_test_code_value_that_is_not_a_list_of_strings_is_refused(value: object) -> None:
-    """A `[tests] test-code` value that is not a list of strings is refused.
+@pytest.mark.parametrize(
+    ("config", "run_apart"),
+    [
+        pytest.param('product-code = ["web"]', [], id="product-code"),
+        pytest.param('test-code = ["web"]', [], id="test-code"),
+        pytest.param('system = ["web"]', [], id="system"),
+        pytest.param('system = ["system", "web"]', ["system"], id="system-beside-a-python-location"),
+    ],
+)
+def test_an_entry_that_holds_no_python_file_changes_nothing_for_python(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, config: str, run_apart: list[str]
+) -> None:
+    """An entry holding only a `.ts` file is accepted, and neither reported over nor handed to pytest.
 
     Args:
-        value: The configured value.
+        tmp_path: The case's temporary directory.
+        monkeypatch: The case's patcher.
+        config: The key of `[tests]` in `wise-ci.toml`.
+        run_apart: The locations the unmeasured pytest runs are given.
     """
-    with pytest.raises(ValueError, match="not a list of strings"):
-        stated_test_code({"tests": {"test-code": value}}, TRACKED, NONE_STATED)
+    (tmp_path / "wise-ci.toml").write_text(f"[tests]\n{config}\n")
+    monkeypatch.chdir(tmp_path)
+    mock_run = MockRun(unmeasured_status=0, tracked="app.py\0system/release_test.py\0web/live.ts\0")
+    monkeypatch.setattr(subprocess, "run", mock_run)
 
+    result = product_coverage.main("coverage.toml")
 
-def test_a_test_code_entry_that_matches_no_tracked_file_is_refused_by_name() -> None:
-    """An entry matching no tracked path is a stale record and is refused naming it."""
-    with pytest.raises(ValueError, match="gone/gates"):
-        stated_test_code({"tests": {"test-code": ["gone/gates"]}}, TRACKED, NONE_STATED)
-
-
-def test_a_path_stated_as_both_test_code_and_product_code_is_refused_naming_it() -> None:
-    """A tracked path under an entry of each list is refused."""
-    with pytest.raises(ValueError, match="app.py is stated under both"):
-        stated_test_code({"tests": {"test-code": ["app.py"]}}, TRACKED, ("app.py",))
+    assert result == 0, f"exit status {result}, expected 0: {mock_run.commands}"
+    reported = [command[-1] for command in mock_run.commands if mock_run.subcommand(command) == "report"]
+    assert reported == ["--include=app.py"], f"reports over {reported}, expected app.py alone"
+    unmeasured = [command for command in mock_run.commands if "pytest" in command and "coverage" not in command]
+    handed = [word for command in unmeasured for word in command if word in ("system", "web")]
+    assert handed == run_apart, f"locations run apart {handed}, expected {run_apart}"
