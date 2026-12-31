@@ -124,7 +124,7 @@ def _owned(names: list[str], directory: PurePosixPath, homes: set[PurePosixPath]
     Args:
         names: The paths from the repository root.
         directory: The directory from the repository root.
-        homes: The directories tracking a Vitest or Vite configuration.
+        homes: The directories that may own a file.
 
     Returns:
         The files with the directory as the first of `homes` at or above them.
@@ -149,7 +149,8 @@ def main() -> int:
     """Run the Playwright and then the Vitest tests of the working directory, and judge what they reach together.
 
     The directory tracks a Vitest or Vite configuration. Its Playwright tests run when it tracks a Playwright
-    configuration too, and leave their coverage in a folder `coverage-reporter.mjs` hands to Vitest.
+    configuration too, and leave their coverage in a folder `coverage-reporter.mjs` hands to Vitest. Only the
+    specs whose nearest directory tracking both configurations is the working directory are run.
 
     Returns:
         0 when every test passes and every line and branch of the product code whose nearest Vitest or Vite
@@ -161,10 +162,9 @@ def main() -> int:
     here = Path.cwd().resolve()
     directory = PurePosixPath(here.relative_to(repository.root))
     homes = _homes(repository.tracked, VITEST_CONFIGS)
-    configured = directory in _homes(repository.tracked, PLAYWRIGHT_CONFIGS)
-    specs = [repository.root / name for name in repository.specs if configured]
+    runners = homes & _homes(repository.tracked, PLAYWRIGHT_CONFIGS)
     # Playwright reads a file's name as a pattern, matched anywhere in the full path.
-    patterns = [f"^{re.escape(str(spec))}$" for spec in specs if spec.is_relative_to(here)]
+    patterns = [f"^{re.escape(str(repository.root / name))}$" for name in _owned(repository.specs, directory, runners)]
     find = partial(_steps.resolved, root=repository.root, cwd=here, path=os.environ["PATH"])
     vitest = find("node_modules/.bin/vitest")
     playwright = find("node_modules/.bin/playwright")

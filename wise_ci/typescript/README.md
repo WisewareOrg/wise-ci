@@ -24,8 +24,12 @@ A repository tracking none of the suffixes has nothing to judge, and a file unde
 branch of product code there that neither tool's tests reach fails, and so does a failing test.
 
 1. Where the directory tracks a `playwright.config.*` too, Playwright runs first, with `--forbid-only`, over every tracked
-   `*.spec.ts`, `*.spec.mts` and `*.spec.cts` file under it; with no such file it does not run. A configuration under another
-   name, such as `playwright.policy.config.ts`, is not run and stays the repository's own job.
+   `*.spec.ts`, `*.spec.mts` and `*.spec.cts` file whose nearest directory at or above it tracking both configurations
+   is this one, and no other directory runs it; with no such file it does not run. A nested package whose Playwright
+   tests are to be measured in its own run needs its own `playwright.config.*`: without one, the outer directory runs
+   them, and the run in the nested package, which never sees their coverage, fails what only they test. A
+   configuration under another name, such as `playwright.policy.config.ts`, is not run and stays the repository's own
+   job.
 2. Vitest runs next, with thresholds of 100 for each file. [`coverage-reporter.mjs`](coverage-reporter.mjs), loaded as a second
    reporter, hands it what Playwright's tests left, so Vitest maps, adds, prints and judges both
    ([ADR 0004 rev 1](../../docs/decisions/0004-vitest-joins-playwright-coverage.md)). It replaces three methods of Vitest's
