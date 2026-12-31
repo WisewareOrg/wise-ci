@@ -355,7 +355,12 @@ test('adds wrongly', () => {
   expect(1 + 1).toBe(3);
 });
 """
-
+# A spec in a directory that holds both tools' configurations.
+NESTED_SPEC = {
+    "site/vite.config.ts": VITE_CONFIG,
+    "site/playwright.config.ts": PLAYWRIGHT_CONFIG,
+    "site/sum.spec.ts": FAILING_SPEC,
+}
 
 STATED_PRODUCT_CODE = ("src/fixtures", "app.config.ts", "app.spec.ts")
 STATED_TEST_CODE = ("camping.board.ts",)
@@ -562,8 +567,8 @@ class TestCoverageStep:
         assert "No test suite found" in run.output, f"the output does not say no test was found: {run.output}"
 
     def test_a_file_of_a_nested_package_is_not_counted_by_the_outer_one(self) -> None:
-        """An untested file whose nearest Vite configuration is a nested package's passes the outer package's run."""
-        run = self.run_step({**NESTED, "site/other.ts": SIDE_EFFECT})
+        """Files a nested package's Vite configuration is nearest to, one unloaded and one half tested, pass outside it."""
+        run = self.run_step({**NESTED, "site/index.ts": HALF_TESTED, "site/other.ts": SIDE_EFFECT})
 
         assert run.status == 0, f"exit status {run.status}, expected 0: {run.output}"
 
@@ -610,11 +615,26 @@ class TestCoverageStep:
 
         assert run.status == 0, f"exit status {run.status}, expected 0: {run.output}"
 
-    def test_a_vitest_test_under_a_stated_system_location_is_not_run(self) -> None:
-        """A failing Vitest test under a `[tests] system` location is left out, and the step passes."""
-        system_test = DOUBLE_TEST.replace("./index", "../index").replace("toBe(4)", "toBe(5)")
+    @pytest.mark.parametrize(
+        ("location", "files"),
+        [
+            pytest.param("system", {}, id="beside-the-configuration"),
+            pytest.param("src/system", {**UNDER_SRC, "vite.config.ts": VITE_ROOT}, id="under-a-configured-root"),
+        ],
+    )
+    def test_a_vitest_test_under_a_stated_system_location_is_not_run(
+        self, location: str, files: dict[str, str | None]
+    ) -> None:
+        """A failing Vitest test under a `[tests] system` location is left out, and the step passes.
 
-        run = self.run_step({"wise-ci.toml": '[tests]\nsystem = ["system"]\n', "system/double.test.ts": system_test})
+        Args:
+            location: The system location.
+            files: The package's layout, where it is not the usual one.
+        """
+        system_test = DOUBLE_TEST.replace("./index", "../index").replace("toBe(4)", "toBe(5)")
+        stated = {"wise-ci.toml": f'[tests]\nsystem = ["{location}"]\n', f"{location}/double.test.ts": system_test}
+
+        run = self.run_step({**files, **stated})
 
         assert run.status == 0, f"exit status {run.status}, expected 0: {run.output}"
 
@@ -761,6 +781,38 @@ class TestCoverageStep:
         assert run.status == 1, f"exit status {run.status}, expected 1: {run.output}"
         assert "adds wrongly" in run.output, f"the output does not name the failing test: {run.output}"
         assert run.unreached == [], f"files reported unreached {run.unreached}, expected none"
+
+    def test_a_spec_of_a_nested_package_is_not_run_by_the_outer_one(self) -> None:
+        """A failing spec is left out of the outer package's run when a nested one holds both configurations."""
+        run = self.run_step({"playwright.config.ts": PLAYWRIGHT_CONFIG, **NESTED_SPEC})
+
+        assert run.status == 0, f"exit status {run.status}, expected 0: {run.output}"
+
+    @pytest.mark.parametrize(
+        ("directory", "files"),
+        [
+            pytest.param("site", {}, id="the-nested-package"),
+            pytest.param(".", {"site/playwright.config.ts": None}, id="the-outer-one-past-a-vite-configuration"),
+            pytest.param(".", {"site/vite.config.ts": None}, id="the-outer-one-past-a-playwright-configuration"),
+        ],
+    )
+    def test_a_spec_is_run_by_the_nearest_directory_holding_both_configurations(
+        self, monkeypatch: pytest.MonkeyPatch, directory: str, files: dict[str, None]
+    ) -> None:
+        """A failing spec fails the run of the nearest directory tracking a Vite and a Playwright configuration.
+
+        Args:
+            monkeypatch: The case's patcher, which makes that directory the working directory.
+            directory: That directory.
+            files: The nested configuration that is absent, if any.
+        """
+        self.repo.seed({"playwright.config.ts": PLAYWRIGHT_CONFIG, **NESTED_SPEC, **files})
+        monkeypatch.chdir(self.repo.root / directory)
+
+        run = self.run_step({})
+
+        assert run.status == 1, f"exit status {run.status}, expected 1: {run.output}"
+        assert "adds wrongly" in run.output, f"the output does not name the failing spec: {run.output}"
 
     def test_the_whole_check_passes_a_package_both_tools_test(self, npm_cache: None) -> None:
         """The package with a Node test and a component Playwright tests passes `wise-ci typescript`.
