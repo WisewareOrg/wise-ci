@@ -15,6 +15,8 @@ from wise_ci._testing.repo import FixtureRepo
 
 MOCK_VITEST_PACKAGE = '{"name": "vitest", "version": "0.0.0", "bin": {"vitest": "cli.js"}}\n'
 MOCK_VITEST_SCRIPT = '#!/usr/bin/env node\nconsole.log("mock-vitest ran in " + process.cwd());\n'
+# Fails as the real one does when it alone judges code that only Playwright tests.
+MOCK_VITEST_BELOW_THRESHOLD = "#!/usr/bin/env node\nprocess.exit(1);\n"
 DECOY_VITEST_SCRIPT = '#!/bin/sh\necho "decoy-vitest ran"\n'
 TSCONFIG = (
     '{"compilerOptions": {"target": "ES2022", "module": "ESNext", "moduleResolution": "bundler", "noEmit": true},'
@@ -25,6 +27,9 @@ USED = "/** Doubles a number. */\nexport function double(n: number): number {\n 
 UNUSED = "\n/** Triples a number. */\nexport function triple(n: number): number {\n  return n * 3;\n}\n"
 VITEST_CONFIG = "export default {};\n"
 VITEST_MISSING = "typescript: not judged, node_modules/.bin/vitest is not found in pkg"
+PLAYWRIGHT_CONFIG = "export default {};\n"
+PLAYWRIGHT_MISSING = "typescript: not judged, node_modules/.bin/playwright is not found in pkg"
+SPEC = "console.info('page');\n"
 
 
 def dump(value: object) -> str:
@@ -207,3 +212,46 @@ class TestTypescriptLayouts:
         assert run.verdict == "not judged", f"verdict was {run.verdict!r}, expected 'not judged'"
         assert "decoy-vitest" not in run.output, f"a vitest above the repository root ran: {run.output!r}"
         assert VITEST_MISSING in run.output, f"output {run.output!r} lacks {VITEST_MISSING!r}"
+
+    @pytest.mark.parametrize(
+        ("unused", "verdict"),
+        [pytest.param(False, "not judged", id="alone"), pytest.param(True, "failed", id="beside-a-failure")],
+    )
+    def test_spec_with_no_playwright_configuration_is_not_judged(self, unused: bool, verdict: str) -> None:
+        """A spec beside a Vitest configuration and no Playwright one is named, not judged; a failure stays one.
+
+        Args:
+            unused: Whether the package also exports a function nothing imports, which fails the check.
+            verdict: The check's verdict.
+        """
+        self.repo.seed({"pkg/page.spec.ts": SPEC})
+        self.commit_package(own_lock(), unused=unused)
+
+        run = self.repo.launch("typescript")
+
+        assert run.verdict == verdict, f"verdict was {run.verdict!r}, expected {verdict!r}: {run.output!r}"
+        assert "pkg/page.spec.ts" in run.output, f"output {run.output!r} does not name the spec nothing runs"
+
+    @pytest.mark.parametrize(
+        ("specs", "vitest"),
+        [
+            pytest.param({}, MOCK_VITEST_SCRIPT, id="no-spec-to-run"),
+            pytest.param({"pkg/page.spec.ts": SPEC}, MOCK_VITEST_BELOW_THRESHOLD, id="a-spec-to-run"),
+        ],
+    )
+    def test_missing_playwright_is_not_judged_rather_than_failed(self, specs: dict[str, str], vitest: str) -> None:
+        """Where a Playwright configuration is tracked and no lock installs `playwright`, the check is not judged.
+
+        Args:
+            specs: The Playwright tests, whose code Vitest would judge alone.
+            vitest: The script of the mock `vitest`.
+        """
+        layout = own_lock()
+        layout.files["pkg/vendor/vitest/cli.js"] = vitest
+        self.repo.seed({"pkg/playwright.config.ts": PLAYWRIGHT_CONFIG, **specs})
+        self.commit_package(layout, unused=False)
+
+        run = self.repo.launch("typescript")
+
+        assert run.verdict == "not judged", f"verdict was {run.verdict!r}, expected 'not judged': {run.output!r}"
+        assert PLAYWRIGHT_MISSING in run.output, f"output {run.output!r} lacks {PLAYWRIGHT_MISSING!r}"

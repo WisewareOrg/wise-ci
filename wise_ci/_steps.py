@@ -147,29 +147,29 @@ def _invocations(step: Step, selected: list[str]) -> list[str | None]:
     return [None] if selected else []
 
 
-def _resolved(program: str, cwd: Path | None, path: str) -> str | None:
+def resolved(program: str, root: Path, cwd: Path, path: str) -> str | None:
     """Find the program of a command.
 
-    The search of a `node_modules/` path is the one `Step` states; the repository root is the working directory.
+    The search of a `node_modules/` path is the one `Step` states.
 
     Args:
         program: The command's first word.
-        cwd: The run's directory, None for the working directory.
+        root: The repository root.
+        cwd: The run's directory.
         path: The run's PATH.
 
     Returns:
         The program to run, or None when it is not found.
     """
     if program.startswith("node_modules/"):
-        root = Path.cwd().resolve()
-        start = (cwd or Path()).resolve()
-        within = [d for d in (start, *start.parents) if d.is_relative_to(root)]
+        start = cwd.resolve()
+        within = [d for d in (start, *start.parents) if d.is_relative_to(root.resolve())]
         for directory in within:
             if (directory / program).exists():
                 return str(directory / program)
         return None
     if "/" in program:
-        return program if (cwd or Path()).joinpath(program).exists() else None
+        return program if cwd.joinpath(program).exists() else None
     return shutil.which(program, path=path)
 
 
@@ -249,7 +249,7 @@ def run(
             if (key := (tuple(argv), cwd)) in done:
                 continue
             done.add(key)
-            program = _resolved(step.needs or argv[0], cwd, env["PATH"])
+            program = resolved(step.needs or argv[0], Path(), cwd or Path(), env["PATH"])
             if program is None:
                 print(f"{name}: not judged, {step.needs or argv[0]} is not found in {cwd or Path()}")
                 missing = True

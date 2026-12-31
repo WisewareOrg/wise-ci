@@ -1,0 +1,24 @@
+{
+  "name": "covered",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@sveltejs/vite-plugin-svelte": "7.4.0",
+    "@types/node": "24.19.5",
+    "@vitest/coverage-istanbul": "5.1.2",
+    "jsdom": "31.3.0",
+    "svelte": "5.64.0",
+    "typescript": "6.0.3",
+    "vite": "8.4.6",
+    "vite-plugin-istanbul": "9.0.1",
+    "vitest": "5.1.2"
+  },
+  "overrides": {
+    "test-exclude": {
+      "glob": "15.0.20",
+      "minimatch": "11.0.31"
+    }
+  }
+}

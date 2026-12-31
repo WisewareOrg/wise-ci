@@ -44,9 +44,8 @@ fails the CI step that calls it the same way it would fail a developer running i
 `test-plain` job of `ci.yml` sits outside the entry, since a gate cannot be the only judge of itself: it runs
 `just test-plain`, every test in the tree with no coverage and nothing excluded. The entry's `python` check runs
 the suite again under coverage with the settings the package ships (`wise_ci/python/coverage.toml`), measured by line
-and branch over every tracked `.py` file whose path does not name test code or is listed under
-`[tests] product-code` in `wise-ci.toml` and not under `[tests] test-code`, and failing under 100%. `[tests] system` locations run
-apart from that measure and still fail the check when a test in them fails. `just test` is
+and branch over the product code, and failing under 100%; which files count, and how the `[tests]` lists of
+`wise-ci.toml` change that, is in [`../wise_ci/python/README.md`](../wise_ci/python/README.md). `just test` is
 a local convenience that reads the `[tool.coverage]` tables of `pyproject.toml` instead.
 
 `just test` measures the `wise_ci` package: `source = ["wise_ci"]`, `include_namespace_packages`
@@ -62,4 +61,6 @@ measure (above).
 
 The tests of `arch` and `pr_title` run the real LikeC4 and commitlint, and those of `typescript` the shipped TypeScript tools, which the session's `npm_cache`
 fixture installs once per session into a session-owned cache: they need the npm registry at a
-session's first install, and `git` on `PATH`.
+session's first install, and `git` on `PATH`. The coverage tests of `typescript` run the real Vitest and Playwright over
+the package whose lock is committed in `wise_ci/_testing/typescript_package`, installed once per session, so they also
+need Playwright's download of Chromium.
