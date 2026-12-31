@@ -42,8 +42,8 @@ or only empty records, fail.
 repository's Vitest configuration says; a file no test loads is at 0%. A file is counted by the nearest directory at or above
 it that tracks a Vitest or Vite configuration, and by no other. Not counted: test code
 (LANG-17), `*.spec.*` files (TS-8), `*.d.ts` declaration files and `*.config.ts` files, the last two as in TS-1 and TS-11, a file
-under a stated system location, and any untracked file. Under Vitest 4, a file outside Vitest's configured `root` that no test
-loads fails with `Unknown Error` and is not named. Where no file counts, Vitest runs without coverage.
+under a stated system location, and any untracked file. Under Vitest 4, a file outside Vitest's configured `root` fails with `Unknown Error` and is not
+named, whether no test loads it or it holds only types. Where no file counts, Vitest runs without coverage.
 
 **A Svelte file counts only in the form a browser runs.** Vitest in Node compiles a `.svelte` or `.svelte.ts` file for a server,
 which leaves out event handlers and effects, so a test there counts for nothing toward that file. It still runs, and still fails
