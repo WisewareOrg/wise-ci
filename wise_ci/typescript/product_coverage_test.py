@@ -354,7 +354,7 @@ NESTED_SPEC = {
     "site/playwright.config.ts": PLAYWRIGHT_CONFIG,
     "site/sum.spec.ts": FAILING_SPEC,
 }
-FAILING_SYSTEM_TEST = DOUBLE_TEST.replace("./index", "../index").replace("toBe(4)", "toBe(5)")
+FAILING_SYSTEM_TEST = "import { expect, test } from 'vitest';\n\ntest('fails', () => {\n  expect(1).toBe(2);\n});\n"
 
 
 def loading(module: str) -> str:
@@ -543,7 +543,7 @@ class TestCoverageStep:
             pytest.param({**UNDER_SRC, "vite.config.ts": VITE_ROOT}, ".", id="root-set-for-vite"),
             pytest.param({**UNDER_SRC, "vite.config.ts": VITEST_ROOT}, ".", id="root-set-for-vitest"),
             pytest.param(
-                {"system/double.test.ts": FAILING_SYSTEM_TEST, **stating("system", "system")},
+                {"system/fails.test.ts": FAILING_SYSTEM_TEST, **stating("system", "system")},
                 ".",
                 id="failing-vitest-system-test",
             ),
@@ -551,7 +551,7 @@ class TestCoverageStep:
                 {
                     **UNDER_SRC,
                     "vite.config.ts": VITE_ROOT,
-                    "src/system/double.test.ts": FAILING_SYSTEM_TEST,
+                    "src/system/fails.test.ts": FAILING_SYSTEM_TEST,
                     **stating("system", "src/system"),
                 },
                 ".",
@@ -568,6 +568,17 @@ class TestCoverageStep:
             pytest.param(PLAYWRIGHT_TESTED, ".", id="component-playwright-alone-tests"),
             pytest.param(
                 {**PLAYWRIGHT_TESTED, "index.ts": None, "index.test.ts": None}, ".", id="package-with-no-vitest-test"
+            ),
+            pytest.param(
+                {
+                    **PLAYWRIGHT_TESTED,
+                    "index.ts": None,
+                    "index.test.ts": None,
+                    "system/fails.test.ts": FAILING_SYSTEM_TEST,
+                    **stating("system", "system"),
+                },
+                ".",
+                id="package-whose-only-vitest-test-is-a-system-test",
             ),
             pytest.param(
                 {
