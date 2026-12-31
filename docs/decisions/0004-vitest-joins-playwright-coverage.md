@@ -72,12 +72,13 @@ Measured 2026-12-31.
   Playwright's in every file tried and the join was right. So the reporter drops the server form of every Svelte file
   and has an unloaded one compiled for a browser.
 - **A** gave the expected result in all eight cases on both Vitest versions, added together the branches each tool
-  reached, and was counted in Vitest's browser mode (5.1.2). On a consumer front end's real tests it reproduced exactly the lines and
-  branches that front end's own coverage gate left unreached, and added 4 seconds to the Playwright run.
+  reached, and was counted in Vitest's browser mode (5.1.2). On a consumer front end's real tests it reproduced
+  exactly the lines and branches that front end's own coverage gate left unreached, and added 4 seconds to the
+  Playwright run.
 - **A's dependency (criterion 3).** It replaces three methods of Vitest's coverage provider that are in Vitest's
-  published types and not in its guide. Renaming either of the two the prototype used stopped the run with an error; the reporter
-  stops by its own test when the third, `isIncluded`, is absent. An empty or missing Playwright result fails by the
-  reporter's own test.
+  published types and not in its guide. Renaming either of the two the prototype used stopped the run with an error;
+  the reporter stops by its own test when the third, `isIncluded`, is absent. An empty or missing Playwright result
+  fails by the reporter's own test.
 - **Vitest's own settings (criterion 1).** The implementation of commit c2788e9 named the files to count to Vitest as
   globs. Vitest matches a glob from its configured root and never counts a file it takes for a test, setup or
   configuration file, so untested code passed under several settings (measured in review, Vitest 5.1.2). The reporter
