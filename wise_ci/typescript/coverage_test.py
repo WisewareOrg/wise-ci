@@ -38,7 +38,7 @@ INDEX_TEST = (
 REACHING_TEST = "import './other';\n" + INDEX_TEST
 TSCONFIG = (
     '{"compilerOptions": {"target": "ES2022", "module": "ESNext", "moduleResolution": "bundler", "noEmit": true},'
-    ' "include": ["**/*.ts", "**/*.svelte"]}\n'
+    ' "include": ["**/*.ts", "**/*.mts", "**/*.cts", "**/*.svelte"]}\n'
 )
 CARD = (
     "<!-- @component Shows a name. -->\n"
@@ -135,10 +135,16 @@ class TestTypescriptCoverage:
             pytest.param("read-mock.ts", SIDE_EFFECT, id="test-code-by-its-name"),
             pytest.param("types.d.ts", "declare const unit: number;\n", id="type-declaration"),
             pytest.param("scratch.ts", Untracked(SIDE_EFFECT), id="untracked-file"),
+            pytest.param("build.config.ts", SIDE_EFFECT, id="config-file-ts"),
+            pytest.param("build.config.mts", SIDE_EFFECT, id="config-file-mts"),
+            pytest.param("build.config.cts", SIDE_EFFECT, id="config-file-cts"),
+            pytest.param("read.spec.ts", SIDE_EFFECT, id="spec-file-ts"),
+            pytest.param("read.spec.mts", SIDE_EFFECT, id="spec-file-mts"),
+            pytest.param("read.spec.cts", SIDE_EFFECT, id="spec-file-cts"),
         ],
     )
     def test_file_that_is_not_product_code_is_not_counted(self, path: str, content: str | Untracked) -> None:
-        """A file no test imports passes when it is test code by its name, a type declaration or untracked.
+        """A file no test imports passes when it is not product code, by its name, kind or tracking.
 
         Args:
             path: The file's path.
