@@ -527,9 +527,18 @@ class TestCoverageStep:
                 {"vite.config.ts": vite_config("include: ['**/*.ts']"), "index.ts": HALF_TESTED},
                 id="every-file-a-test",
             ),
+            pytest.param(
+                "index.ts",
+                {
+                    **PLAYWRIGHT_TESTED,
+                    "vite.config.ts": vite_config("include: ['index.ts']"),
+                    "index.test.ts": None,
+                },
+                id="a-file-a-test-beside-playwright-tests-alone",
+            ),
         ],
     )
-    def test_an_untested_file_vitest_is_set_to_leave_out_fails(self, path: str, files: dict[str, str]) -> None:
+    def test_an_untested_file_vitest_is_set_to_leave_out_fails(self, path: str, files: dict[str, str | None]) -> None:
         """Untested product code fails in an error naming it, though a Vitest setting takes it out of the coverage.
 
         Args:
