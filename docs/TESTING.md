@@ -62,4 +62,6 @@ measure (above).
 
 The tests of `arch` and `pr_title` run the real LikeC4 and commitlint, and those of `typescript` the shipped TypeScript tools, which the session's `npm_cache`
 fixture installs once per session into a session-owned cache: they need the npm registry at a
-session's first install, and `git` on `PATH`.
+session's first install, and `git` on `PATH`. The coverage tests of `typescript` run the real Vitest and Playwright over
+the package whose lock is committed in `wise_ci/_testing/typescript_package`, installed once per session, so they also
+need Playwright's download of Chromium.
