@@ -21,8 +21,7 @@ export default class {
     if (folder && !pages.some((page) => Object.keys(page).length)) {
       throw new Error('The Playwright tests left no coverage in ISTANBUL_TEMP_DIR.');
     }
-    // Vitest matches a glob from its own root and never counts what it takes for a test, setup or configuration file.
-    // The check names each file by its escaped full path, to which Vitest 5 may add `/**`.
+    // The check names each file by its escaped full path, to which Vitest 5 may add `/**`; see ADR 0004.
     if (!provider.isIncluded) throw new Error("Vitest's coverage provider has no isIncluded.");
     const paths = provider.options.include.map((glob) => glob.replace(/\/\*\*$/, '').replace(/\\(.)/g, '$1'));
     const counted = new Set(paths);

@@ -45,13 +45,15 @@ Criteria, fixed before any option was evaluated:
 
 ## Method
 
-A prototype of A, B and C over a small package and over a consumer front end's real tests, on Vitest 5.1.2 and 4.1.12 and
-Playwright 1.66.1. Eight cases were run against A on both Vitest versions: a component tested in both its states, in one
-and in none; one a Node test loads too; Playwright's tests alone; Playwright leaving no coverage; a file of types alone;
-and a component whose handler never ran. So was the joining of the branches of a file each tool reaches in part. Then a
-count of the same files' figures under each
-mapping library; and a reading of D and E in Vitest's code and documentation (engineering judgement, NASA/SP-2016-6105
-Rev 2 §6.8.1.2.3, extrapolation from a prototype).
+Four things were done (engineering judgement, NASA/SP-2016-6105 Rev 2 §6.8.1.2.3, extrapolation from a prototype):
+
+- a prototype of A, B and C over a small package and over a consumer front end's real tests, on Vitest 5.1.2 and 4.1.12
+  and Playwright 1.66.1;
+- eight cases run against A on both Vitest versions: a component tested in both its states, in one and in none; one a
+  Node test loads too; Playwright's tests alone; Playwright leaving no coverage; a file of types alone; and a component
+  whose handler never ran, together with the joining of the branches of a file each tool reaches in part;
+- a count of the same files' figures under each mapping library;
+- a reading of D and E in Vitest's code and documentation.
 
 ## Evidence
 
@@ -70,17 +72,16 @@ Measured 2026-12-31.
   Playwright's in every file tried and the join was right. So the reporter drops the server form of every Svelte file
   and has an unloaded one compiled for a browser.
 - **A** gave the expected result in all eight cases on both Vitest versions, added together the branches each tool
-  reached, and was counted in Vitest's browser
-  mode (5.1.2). On a consumer front end's real tests it reproduced exactly the lines and branches that front end's own
-  coverage gate left unreached, and added 4 seconds to the Playwright run.
-- **A's dependency (criterion 3).** It replaces three methods of Vitest's coverage provider that are in Vitest's published
-  types and not in its guide. Renaming either of the two the prototype used stopped the run with an error; the reporter
+  reached, and was counted in Vitest's browser mode (5.1.2). On a consumer front end's real tests it reproduced exactly the lines and
+  branches that front end's own coverage gate left unreached, and added 4 seconds to the Playwright run.
+- **A's dependency (criterion 3).** It replaces three methods of Vitest's coverage provider that are in Vitest's
+  published types and not in its guide. Renaming either of the two the prototype used stopped the run with an error; the reporter
   stops by its own test when the third, `isIncluded`, is absent. An empty or missing Playwright result fails by the
   reporter's own test.
-- **Vitest's own settings (criterion 3).** The first implementation named the files to count to Vitest as globs. Vitest
-  matches a glob from its configured root and never counts a file it takes for a test, setup or configuration file, so
-  untested code passed under several settings (measured in review, Vitest 5.1.2). The reporter therefore answers in
-  Vitest's place which files count, from the check's own list.
+- **Vitest's own settings (criterion 1).** The implementation of commit c2788e9 named the files to count to Vitest as
+  globs. Vitest matches a glob from its configured root and never counts a file it takes for a test, setup or
+  configuration file, so untested code passed under several settings (measured in review, Vitest 5.1.2). The reporter
+  therefore answers in Vitest's place which files count, from the check's own list.
 - **B** has to repeat what Vitest does: judge, print, and list files no test loads. It carried four Istanbul packages
   (criterion 4).
 - **C** has B's mapping fault and Istanbul 4.0.1 besides.
@@ -97,10 +98,10 @@ Measured 2026-12-31.
 ## Decision
 
 Option A. Playwright runs first, leaving Istanbul counters from the instrumented build in one folder; Vitest then runs
-with a reporter that adds those files, holds Vitest to the check's list of files to count, drops the server form of Svelte files and lists unloaded ones in their browser
-form, and Vitest judges the one figure at 100% lines and branches. Evidence supports it over B and C because only A
-cannot disagree with the repository's own Vitest about where code is, and over D and E because D fails
-browser mode and E reads no Playwright file, as the Evidence shows.
+with a reporter that adds those files, holds Vitest to the check's list of files to count, drops the server form of
+Svelte files and lists unloaded ones in their browser form, and Vitest judges the one figure at 100% lines and branches.
+Evidence supports it over B and C because only A cannot disagree with the repository's own Vitest about where code is,
+and over D and E because D fails browser mode and E reads no Playwright file, as the Evidence shows.
 
 Costs accepted:
 
