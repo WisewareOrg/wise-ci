@@ -19,16 +19,33 @@ from wise_ci._testing.repo import FixtureRepo, Untracked
 from wise_ci.typescript import product_coverage
 from wise_ci.typescript.product_coverage import is_product
 
-VITE_CONFIG = """\
-import { svelte } from '@sveltejs/vite-plugin-svelte';
-import istanbul from 'vite-plugin-istanbul';
-import { defineConfig } from 'vitest/config';
 
-export default defineConfig({
-  plugins: [svelte(), istanbul({ extension: ['.ts', '.svelte'], requireEnv: true })],
-  test: { include: ['**/*.test.ts'], coverage: { include: ['index.ts'] } },
-});
+def vite_config(test: str, root: str = ".") -> str:
+    """Write the package's Vite configuration.
+
+    Args:
+        test: The settings of its `test` key, which Vitest reads.
+        root: Vite's root, from the configuration's directory.
+
+    Returns:
+        The configuration's text.
+    """
+    return f"""\
+import {{ svelte }} from '@sveltejs/vite-plugin-svelte';
+import istanbul from 'vite-plugin-istanbul';
+import {{ defineConfig }} from 'vitest/config';
+
+export default defineConfig({{
+  root: '{root}',
+  plugins: [svelte(), istanbul({{ extension: ['.ts', '.svelte'], requireEnv: true }})],
+  test: {{ {test} }},
+}});
 """
+
+
+TESTS = "include: ['**/*.test.ts']"
+# Asks Vitest to leave `other.ts` out, which the step does not let it do.
+VITE_CONFIG = vite_config(f"{TESTS}, coverage: {{ include: ['index.ts'], exclude: ['other.ts'] }}")
 TSCONFIG = """\
 {
   "compilerOptions": {
@@ -168,6 +185,13 @@ PLAYWRIGHT = {
     "index.html": TEST_PAGE_HTML,
 }
 PLAYWRIGHT_TESTED = {**PLAYWRIGHT, "Card.svelte": CARD, "card.spec.ts": CARD_SPEC}
+
+# The package's code and test in `src`, which the configuration makes the root Vitest works from.
+UNDER_SRC = {"index.ts": None, "index.test.ts": None, "src/index.ts": DOUBLE, "src/index.test.ts": DOUBLE_TEST}
+VITE_ROOT = vite_config(TESTS, root="src")
+VITEST_ROOT = vite_config(f"{TESTS}, root: 'src'")
+# A package under the first, with its own configuration and tests.
+NESTED = {"site/vite.config.ts": VITE_CONFIG, "site/index.ts": DOUBLE, "site/index.test.ts": DOUBLE_TEST}
 
 SIDE_EFFECT = "console.info('loaded');\n"
 TYPES_ALONE = "/** A thing with a name. */\nexport interface Named {\n  name: string;\n}\n"
@@ -443,7 +467,7 @@ class TestCoverageStep:
 
     @pytest.mark.parametrize("path", ["other.ts", "routes/[job]/page.ts"])
     def test_a_tracked_file_no_test_loads_fails(self, path: str) -> None:
-        """A tracked file no test loads fails by name, though the configuration counts `index.ts` alone.
+        """A tracked file no test loads fails by name, though the configuration includes `index.ts` alone.
 
         Args:
             path: The file's path, one of them in a folder named with glob characters.
@@ -452,6 +476,101 @@ class TestCoverageStep:
 
         assert run.status == 1, f"exit status {run.status}, expected 1: {run.output}"
         assert run.unreached == [path], f"files reported unreached {run.unreached}, expected {[path]}"
+
+    @pytest.mark.parametrize("config", [pytest.param(VITE_ROOT, id="vite"), pytest.param(VITEST_ROOT, id="vitest")])
+    def test_a_file_no_test_loads_under_a_configured_root_fails(self, config: str) -> None:
+        """A tracked file no test loads fails by name where the configuration sets another root for Vitest.
+
+        Args:
+            config: The configuration, its root set for Vite or for Vitest alone.
+        """
+        run = self.run_step({**UNDER_SRC, "vite.config.ts": config, "src/other.ts": SIDE_EFFECT})
+
+        assert run.status == 1, f"exit status {run.status}, expected 1: {run.output}"
+        assert run.unreached == ["src/other.ts"], f"files reported unreached {run.unreached}, expected src/other.ts"
+
+    @pytest.mark.parametrize("config", [pytest.param(VITE_ROOT, id="vite"), pytest.param(VITEST_ROOT, id="vitest")])
+    def test_a_tested_package_under_a_configured_root_passes(self, config: str) -> None:
+        """A fully tested package passes where the configuration sets another root for Vitest.
+
+        Args:
+            config: The configuration, its root set for Vite or for Vitest alone.
+        """
+        run = self.run_step({**UNDER_SRC, "vite.config.ts": config})
+
+        assert run.status == 0, f"exit status {run.status}, expected 0: {run.output}"
+
+    @pytest.mark.parametrize(
+        ("path", "files"),
+        [
+            pytest.param(
+                "other.ts",
+                {"vite.config.ts": vite_config(f"{TESTS}, coverage: {{ changed: 'HEAD' }}"), "other.ts": SIDE_EFFECT},
+                id="changed-files-alone",
+            ),
+            pytest.param(
+                "app.spec.ts",
+                {
+                    "wise-ci.toml": '[tests]\nproduct-code = ["app.spec.ts"]\n',
+                    "vite.config.ts": vite_config(""),
+                    "app.spec.ts": SIDE_EFFECT,
+                },
+                id="stated-product-code-named-as-a-test",
+            ),
+            pytest.param(
+                "prepare.ts",
+                {"vite.config.ts": vite_config(f"{TESTS}, setupFiles: ['prepare.ts']"), "prepare.ts": HALF_TESTED},
+                id="setup-file",
+            ),
+            pytest.param(
+                "index.ts",
+                {"vite.config.ts": vite_config("include: ['**/*.ts']"), "index.ts": HALF_TESTED},
+                id="every-file-a-test",
+            ),
+        ],
+    )
+    def test_an_untested_file_vitest_is_set_to_leave_out_fails(self, path: str, files: dict[str, str]) -> None:
+        """Untested product code fails in an error naming it, though a Vitest setting takes it out of the coverage.
+
+        Args:
+            path: The untested file's path.
+            files: The file, and the configuration that takes it out.
+        """
+        self.repo.seed(files)
+        self.repo.commit()
+
+        run = self.run_step({})
+
+        assert run.status == 1, f"exit status {run.status}, expected 1: {run.output}"
+        error = rf"\berror\b.*(?<![\w.]){re.escape(path)}"
+        assert re.search(error, run.output, re.IGNORECASE), f"no error names {path}: {run.output}"
+
+    def test_a_test_file_holding_no_test_fails(self) -> None:
+        """A Vitest test file that calls the code and holds no test fails, though every line is reached."""
+        run = self.run_step({"index.test.ts": "import { double } from './index';\n\ndouble(2);\n"})
+
+        assert run.status == 1, f"exit status {run.status}, expected 1: {run.output}"
+        assert "No test suite found" in run.output, f"the output does not say no test was found: {run.output}"
+
+    def test_a_file_of_a_nested_package_is_not_counted_by_the_outer_one(self) -> None:
+        """An untested file whose nearest Vite configuration is a nested package's passes the outer package's run."""
+        run = self.run_step({**NESTED, "site/other.ts": SIDE_EFFECT})
+
+        assert run.status == 0, f"exit status {run.status}, expected 0: {run.output}"
+
+    def test_a_file_of_a_nested_package_is_counted_by_that_package(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """An untested file whose nearest Vite configuration is a nested package's fails that package's run by name.
+
+        Args:
+            monkeypatch: The case's patcher, which makes the nested package the working directory.
+        """
+        self.repo.seed({**NESTED, "site/other.ts": SIDE_EFFECT})
+        monkeypatch.chdir(self.repo.root / "site")
+
+        run = self.run_step({})
+
+        assert run.status == 1, f"exit status {run.status}, expected 1: {run.output}"
+        assert run.unreached == ["other.ts"], f"files reported unreached {run.unreached}, expected other.ts"
 
     def test_the_same_file_loaded_by_a_test_passes(self) -> None:
         """The same file, loaded by a test, passes."""
