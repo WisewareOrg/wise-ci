@@ -31,7 +31,8 @@ class Step(NamedTuple):
         globs: Git pathspecs selecting the step's files; the check's own when empty. No file, no run.
         each: Whether to run once per matched file, in that file's directory, with `{file}` its name.
         needs: The program a wrapper command runs, when it is not the command's first word; no run, and not judged,
-            when it is not found where the step runs.
+            when it is not found where the step runs. A program whose path starts with `node_modules/` is looked for in
+            the step's directory, then in each directory above it up to the repository root, and the first found runs.
     """
 
     label: str
@@ -145,8 +146,11 @@ def _invocations(step: Step, selected: list[str]) -> list[str | None]:
     return [None] if selected else []
 
 
-def _found(program: str, cwd: Path | None, path: str) -> bool:
-    """Say whether a command's program exists, as a path from the run's directory or on the run's PATH.
+def _resolved(program: str, cwd: Path | None, path: str) -> str | None:
+    """Find the program of a command.
+
+    A path starting with `node_modules/` is looked for in the run's directory, then in each directory above it up to
+    and including the working directory, which is the repository root, and never higher.
 
     Args:
         program: The command's first word.
@@ -154,11 +158,19 @@ def _found(program: str, cwd: Path | None, path: str) -> bool:
         path: The run's PATH.
 
     Returns:
-        Whether it exists.
+        The program to run, or None when it is not found.
     """
+    if program.startswith("node_modules/"):
+        root = Path.cwd().resolve()
+        start = (cwd or Path()).resolve()
+        within = [d for d in (start, *start.parents) if d == root or root in d.parents]
+        for directory in within:
+            if (directory / program).exists():
+                return str(directory / program)
+        return None
     if "/" in program:
-        return (cwd or Path()).joinpath(program).exists()
-    return shutil.which(program, path=path) is not None
+        return program if (cwd or Path()).joinpath(program).exists() else None
+    return shutil.which(program, path=path)
 
 
 def _unreached(held: Sequence[str], anchor: str) -> list[str]:
@@ -205,7 +217,8 @@ def run(
     Args:
         name: The check's directory name.
         globs: Git pathspecs for the files of the check's language.
-        steps: The tools, in order; every one runs.
+        steps: The tools, in order; every one runs. A step's program that starts with `node_modules/` is the first found
+            from the step's directory up to the repository root.
         tools: The keys of `_tools/mise.toml` the steps use.
         npm: Whether the check's directory holds the Node packages the steps use.
         anchor: The file name that marks the directory the anchored steps run in, or empty when no step is anchored.
@@ -237,10 +250,13 @@ def run(
             if (key := (tuple(argv), cwd)) in done:
                 continue
             done.add(key)
-            if not _found(step.needs or argv[0], cwd, env["PATH"]):
+            program = _resolved(step.needs or argv[0], cwd, env["PATH"])
+            if program is None:
                 print(f"{name}: not judged, {step.needs or argv[0]} is not found in {cwd or Path()}")
                 missing = True
             else:
+                if argv[0].startswith("node_modules/"):
+                    argv[0] = program
                 failed |= subprocess.run(argv, cwd=cwd, env=env, stderr=subprocess.STDOUT).returncode != 0
     unreached = _unreached(held, anchor) if anchor else []
     for file in unreached:

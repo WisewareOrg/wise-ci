@@ -58,8 +58,10 @@ STEPS = (
     Step("tsc", _in_project("tsc"), PROJECT, each=True),
     Step("tsc declarations", _in_project("declarations"), PROJECT, each=True),
     Step("svelte-check", _in_project("svelte-check"), PROJECT, each=True),
-    Step("knip", ("knip", "--config", "{pkg}/knip.json", "--include", "exports,nsExports,types,nsTypes"), LOCK),
-    Step("vitest", ("./node_modules/.bin/vitest", "run", *_COVERAGE), VITEST, each=True),
+    Step(
+        "knip", ("knip", "--config", "{pkg}/knip.json", "--include", "exports,nsExports,types,nsTypes"), LOCK, each=True
+    ),
+    Step("vitest", ("node_modules/.bin/vitest", "run", *_COVERAGE), VITEST, each=True),
     Step("npm audit", (*_NPM, "audit", "--package-lock-only"), LOCK, each=True),
     _steps.LINE_LENGTH,
     _steps.UTF8,
