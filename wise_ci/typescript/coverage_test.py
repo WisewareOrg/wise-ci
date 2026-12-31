@@ -17,9 +17,18 @@ MANIFEST = {
     "version": "0.0.0",
     "private": True,
     "type": "module",
-    "devDependencies": {"vitest": "^4.0.0", "@vitest/coverage-istanbul": "^4.0.0"},
+    "devDependencies": {
+        "vitest": "^4.0.0",
+        "@vitest/coverage-istanbul": "^4.0.0",
+        "svelte": "5.63.0",
+        "@sveltejs/vite-plugin-svelte": "^6.0.0",
+    },
 }
-VITEST_CONFIG = "export default { test: { include: ['**/*.test.ts'] }, coverage: { include: ['index.ts'] } };\n"
+VITEST_CONFIG = (
+    "import { svelte } from '@sveltejs/vite-plugin-svelte';\n\n"
+    "export default {\n  plugins: [svelte()],\n  test: { include: ['**/*.test.ts'] },\n"
+    "  coverage: { include: ['index.ts'] },\n};\n"
+)
 SIDE_EFFECT = "console.info('loaded');\n"
 DOUBLE = "/** Doubles a number. */\nexport function double(n: number): number {\n  return n * 2;\n}\n"
 INDEX_TEST = (
@@ -29,7 +38,16 @@ INDEX_TEST = (
 REACHING_TEST = "import './other';\n" + INDEX_TEST
 TSCONFIG = (
     '{"compilerOptions": {"target": "ES2022", "module": "ESNext", "moduleResolution": "bundler", "noEmit": true},'
-    ' "include": ["**/*.ts"]}\n'
+    ' "include": ["**/*.ts", "**/*.svelte"]}\n'
+)
+CARD = (
+    "<!-- @component Shows a name. -->\n"
+    '<script lang="ts">\n  const { name }: { name: string } = $props();\n</script>\n\n<p>{name}</p>\n'
+)
+RENDERING_TEST = (
+    "import { render } from 'svelte/server';\nimport { expect, test } from 'vitest';\n"
+    "import Card from './Card.svelte';\n\n"
+    "test('renders', () => {\n  expect(render(Card, { props: { name: 'a' } }).body).toContain('a');\n});\n"
 )
 THRESHOLD = "does not meet global threshold"
 
@@ -69,7 +87,7 @@ class TestTypescriptCoverage:
                 "package.json": json.dumps(MANIFEST, indent=2) + "\n",
                 "package-lock.json": lock,
                 "tsconfig.json": TSCONFIG,
-                "vitest.config.ts": VITEST_CONFIG,
+                "vitest.config.js": VITEST_CONFIG,
                 "index.ts": DOUBLE,
                 "index.test.ts": INDEX_TEST,
             }
@@ -127,6 +145,23 @@ class TestTypescriptCoverage:
             content: The file's text, or its text as untracked.
         """
         self.repo.seed({path: content})
+
+        verdict, output = self.launch()
+
+        assert verdict == "passed", f"verdict was {verdict!r}, expected 'passed': {output!r}"
+
+    def test_svelte_component_no_test_imports_fails(self) -> None:
+        """A tracked `.svelte` file no test imports fails the check."""
+        self.repo.seed({"Card.svelte": CARD})
+
+        verdict, output = self.launch()
+
+        assert verdict == "failed", f"verdict was {verdict!r}, expected 'failed': {output!r}"
+        assert THRESHOLD in output, f"output {output!r} has no coverage threshold failure"
+
+    def test_svelte_component_a_test_renders_passes(self) -> None:
+        """The same component, rendered by a test, passes."""
+        self.repo.seed({"Card.svelte": CARD, "card.test.ts": RENDERING_TEST})
 
         verdict, output = self.launch()
 
