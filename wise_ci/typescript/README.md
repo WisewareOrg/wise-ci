@@ -27,9 +27,10 @@ branch of product code there that neither tool's tests reach fails, and so does 
    `*.spec.ts`, `*.spec.mts` and `*.spec.cts` file under it; with no such file it does not run. A configuration under another
    name, such as `playwright.policy.config.ts`, is not run and stays the repository's own job.
 2. Vitest runs next, with thresholds of 100 for each file. [`coverage-reporter.mjs`](coverage-reporter.mjs), loaded as a second
-   reporter, hands it what Playwright's tests left, so Vitest maps, adds, prints and judges both. It replaces two methods of
-   Vitest's coverage provider that Vitest's guide does not describe, `readCoverageFiles` and `createUncoveredFileTransformer`;
-   a Vitest that renames either stops with an error.
+   reporter, hands it what Playwright's tests left, so Vitest maps, adds, prints and judges both
+   ([ADR 0004 rev 1](../../docs/decisions/0004-vitest-joins-playwright-coverage.md)). It replaces two methods of Vitest's
+   coverage provider that Vitest's guide does not describe, `readCoverageFiles` and `createUncoveredFileTransformer`; a Vitest
+   that renames either stops with an error.
 
 **What a repository with Playwright tests provides.** `vite-plugin-istanbul` in its Vite configuration, and a fixture that
 writes the page's `__coverage__` as JSON, in any number of files, to the folder `ISTANBUL_TEMP_DIR` names. The check sets that
@@ -54,18 +55,18 @@ repository's locked Playwright names. A repository whose tests need another brow
 
 - `vitest` is not installed: the one that runs is the first `node_modules/.bin/vitest` from the directory upwards, never above
   the repository root. The same holds for `playwright` where a `playwright.config.*` is tracked.
-- A `*.spec.*` file outside the stated system locations has no directory at or above it that tracks both a Playwright
+- A `*.spec.ts`, `*.spec.mts` or `*.spec.cts` file outside the stated system locations has no directory at or above it that tracks both a Playwright
   configuration and a Vitest or Vite one, so nothing runs it. A test that a configuration's own `testMatch` or `include` leaves
   out is not noticed.
 
-The step reads these keys from the `wise-ci.toml` at the repository root. Each is a list of strings, each a tracked file or a
-directory by whole path segments; a value of another form, or an entry matching no tracked file of any kind, fails the check.
+The step reads the three `[tests]` lists of the `wise-ci.toml` at the repository root. What each key means, and the entries that
+fail, are in the [`python`](../python/README.md) README. For this check:
 
-| `wise-ci.toml` key | Meaning |
+| `wise-ci.toml` key | What a file under it does here |
 |---|---|
-| `[tests] product-code` | Files counted whatever their name, a `*.config.ts` or `*.spec.ts` included. A `*.spec.ts` stated here is not run as a test. |
-| `[tests] test-code` | Files not counted though no word of their path says so, such as test helpers and build plugins. A file under an entry of both lists fails the check. |
-| `[tests] system` | Where the system tests are (LANG-14). Neither tool runs a tracked test there, and no file there is counted. The repository's own job runs them. |
+| `[tests] product-code` | Counts whatever its name, a `*.config.ts` or `*.spec.ts` included. A `*.spec.ts` stated here is not run as a test. |
+| `[tests] test-code` | Is not counted, such as a build plugin. |
+| `[tests] system` | Is not counted, and is run by neither tool. The repository's own job runs these tests. |
 
 ## What is not run
 

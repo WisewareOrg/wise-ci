@@ -34,7 +34,6 @@ def main(rcfile: str) -> int:
     parsed = tomllib.loads(config.read_text()) if config.is_file() else {}
     stated = stated_product_code(parsed, tracked)
     python = [name for name in tracked if name.endswith(".py")]
-    # A location that holds no `.py` file is another language's, and pytest would collect nothing in it and fail.
     system = [entry for entry in stated_system_tests(parsed, tracked) if any(is_under(name, entry) for name in python)]
     ignored = [f"--ignore={path}" for path in system]
     tests = stated_test_code(parsed, tracked, stated)

@@ -79,9 +79,9 @@ tree this step installs.
 **A run downloads a browser no lock holds a hash for.** Where a repository tracks a `playwright.config.*`, the
 `typescript` check runs `playwright install chromium` inside the consumer's own job, and that browser then runs the
 repository's tests. What covers it: the repository's `package-lock.json` holds the hash of the Playwright package, and that
-package names the browser build and the hosts it is downloaded from; the job holds read permissions only, and the runner
-leaves `GITHUB_TOKEN` out of the check's environment. What is not covered: neither lock holds a hash of the browser itself,
-so a build replaced at its host is run.
+package names the browser build and the hosts it is downloaded from, and the runner leaves `GITHUB_TOKEN` out of the
+check's environment. What is not covered: no lock holds a hash of the browser itself, so a build replaced at its host is run,
+with whatever the consumer's own copy of the workflow gives the job ("A repository widens its copy of the workflow", above).
 
 **The floor `repo_floor` checks against is unpinned.** `repo_floor` reads its floor at `main`, not a
 commit ([`wise_ci/repo_floor/README.md`](wise_ci/repo_floor/README.md)). What this means: `.github`'s own merge
