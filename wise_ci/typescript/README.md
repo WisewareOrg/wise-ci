@@ -16,7 +16,7 @@ verdict. The tools are the exact versions in [`package.json`](package.json) and 
 before eslint, svelte-check, knip and vitest, and its `tsconfig.json` supplies the paths and libraries.
 knip sees one lock's packages at a time, so an export used only by a package under another lock fails as unused; one
 root workspace joins them. A `package.json` with no lock beside it, in no workspace of a tracked lock, is read by no knip
-run and passes (the open ticket "typescript: a package no tracked lock covers passes without being read").
+run and passes (#210 "typescript: a package no tracked lock covers passes without being read").
 A repository tracking none of the suffixes has nothing to judge, and a file under no `tsconfig.json` is reported not judged.
 
 Not decided by a tool's exit status, and so not run: the exported-declaration rules (TS-5 export lists, the
