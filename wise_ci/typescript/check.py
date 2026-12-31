@@ -6,7 +6,7 @@ from functools import partial
 from wise_ci import _steps
 from wise_ci._runner import Verdict
 from wise_ci._steps import Step
-from wise_ci.typescript.product_coverage import GLOBS, unrun_specs
+from wise_ci.typescript.product_coverage import GLOBS, PLAYWRIGHT_CONFIGS, VITEST_CONFIGS, unrun_specs
 
 NAME = __name__.split(".")[1]
 CODEQL = {"language": "javascript-typescript", "build-mode": "none"}
@@ -30,8 +30,8 @@ def _in_project(tool: str) -> tuple[str, ...]:
 PROJECT = (":(glob)**/tsconfig.json",)
 TOOLS = ("aqua:BurntSushi/ripgrep",)
 LOCK = (":(glob)**/package-lock.json",)
-PLAYWRIGHT = (":(glob)**/playwright.config.*",)
-VITEST = (":(glob)**/vitest.config.*", ":(glob)**/vite.config.*")
+PLAYWRIGHT = tuple(f":(glob)**/{name}" for name in PLAYWRIGHT_CONFIGS)
+VITEST = tuple(f":(glob)**/{name}" for name in VITEST_CONFIGS)
 _NPM = ("node", "{wheel}/lib/node_modules/npm/bin/npm-cli.js")
 _COVERAGE = "import sys; from wise_ci.typescript.product_coverage import main; sys.exit(main())"
 STEPS = (

@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import tomllib
 from fnmatch import fnmatch
+from functools import partial
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
@@ -13,7 +14,10 @@ from wise_ci import _steps
 from wise_ci._test_code import is_test_code, is_under, stated_product_code, stated_system_tests, stated_test_code
 
 GLOBS = ("*.ts", "*.mts", "*.cts", "*.svelte")
+PLAYWRIGHT_CONFIGS = ("playwright.config.*",)
+VITEST_CONFIGS = ("vitest.config.*", "vite.config.*")
 _REPORTER = Path(__file__).with_name("coverage-reporter.mjs")
+_TEST = re.compile(r"\.test\.[mc]?[jt]s$")
 _SPEC = re.compile(r"\.spec\.[mc]?ts$")
 # Not shipped, so not product code: a declaration file (TS-11), a configuration file (TS-1) and a `*.spec.*` test (TS-8).
 _NOT_PRODUCT = re.compile(r"\.(d|config|spec)\.[mc]?ts$")
@@ -23,7 +27,7 @@ _COVERAGE = (
     "--coverage.enabled",
     "--coverage.provider=istanbul",
     "--coverage.reporter=text",
-    "--coverage.exclude=",
+    "--coverage.changed=false",
     "--coverage.excludeAfterRemap",
     "--coverage.thresholds.perFile",
     "--coverage.thresholds.lines=100",
@@ -73,7 +77,7 @@ def _repository() -> _Repository:
         The repository.
     """
     top = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True)
-    root = Path(top.stdout.removesuffix("\n"))
+    root = Path(top.stdout.removesuffix("\n")).resolve()
     listing = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True, text=True, check=True)
     tracked = [name for name in listing.stdout.split("\0") if name]
     config = root / "wise-ci.toml"
@@ -88,12 +92,12 @@ def _repository() -> _Repository:
     return _Repository(root, tracked, system, product, specs)
 
 
-def _homes(tracked: list[str], *globs: str) -> set[PurePosixPath]:
+def _homes(tracked: list[str], globs: tuple[str, ...]) -> set[PurePosixPath]:
     """List the directories tracking a file by its name.
 
     Args:
         tracked: The tracked paths.
-        *globs: The patterns, any of which the file's name matches.
+        globs: The patterns, any of which the file's name matches.
 
     Returns:
         The directories.
@@ -110,23 +114,35 @@ def unrun_specs() -> list[str]:
         tracks both a Playwright configuration and a Vitest or Vite one.
     """
     repository = _repository()
-    vitest = _homes(repository.tracked, "vitest.config.*", "vite.config.*")
-    homes = vitest & _homes(repository.tracked, "playwright.config.*")
+    homes = _homes(repository.tracked, VITEST_CONFIGS) & _homes(repository.tracked, PLAYWRIGHT_CONFIGS)
     return [spec for spec in repository.specs if not homes & set(PurePosixPath(spec).parents)]
 
 
-def _globs(names: list[str], directory: PurePosixPath) -> list[str]:
-    """Write the files under a directory as globs from it that match those files alone.
+def _owned(names: list[str], directory: PurePosixPath, homes: set[PurePosixPath]) -> list[str]:
+    """List the files whose nearest configuration is a directory's.
 
     Args:
         names: The paths from the repository root.
         directory: The directory from the repository root.
+        homes: The directories tracking a Vitest or Vite configuration.
 
     Returns:
-        The path of each file under the directory, its glob characters escaped.
+        The files with the directory as the first of `homes` at or above them.
     """
-    below = [PurePosixPath(name) for name in names if PurePosixPath(name).is_relative_to(directory)]
-    return [re.sub(r"([\\*?\[\](){}!+@|])", r"\\\1", str(path.relative_to(directory))) for path in below]
+    return [name for name in names if next((d for d in PurePosixPath(name).parents if d in homes), None) == directory]
+
+
+def _globs(names: list[str], root: Path) -> list[str]:
+    """Write files as globs that match those files alone, whatever directory Vitest reads a glob from.
+
+    Args:
+        names: The paths from the repository root.
+        root: The repository root.
+
+    Returns:
+        The full path of each file, its glob characters escaped.
+    """
+    return [re.sub(r"([\\*?\[\](){}!+@|])", r"\\\1", str(root / name)) for name in names]
 
 
 def main() -> int:
@@ -136,25 +152,30 @@ def main() -> int:
     configuration too, and leave their coverage in a folder `coverage-reporter.mjs` hands to Vitest.
 
     Returns:
-        0 when every test passes and every line and branch of the product code under the directory is reached, else 1.
+        0 when every test passes and every line and branch of the product code whose nearest Vitest or Vite
+        configuration is the directory's is reached, else 1.
         Also 0, with no test run, when `vitest`, or a `playwright` the directory needs, is not installed: the check's
         own steps report that as not judged.
     """
     repository = _repository()
     here = Path.cwd().resolve()
-    directory = PurePosixPath(here.relative_to(repository.root.resolve()))
-    configured = directory in _homes(repository.tracked, "playwright.config.*")
-    specs = [repository.root.resolve() / name for name in repository.specs if configured]
+    directory = PurePosixPath(here.relative_to(repository.root))
+    homes = _homes(repository.tracked, VITEST_CONFIGS)
+    configured = directory in _homes(repository.tracked, PLAYWRIGHT_CONFIGS)
+    specs = [repository.root / name for name in repository.specs if configured]
     # Playwright reads a file's name as a pattern, matched anywhere in the full path.
     patterns = [f"^{re.escape(str(spec))}$" for spec in specs if spec.is_relative_to(here)]
-    search = (repository.root, here, os.environ["PATH"])
-    vitest = _steps.resolved("node_modules/.bin/vitest", *search)
-    playwright = _steps.resolved("node_modules/.bin/playwright", *search)
+    find = partial(_steps.resolved, root=repository.root, cwd=here, path=os.environ["PATH"])
+    vitest = find("node_modules/.bin/vitest")
+    playwright = find("node_modules/.bin/playwright")
     if vitest is None or (patterns and playwright is None):
         return 0
-    counted = _globs(repository.product, directory)
+    counted = _globs(_owned(repository.product, directory, homes), repository.root)
     coverage = [*_COVERAGE, *(f"--coverage.include={glob}" for glob in counted)]
-    excluded = [f"--exclude={glob}" for glob in _globs(repository.system, directory)]
+    excluded = [f"--exclude={glob}" for glob in _globs(repository.system, repository.root)]
+    tests = [name for name in repository.tracked if _TEST.search(name) and name not in set(repository.system)]
+    # The flag passes a test file that holds no test too, so it is given only where there is no test file.
+    forgiven = [] if _owned(tests, directory, homes) else ["--passWithNoTests"]
     env = {name: value for name, value in os.environ.items() if name not in ("VITE_COVERAGE", "ISTANBUL_TEMP_DIR")}
     codes: list[int] = []
     with tempfile.TemporaryDirectory() as folder:
@@ -164,5 +185,5 @@ def main() -> int:
             env["ISTANBUL_TEMP_DIR"] = folder
         # With no file to count, Vitest would judge whatever its tests load.
         measure = coverage if counted else ["--coverage.enabled=false"]
-        codes.append(subprocess.run([vitest, "run", "--passWithNoTests", *excluded, *measure], env=env).returncode)
+        codes.append(subprocess.run([vitest, "run", *forgiven, *excluded, *measure], env=env).returncode)
     return int(any(codes))

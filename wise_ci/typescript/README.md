@@ -28,19 +28,22 @@ branch of product code there that neither tool's tests reach fails, and so does 
    name, such as `playwright.policy.config.ts`, is not run and stays the repository's own job.
 2. Vitest runs next, with thresholds of 100 for each file. [`coverage-reporter.mjs`](coverage-reporter.mjs), loaded as a second
    reporter, hands it what Playwright's tests left, so Vitest maps, adds, prints and judges both
-   ([ADR 0004 rev 1](../../docs/decisions/0004-vitest-joins-playwright-coverage.md)). It replaces two methods of Vitest's
-   coverage provider that Vitest's guide does not describe, `readCoverageFiles` and `createUncoveredFileTransformer`; a Vitest
-   that renames either stops with an error.
+   ([ADR 0004 rev 1](../../docs/decisions/0004-vitest-joins-playwright-coverage.md)). It replaces three methods of Vitest's
+   coverage provider that Vitest's guide does not describe, `isIncluded`, `readCoverageFiles` and
+   `createUncoveredFileTransformer`; a Vitest that renames any of them stops with an error. `--passWithNoTests` is given only
+   where no `*.test.*` file belongs to the directory, so a test file that holds no test fails.
 
 **What a repository with Playwright tests provides.** `vite-plugin-istanbul` in its Vite configuration, and a fixture that
 writes the page's `__coverage__` as JSON, in any number of files, to the folder `ISTANBUL_TEMP_DIR` names. The check sets that
 variable, and `VITE_COVERAGE=true`, which the plugin reads, for the Playwright run. Playwright tests that leave no coverage,
 or only empty records, fail.
 
-**What counts.** Every tracked `*.ts`, `*.mts`, `*.cts` and `*.svelte` file under the directory, whether a test loads it and
-whatever the repository's `coverage.include` and `coverage.exclude` say; a file no test loads is at 0%. Not counted: test code
+**What counts.** Every tracked `*.ts`, `*.mts`, `*.cts` and `*.svelte` file, whether a test loads it and whatever the
+repository's Vitest configuration says; a file no test loads is at 0%. A file is counted by the nearest directory at or above
+it that tracks a Vitest or Vite configuration, and by no other. Not counted: test code
 (LANG-17), `*.spec.*` files (TS-8), `*.d.ts` declaration files and `*.config.ts` files, the last two as in TS-1 and TS-11, a file
-under a stated system location, and any untracked file. Where no file counts, Vitest runs without coverage.
+under a stated system location, and any untracked file. Under Vitest 4, a file outside Vitest's configured `root` that no test
+loads fails with `Unknown Error` and is not named. Where no file counts, Vitest runs without coverage.
 
 **A Svelte file counts only in the form a browser runs.** Vitest in Node compiles a `.svelte` or `.svelte.ts` file for a server,
 which leaves out event handlers and effects, so a test there counts for nothing toward that file. It still runs, and still fails

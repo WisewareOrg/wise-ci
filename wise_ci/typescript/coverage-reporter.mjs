@@ -1,6 +1,7 @@
 /**
- * A Vitest reporter that completes the coverage Vitest judges: it adds the Istanbul files Playwright's tests left, and
- * counts a Svelte file only as compiled for a browser, since the form for a server leaves out event handlers and effects.
+ * A Vitest reporter that completes the coverage Vitest judges: it holds Vitest to the files the check names, adds the
+ * Istanbul files Playwright's tests left, and counts a Svelte file only as compiled for a browser, since the form for a
+ * server leaves out event handlers and effects.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -20,6 +21,13 @@ export default class {
     if (folder && !pages.some((page) => Object.keys(page).length)) {
       throw new Error('The Playwright tests left no coverage in ISTANBUL_TEMP_DIR.');
     }
+    // Vitest matches a glob from its own root and never counts what it takes for a test, setup or configuration file.
+    // The check names each file by its escaped full path, to which Vitest 5 may add `/**`.
+    if (!provider.isIncluded) throw new Error("Vitest's coverage provider has no isIncluded.");
+    const paths = provider.options.include.map((glob) => glob.replace(/\/\*\*$/, '').replace(/\\(.)/g, '$1'));
+    const counted = new Set(paths);
+    provider.isIncluded = (file) => counted.has(file.split('?')[0]);
+    provider.options.exclude = [];
     const { client } = this.vitest.getRootProject().vite.environments;
     const uncovered = provider.createUncoveredFileTransformer.bind(provider);
     provider.createUncoveredFileTransformer = (vitest) => {
@@ -27,6 +35,8 @@ export default class {
       return (file) => (svelte.test(file.split('?')[0]) ? client.transformRequest(file) : transform(file));
     };
     const read = provider.readCoverageFiles.bind(provider);
+    // Vitest names the environment a report came from only in `onFinished`, so reports are held until then. One that
+    // Vite does not list, hence the `?.`, is a browser's, and its reports are kept whole.
     provider.readCoverageFiles = async (hooks) => {
       let held = [];
       await read({
