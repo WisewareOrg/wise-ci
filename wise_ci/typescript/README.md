@@ -18,6 +18,19 @@ root workspace joins them. A `package.json` with no lock beside it, in no worksp
 run and passes (#210 "typescript: a package no tracked lock covers passes without being read").
 A repository tracking none of the suffixes has nothing to judge, and a file under no `tsconfig.json` is reported not judged.
 
+## Type annotations
+
+Two typescript-eslint rules are off, because each rejects annotations that TS-11 requires on an exported declaration and the
+`isolatedDeclarations` run enforces. Neither has an option that excepts an exported constant.
+
+- `no-unnecessary-type-annotations`, of the `strict-type-checked` set, rejects `export const EPOCH: Date = new Date(0)`. It also
+  rejects annotations on local variables, which the Google TypeScript Style Guide leaves to the reviewer.
+- `no-inferrable-types`, of the `stylistic-type-checked` set, rejects an exported `string` constant set to an interpolated template
+  literal, the guide's own example of a required annotation.
+
+Review therefore holds the guide's rule that an unexported variable or a parameter initialized to a string, number or boolean
+literal carries no annotation.
+
 ## Tests and coverage
 
 [`product_coverage.py`](product_coverage.py) runs once per directory tracking a `vitest.config.*` or `vite.config.*`. A line or

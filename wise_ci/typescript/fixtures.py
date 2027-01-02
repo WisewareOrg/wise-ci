@@ -23,5 +23,8 @@ def build_valid(repo: FixtureRepo) -> None:
     repo.write("tsconfig.json", TSCONFIG)
     repo.write(
         "index.ts",
-        "/** Adds two numbers. */\nexport function add(a: number, b: number): number {\n  return a + b;\n}\n",
+        "/** Adds two numbers. */\nexport function add(a: number, b: number): number {\n  return a + b;\n}\n"
+        "\n/** An annotation TS-11 requires on a call to a constructor. */\nexport const EPOCH: Date = new Date(0);\n"
+        "\n/** An annotation TS-11 requires on an interpolated template. */\n"
+        "export const SUM: string = `1 + 2 = ${String(add(1, 2))}`;\n",
     )
