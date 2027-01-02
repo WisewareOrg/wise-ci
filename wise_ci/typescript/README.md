@@ -20,7 +20,7 @@ A repository tracking none of the suffixes has nothing to judge, and a file unde
 
 ## Type annotations
 
-Two typescript-eslint rules are off, because each rejects annotations that TS-11 requires on an exported declaration and the
+Two typescript-eslint rules are off for one reason: each rejects annotations that TS-11 requires on an exported declaration and the
 `isolatedDeclarations` run enforces. Neither has an option that excepts an exported constant.
 
 - `no-unnecessary-type-annotations`, of the `strict-type-checked` set, rejects `export const EPOCH: Date = new Date(0)`. It also
