@@ -10,6 +10,18 @@ TSCONFIG = (
     '{"compilerOptions": {"target": "ES2022", "module": "ESNext", "moduleResolution": "bundler", "noEmit": true},'
     ' "include": ["index.ts"]}\n'
 )
+INDEX = """\
+/** Adds two numbers. */
+export function add(a: number, b: number): number {
+  return a + b;
+}
+
+/** An annotation TS-11 requires on a call to a constructor. */
+export const EPOCH: Date = new Date(0);
+
+/** An annotation TS-11 requires on an interpolated template. */
+export const SUM: string = `1 + 2 = ${String(add(1, 2))}`;
+"""
 
 
 def build_valid(repo: FixtureRepo) -> None:
@@ -21,10 +33,4 @@ def build_valid(repo: FixtureRepo) -> None:
     repo.write("package.json", '{"name": "valid", "version": "0.0.0", "private": true, "type": "module"}\n')
     repo.write("package-lock.json", LOCK)
     repo.write("tsconfig.json", TSCONFIG)
-    repo.write(
-        "index.ts",
-        "/** Adds two numbers. */\nexport function add(a: number, b: number): number {\n  return a + b;\n}\n"
-        "\n/** An annotation TS-11 requires on a call to a constructor. */\nexport const EPOCH: Date = new Date(0);\n"
-        "\n/** An annotation TS-11 requires on an interpolated template. */\n"
-        "export const SUM: string = `1 + 2 = ${String(add(1, 2))}`;\n",
-    )
+    repo.write("index.ts", INDEX)
