@@ -21,12 +21,15 @@ A repository tracking none of the suffixes has nothing to judge, and a file unde
 ## Type annotations
 
 Two typescript-eslint rules are off for one reason: each rejects annotations that TS-11 requires on an exported declaration and the
-`isolatedDeclarations` run enforces. Neither has an option that excepts an exported constant.
+`isolatedDeclarations` run enforces.
 
-- `no-unnecessary-type-annotations`, of the `strict-type-checked` set, rejects `export const EPOCH: Date = new Date(0)`. It also
-  rejects annotations on local variables, which the Google TypeScript Style Guide leaves to the reviewer.
+- `no-unnecessary-type-annotations`, of the `strict-type-checked` set, rejects `export const EPOCH: Date = new Date(0)`. It skips
+  module-level declarations when the tsconfig it lints sets `isolatedDeclarations`, but the repository's tsconfig does not: only the
+  check's second `tsc` run sets it. The rule also rejects annotations on local variables, which the Google TypeScript Style Guide
+  leaves to the reviewer.
 - `no-inferrable-types`, of the `stylistic-type-checked` set, rejects an exported `string` constant set to an interpolated template
-  literal, the guide's own example of a required annotation.
+  literal, the guide's own example of a required annotation. Its options, `ignoreParameters` and `ignoreProperties`, do not except an
+  exported constant.
 
 Review therefore holds the guide's rule that an unexported variable or a parameter initialized to a string, number or boolean
 literal carries no annotation.
